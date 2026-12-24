@@ -392,6 +392,7 @@ def job() -> Any:
         name=JOB,
         steps=[Step(["workgraph", "agents", "office", "run"], STEP_TIMEOUT)],
         every_minutes=EVERY_MINUTES,
+        requires=["memory"],  # a model loads only when it fits (localmodels.memory)
         models=True,
         notify="failure",
         writes=["~/.agents/office-queue.json"],

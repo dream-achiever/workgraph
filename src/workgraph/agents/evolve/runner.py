@@ -17,6 +17,7 @@ from workgraph.agents.evolve import ideas as ideasmod
 from workgraph.agents.evolve import probes, report, signals, store, track
 from workgraph.agents.evolve.config import EvolveConfig, evolve_dir
 from workgraph.agents.hub import feature_hooks
+from workgraph.agents.localmodels.memory import NotEnoughMemory
 from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
@@ -214,6 +215,7 @@ def run(
         changes = track_all(paths, cfg, data, today, tests, log)
         notes: list[str] = []
         outcome = ideasmod.Outcome()
+        deferred = ""  # why the model work must run later (memory)
         if with_ideas and cfg.ideas_per_day and models is not None:
             try:
                 chat, writer, reviewer, embed = models()
@@ -239,6 +241,10 @@ def run(
                     outcome.added += more.added
                     outcome.duplicates += more.duplicates
                     outcome.dropped += more.dropped
+            except NotEnoughMemory as exc:  # not a fault: run the ideas later
+                deferred = str(exc)
+                notes.append(f"ideas deferred: {exc}")
+                log(notes[-1])
             except Exception as exc:
                 _report.exception("evolve", "run", exc)
                 notes.append(f"ideas skipped: {type(exc).__name__}: {exc}")
@@ -260,6 +266,8 @@ def run(
             },
             "notes": notes,
         }
+        if deferred:  # only then: older readers see the record they knew
+            record["deferred"] = deferred
         runs_dir(paths).mkdir(parents=True, exist_ok=True)
         write_text_atomic(
             runs_dir(paths) / f"{today.isoformat()}.json",

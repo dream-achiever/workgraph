@@ -333,7 +333,7 @@ def coding_job(cfg: Any) -> Any:
         ],
         at=[cfg.at],
         on=["wake", "login"],
-        requires=["network"],
+        requires=["network", "memory"],
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/career/coding", "~/.agents/study"],

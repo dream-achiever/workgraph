@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.localmodels import guard, hours, policy
+from workgraph.agents.localmodels import guard, hours, memory, policy
 from workgraph.agents.localmodels.openai_compat import PRODUCTS, OpenAICompat
 from workgraph.agents.localmodels.runtime import (
     ModelRuntimeError,
@@ -64,6 +64,8 @@ def make_runtime(paths: HubPaths, feature: str | None = None) -> Runtime:
     else:
         rt = OpenAICompat(product=name, url=url, licences=settings.licences)
     out: Runtime = HoursGate(rt, paths) if hours.gated(paths) else rt
+    if memory.enabled():  # a scheduled job that asked for `memory` (off by default)
+        out = memory.MemoryGate(out, paths)
     return guard.install(out, paths, feature)  # type: ignore[no-any-return]
 
 

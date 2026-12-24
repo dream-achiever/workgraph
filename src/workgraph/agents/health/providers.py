@@ -508,6 +508,44 @@ def never_ran(paths: HubPaths, since: dt.date) -> list[Found]:
     return out
 
 
+def step_imports(paths: HubPaths, since: dt.date) -> list[Found]:
+    """Job steps whose interpreter is missing or lacks a module the step's
+    script imports, each with the exact command that fixes the job. The health
+    run checks them once a day (``run._snapshot_steps``); this only reads it."""
+    from workgraph.agents.schedule import stepcheck
+
+    del since  # the schedule as it is now, not the report window, decides
+    now = clock.local()
+    out = []
+    for job, problems in stepcheck.cached(paths).items():
+        for p in problems:
+            lost = p.get("lost") or []
+            missing = " ".join(p.get("missing") or [])
+            keep = f" Set again by hand after it: {', '.join(lost)}." if lost else ""
+            out.append(
+                Found(
+                    job,
+                    (
+                        "missing-python-module"
+                        if p.get("missing")
+                        else "step-cannot-start"
+                    ),
+                    p["text"],
+                    1,
+                    now,
+                    now,
+                    "~/.agents/schedule.json",
+                    "The job's step cannot import what its script needs under the "
+                    "scheduler's interpreter (no terminal VIRTUAL_ENV). Replace the "
+                    f"job with the fixed step (a developer step): `{p['command']}`."
+                    + keep,
+                    sig=f"step-import {job} {p.get('step')} {missing}",
+                    type="decision",  # the job is the developer's: they change it
+                )
+            )
+    return out
+
+
 def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
     """Failures every feature and sub-feature wrote to the feature log."""
     from workgraph.agents.health import feature_events
@@ -537,6 +575,7 @@ DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     feature_log,
     grounder,
     never_ran,
+    step_imports,
 ]
 
 

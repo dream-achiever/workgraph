@@ -14,6 +14,9 @@ import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
+
+from workgraph.agents.context import HubPaths
 
 CHECK_TIMEOUT_S = 5.0
 
@@ -66,6 +69,12 @@ def _power() -> tuple[bool, bool]:
     return p.ac, p.low_power
 
 
+def _memory() -> int | None:
+    from workgraph.agents.hub.model_policy import free_bytes
+
+    return free_bytes()
+
+
 def _idle() -> float | None:
     from workgraph.agents.hub.macos import idle_seconds
 
@@ -79,6 +88,7 @@ class Probes:
     command: Callable[[list[str]], int] = field(default=_run)
     power: Callable[[], tuple[bool, bool]] = _power  # (ac, low_power)
     idle: Callable[[], float | None] = _idle
+    memory: Callable[[], int | None] = _memory  # bytes free now; None = unknown
 
 
 def _route_networks(table: str) -> list[ipaddress.IPv4Network]:
@@ -129,6 +139,12 @@ def check(req: str, probes: Probes) -> str:
         return "" if probes.power()[0] else "on battery"
     if kind == "not-low-power":
         return "" if not probes.power()[1] else "low power mode"
+    if kind == "memory":  # memory[:GB]: at least that much free (default 2 GB)
+        need_gb = float(arg or 2)
+        free = probes.memory()
+        if free is None or free >= need_gb * 1e9:
+            return ""
+        return f"{free / 1e9:.1f} GB free, wants {need_gb:g} GB"
     if kind == "idle-minutes":
         idle = probes.idle()
         if idle is None or idle >= 60 * int(arg):
@@ -144,4 +160,33 @@ def failing(requires: list[str], probes: Probes) -> list[str]:
         why = check(req, probes)
         if why:
             out.append(f"{req}: {why}")
+    return out
+
+
+def _models_on_battery(paths: HubPaths) -> bool:
+    """``models.json`` ``"battery": "normal"``: the developer lets local models
+    run at full size on battery (ADR-0061), so a model job need not wait for
+    mains power. The default (``small``) and ``off`` keep waiting."""
+    from workgraph.agents.hub.model_policy import load_settings
+
+    try:
+        return load_settings(paths, ram_bytes=0).battery == "normal"
+    except (OSError, ValueError):
+        return False
+
+
+def requires_for(paths: HubPaths, job: Any) -> list[str]:
+    """``job.requires`` as the run checks it: ``ac-power`` relaxed to
+    ``not-low-power`` for a model job when local models may run on battery
+    (Low Power Mode still holds the job back); a bare ``memory`` given the
+    configured headroom (``memory:GB``, models.json ``memory.headroom_gb``)."""
+    out = list(job.requires)
+    if job.models and "ac-power" in out and _models_on_battery(paths):
+        out = [r for r in out if r != "ac-power"]
+        out = out if "not-low-power" in out else [*out, "not-low-power"]
+    if "memory" in out:
+        from workgraph.agents.hub.model_policy import memory_settings
+
+        gb = memory_settings(paths).headroom_gb
+        out = [f"memory:{gb:g}" if r == "memory" else r for r in out]
     return out

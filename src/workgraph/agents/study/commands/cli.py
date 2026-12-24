@@ -610,6 +610,7 @@ def repair_job() -> Any:
         every_minutes=REPAIR_EVERY,
         on=["wake", "login"],  # after sleep or a restart, without waiting 30 min
         models=True,  # starts only inside the model hours (a wake outside waits)
+        requires=["memory"],  # a model loads only when it fits (localmodels.memory)
         notify="failure",
         writes=["~/.agents/study/packs"],
     )

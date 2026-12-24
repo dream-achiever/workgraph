@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.182.0] - 2026-12-24
+
+- feat(schedule): check job steps for missing Python modules and defer local-model jobs when memory is short
+
 ## [0.181.0] - 2026-12-24
 
 - feat(study): one page lifecycle state machine for the site index

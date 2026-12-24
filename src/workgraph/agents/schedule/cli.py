@@ -58,8 +58,9 @@ def add_schedule_parser(asub: Any) -> None:
         "--requires",
         action="append",
         default=[],
-        help="network | ac-power | not-low-power | idle-minutes:N | host:NAME[:PORT] | "
-        "route:CIDR | command:ARGV",
+        help="network | ac-power | not-low-power | memory[:GB] | idle-minutes:N | "
+        "host:NAME[:PORT] | route:CIDR | command:ARGV (memory: a local model loads "
+        "only when it fits in free memory, else a smaller one or run later)",
     )
     add.add_argument(
         "--ensure", default="", help="command that tries to establish a precondition"
@@ -97,6 +98,11 @@ def add_schedule_parser(asub: Any) -> None:
         "(workgraph agents models hours)",
     )
     add.add_argument("--disabled", action="store_true")
+    add.add_argument(
+        "--no-check",
+        action="store_true",
+        help="do not test-import each Python step's modules with its interpreter",
+    )
     add.add_argument("--json", action="store_true")
 
     ls = sub.add_parser("list", help="Jobs and when they run")
@@ -229,8 +235,10 @@ def _cmd_add(args: argparse.Namespace, paths: HubPaths) -> int:
     jobs[job.name] = job
     save_jobs(paths, jobs)
     todo_id = _dispatcher_todo(paths)
+    problems = [] if getattr(args, "no_check", False) else _step_problems(job, paths)
     if args.json:
-        print(json.dumps({"job": job.to_json(), "replaced": replaced, "todo": todo_id}))
+        out = {"job": job.to_json(), "replaced": replaced, "todo": todo_id}
+        print(json.dumps(out | ({"problems": problems} if problems else {})))
     else:
         print(f"{'replaced' if replaced else 'added'} job {job.name}: {_when(job)}")
         if todo_id:
@@ -238,7 +246,23 @@ def _cmd_add(args: argparse.Namespace, paths: HubPaths) -> int:
                 f"the dispatcher is not installed; developer step {todo_id}: "
                 "workgraph agents schedule install"
             )
+        for p in problems:
+            print(f"warning: {p['text']}")
+        if problems:
+            print(f"fix the job (replaces it): {problems[0]['command']}")
     return 0
+
+
+def _step_problems(job: Job, paths: HubPaths) -> list[dict[str, Any]]:
+    """Each step that cannot start or lacks a module, with the fixed command
+    (stepcheck); the job is added all the same."""
+    from workgraph.agents.schedule import stepcheck
+
+    found = stepcheck.check_job(job, paths.home)
+    if not found:
+        return []
+    cmd, lost = stepcheck.add_command(job, found)
+    return [p.to_json() | {"command": cmd, "lost": lost} for p in found]
 
 
 def _dispatcher_todo(paths: HubPaths) -> str:
@@ -327,7 +351,6 @@ def _cmd_lane(args: argparse.Namespace, paths: HubPaths) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-
         at = clock.local().isoformat(timespec="seconds")
         runs = len(result["runs"])
         print(f"{at} lane {args.lane}: {result['status']}; {runs} run(s)")

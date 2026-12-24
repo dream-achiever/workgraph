@@ -8,8 +8,11 @@ these names back, so its old names keep working."""
 from __future__ import annotations
 
 import os
+import re
 import signal
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,3 +107,41 @@ def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepR
     return StepResult(
         argv, rc, round(time.monotonic() - start, 2), out[-TAIL_CHARS:], timed_out
     )
+
+
+def memory_gated(requires: list[str]) -> bool:
+    return any(r.partition(":")[0] == "memory" for r in requires)
+
+
+@contextmanager
+def _step_env(values: dict[str, str]) -> Generator[None]:
+    """``values`` in this process's environment while the job's steps run
+    (``run_step`` copies it); the jobs of one dispatcher run one at a time."""
+    old = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+# localmodels.memory.GATE_ENV (a test pins it): a job's steps load a local
+# model only when it fits in free memory
+MEMORY_GATE_ENV = "WORKGRAPH_MEMORY_GATE"
+
+# a step that exits 75 (EX_TEMPFAIL) and prints ``deferred: REASON`` asks to
+# run later (a model that does not fit in memory now): the job is deferred
+DEFER_EXIT = 75
+DEFER_LINE = re.compile(r"^deferred: (.+)$", re.M)
+
+
+def step_deferred(res: StepResult) -> str:
+    """The reason a step asked to run later, else ``""``."""
+    if res.exit != DEFER_EXIT:
+        return ""
+    found = DEFER_LINE.findall(res.tail)
+    return found[-1].strip() if found else ""

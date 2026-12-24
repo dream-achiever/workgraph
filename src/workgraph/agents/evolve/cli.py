@@ -76,6 +76,9 @@ def add_evolve_parser(asub: Any) -> None:
     s.add_argument("action", choices=["install", "remove", "print"])
 
 
+RETRY_LATER = 75  # EX_TEMPFAIL: a model did not fit in memory; run again later
+
+
 def _log(msg: str) -> None:
     print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
@@ -146,6 +149,11 @@ def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) ->
         f"{len(rec['tracked_changes'])} idea status change(s)"
     )
     print(f"{summary}\nreport: {path}")
+    if rec.get("deferred"):
+        # the model did not fit in free memory: the job runs again later
+        # (schedule runner: exit 75 + "deferred: REASON" = deferred, not failed)
+        print(f"deferred: {rec['deferred']}", file=sys.stderr)
+        return RETRY_LATER
     if args.scheduled:
         from workgraph.agents.hub.macos import notify
 
@@ -330,7 +338,7 @@ def evolve_job(cfg: cfgmod.EvolveConfig) -> Any:
         steps=[Step(["workgraph", "agents", "evolve", "run", "--scheduled"], 7200)],
         at=[cfg.at],
         on=["wake", "login"],
-        requires=["ac-power"],
+        requires=["ac-power", "memory"],  # memory: a model loads only when it fits
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/evolve/reports"],

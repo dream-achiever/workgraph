@@ -31,7 +31,8 @@ HUMAN_REVIEW_EXIT = 3
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 _REQ_RE = re.compile(
-    r"(network|ac-power|not-low-power|idle-minutes:\d+|host:[^\s:]+(:\d+)?|"
+    r"(network|ac-power|not-low-power|memory(:\d+(\.\d+)?)?|idle-minutes:\d+|"
+    r"host:[^\s:]+(:\d+)?|"
     r"route:[0-9.]+/\d+|command:.+)"
 )
 

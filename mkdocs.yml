@@ -230,6 +230,7 @@ nav:
           - "0109 One prioritised inbox over every queue that waits for the developer": architecture/adr/0109-one-inbox-over-every-queue.md
           - "0110 Study sub-packages with a dependency direction and no cycles": architecture/adr/0110-study-sub-packages.md
           - "0111 The website index's page lifecycle is one state machine": architecture/adr/0111-siteindex-page-lifecycle.md
+          - "0112 Job steps are checked for missing Python modules; model jobs wait for memory": architecture/adr/0112-job-step-imports-and-memory-gate.md
       - Investigations:
           - Index: architecture/investigations/README.md
           - Investigation 001: architecture/investigations/investigation-001-hooks-and-idempotency.md

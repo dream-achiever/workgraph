@@ -75,6 +75,7 @@ class Settings:
     runtime: str = "ollama"
     url: str = ""
     licences: dict[str, str] = field(default_factory=dict)
+    memory: dict[str, Any] = field(default_factory=dict)  # localmodels.memory
 
     def licence_ok(self, licence: str) -> bool:
         return licence in FREE_LICENCES or licence in self.accept_licences
@@ -107,6 +108,7 @@ def load_settings(paths: HubPaths, ram_bytes: int | None = None) -> Settings:
         licences={
             str(k): str(v).lower() for k, v in (data.get("licences") or {}).items()
         },
+        memory=data["memory"] if isinstance(data.get("memory"), dict) else {},
     )
 
 
@@ -145,6 +147,61 @@ def parse_power(batt: str, pm: str) -> Power:
         low_power=bool(re.search(r"lowpowermode\s+1", pm)),
         battery=pct.group(1) if pct else "?",
     )
+
+
+# ---- memory (ADR-0112): read here, below both the schedule and localmodels
+DEFAULT_HEADROOM_GB = 2.0
+_VM_LINE = re.compile(r"^Pages (free|inactive|speculative):\s+(\d+)\.", re.M)
+_PAGE = re.compile(r"page size of (\d+) bytes")
+
+
+@dataclass
+class MemorySettings:
+    headroom_gb: float = DEFAULT_HEADROOM_GB
+    smaller: dict[str, str] = field(default_factory=dict)
+
+
+def memory_settings(paths: HubPaths) -> MemorySettings:
+    """``memory`` in models.json; a missing or broken file gives the defaults."""
+    try:
+        raw = load_settings(paths, ram_bytes=0).memory
+    except (OSError, ValueError):
+        raw = {}
+    try:
+        headroom = float(raw.get("headroom_gb", DEFAULT_HEADROOM_GB))
+    except (TypeError, ValueError):
+        headroom = DEFAULT_HEADROOM_GB
+    smaller = raw.get("smaller")
+    smaller = smaller if isinstance(smaller, dict) else {}
+    return MemorySettings(
+        headroom_gb=max(0.0, headroom),
+        smaller={str(k): str(v) for k, v in smaller.items() if v},
+    )
+
+
+def parse_vm_stat(text: str) -> int | None:
+    """Bytes the kernel can hand out now: free + inactive + speculative pages."""
+    page = _PAGE.search(text)
+    pages = {k: int(v) for k, v in _VM_LINE.findall(text)}
+    if not page or "free" not in pages:
+        return None
+    return sum(pages.values()) * int(page.group(1))
+
+
+def free_bytes() -> int | None:
+    """Memory available to a new model now (macOS ``vm_stat``); ``None`` when
+    unknown (another system, or vm_stat failed): the gate then lets it run."""
+    try:
+        out = subprocess.run(
+            ["/usr/bin/vm_stat"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_vm_stat(out)
 
 
 def power_state() -> Power:

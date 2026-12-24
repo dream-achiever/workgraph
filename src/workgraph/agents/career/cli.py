@@ -553,7 +553,7 @@ def career_job(cfg: cfgmod.CareerConfig) -> Any:
         steps=[Step(["workgraph", "agents", "career", "collect"], 1800)],
         at=[cfg.at],
         on=["wake", "login"],
-        requires=["ac-power"],
+        requires=["ac-power", "memory"],
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/career"],

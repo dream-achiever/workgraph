@@ -35,6 +35,7 @@ from workgraph.agents.schedule import conditions, contract, contracts, remedies
 from workgraph.agents.schedule import (
     deadline as step_deadline,  # noqa: F401 - public name (module_api)
 )
+from workgraph.agents.schedule.conditions import requires_for as requires_for
 from workgraph.agents.schedule.model import (
     HUMAN_REVIEW_EXIT,
     Job,
@@ -45,11 +46,16 @@ from workgraph.agents.schedule.model import (
     state_dir,
     watch_signature,
 )
+from workgraph.agents.schedule.step import DEFER_EXIT as DEFER_EXIT
+from workgraph.agents.schedule.step import MEMORY_GATE_ENV as MEMORY_GATE_ENV
 from workgraph.agents.schedule.step import TAIL_CHARS as TAIL_CHARS
 from workgraph.agents.schedule.step import StepResult as StepResult
 from workgraph.agents.schedule.step import _env as _env
 from workgraph.agents.schedule.step import _resolve as _resolve
+from workgraph.agents.schedule.step import _step_env as _step_env
+from workgraph.agents.schedule.step import memory_gated as memory_gated
 from workgraph.agents.schedule.step import run_step as run_step
+from workgraph.agents.schedule.step import step_deferred as step_deferred
 from workgraph.state import append_text, rewrite_text, write_text_atomic
 from workgraph.wiring import load_ref
 
@@ -263,28 +269,6 @@ def gaps(job: Job) -> list[str]:
     return out
 
 
-def _models_on_battery(paths: HubPaths) -> bool:
-    """``models.json`` ``"battery": "normal"``: the developer lets local models
-    run at full size on battery (ADR-0061), so a model job need not wait for
-    mains power. The default (``small``) and ``off`` keep waiting."""
-    from workgraph.agents.hub.model_policy import load_settings
-
-    try:
-        return load_settings(paths, ram_bytes=0).battery == "normal"
-    except (OSError, ValueError):
-        return False
-
-
-def requires_for(paths: HubPaths, job: Job) -> list[str]:
-    """``job.requires`` with ``ac-power`` relaxed to ``not-low-power`` for a
-    model job when local models may run on battery (Low Power Mode still
-    holds the job back)."""
-    if not (job.models and "ac-power" in job.requires and _models_on_battery(paths)):
-        return list(job.requires)
-    out = [r for r in job.requires if r != "ac-power"]
-    return out if "not-low-power" in out else [*out, "not-low-power"]
-
-
 def _wait_for(job: Job, env: Env, requires: list[str] | None = None) -> list[str]:
     """Run ``ensure`` and poll until the preconditions hold or time runs out."""
     requires = list(job.requires) if requires is None else requires
@@ -300,6 +284,54 @@ def _wait_for(job: Job, env: Env, requires: list[str] | None = None) -> list[str
         env.sleep(ENSURE_POLL_S)
 
 
+def _run_steps(paths: HubPaths, job: Job, env: Env, report: RunReport) -> None:
+    log = log_file(paths, job.name)
+    for step in job.steps:
+        extra = {"cwd": step.cwd} if step.cwd else {}
+        res = env.step(step.argv, step.timeout_s, log, **extra)
+        if res.exit not in (0, HUMAN_REVIEW_EXIT) and remedies.updated_mid_run(
+            res.tail
+        ):
+            # workgraph was reinstalled while this step ran (a commit
+            # reinstalls it): the old process imported a module the new
+            # install had just replaced. Wait for the install, run again.
+            _wait_install(env)
+            report.repair = "workgraph was reinstalled mid-step; ran it again"
+            res = env.step(step.argv, step.timeout_s, log, **extra)
+        # a failed step keeps its output tail, so the report, history and
+        # health/evolve readers show the error; a passing step keeps none
+        failed = res.exit not in (0, HUMAN_REVIEW_EXIT)
+        notes = step_notes(res.tail)
+        report.steps.append(
+            asdict(res)
+            | ({} if failed else {"tail": ""})
+            | ({"notes": notes} if notes else {})
+        )
+        if res.exit == HUMAN_REVIEW_EXIT:
+            report.status = "review"
+            break
+        later = step_deferred(res)
+        if later:  # the step asked to run later (memory): not a failure
+            report.status, report.deferred = "deferred", [later]
+            break
+        if res.exit != 0:
+            report.status = "failed"
+            _remedy(paths, job, report, res.tail, env)
+            if (report.remedy or {}).get("name") == "network" and _offline(env):
+                # failed for want of the internet (a dark wake at night:
+                # skill-drift, 2026-12-15 02:10-08:07): wait for it as a
+                # `requires network` job does, and run when it is back
+                report.status = "deferred"
+                report.deferred = [OFFLINE_BLOCKER]
+            break
+    if report.status == "ok":
+        broken = verify_outputs(paths, job, env.now())
+        if broken:  # the steps passed, the job's whole job did not
+            report.status = "incomplete"
+            report.contract = [b.to_json() for b in broken]
+    report.gaps = gaps(job)
+
+
 def run_job(
     paths: HubPaths,
     job: Job,
@@ -312,52 +344,15 @@ def run_job(
     began = env.now()
     started_mono = time.monotonic()
     report = RunReport(job.name, "ok", began.isoformat(timespec="seconds"), reason)
-    if not force and job.requires:
-        blockers = _wait_for(job, env, requires_for(paths, job))
+    requires = requires_for(paths, job)
+    if not force and requires:
+        blockers = _wait_for(job, env, requires)
         if blockers:
             report.status, report.deferred = "deferred", blockers
+    gate = {} if force or not memory_gated(requires) else {MEMORY_GATE_ENV: "1"}
     if report.status != "deferred":
-        log = log_file(paths, job.name)
-        for step in job.steps:
-            extra = {"cwd": step.cwd} if step.cwd else {}
-            res = env.step(step.argv, step.timeout_s, log, **extra)
-            if res.exit not in (0, HUMAN_REVIEW_EXIT) and remedies.updated_mid_run(
-                res.tail
-            ):
-                # workgraph was reinstalled while this step ran (a commit
-                # reinstalls it): the old process imported a module the new
-                # install had just replaced. Wait for the install, run again.
-                _wait_install(env)
-                report.repair = "workgraph was reinstalled mid-step; ran it again"
-                res = env.step(step.argv, step.timeout_s, log, **extra)
-            # a failed step keeps its output tail, so the report, history and
-            # health/evolve readers show the error; a passing step keeps none
-            failed = res.exit not in (0, HUMAN_REVIEW_EXIT)
-            notes = step_notes(res.tail)
-            report.steps.append(
-                asdict(res)
-                | ({} if failed else {"tail": ""})
-                | ({"notes": notes} if notes else {})
-            )
-            if res.exit == HUMAN_REVIEW_EXIT:
-                report.status = "review"
-                break
-            if res.exit != 0:
-                report.status = "failed"
-                _remedy(paths, job, report, res.tail, env)
-                if (report.remedy or {}).get("name") == "network" and _offline(env):
-                    # failed for want of the internet (a dark wake at night:
-                    # skill-drift, 2026-12-15 02:10-08:07): wait for it as a
-                    # `requires network` job does, and run when it is back
-                    report.status = "deferred"
-                    report.deferred = [OFFLINE_BLOCKER]
-                break
-        if report.status == "ok":
-            broken = verify_outputs(paths, job, env.now())
-            if broken:  # the steps passed, the job's whole job did not
-                report.status = "incomplete"
-                report.contract = [b.to_json() for b in broken]
-        report.gaps = gaps(job)
+        with _step_env(gate):
+            _run_steps(paths, job, env, report)
     report.seconds = round(time.monotonic() - started_mono, 2)
     if report.status == "review":
         from workgraph.agents.todo import add_item

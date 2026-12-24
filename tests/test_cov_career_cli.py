@@ -490,5 +490,5 @@ def test_status_shows_mocks_leads_and_pipeline(
 def test_career_job_shape() -> None:
     job = cli.career_job(cfgmod.CareerConfig(at="07:15"))
     assert job.name == "career" and job.at == ["07:15"]
-    assert job.requires == ["ac-power"] and job.models is True
+    assert job.requires == ["ac-power", "memory"] and job.models is True
     job.validate()

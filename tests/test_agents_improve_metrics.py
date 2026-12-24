@@ -270,4 +270,5 @@ def test_cli_metrics_status_and_schedule(
     out = run("metrics", "--feature", "agents.career")
     assert "no data yet" in out or "agents.career" in out
     job = json.loads(run("schedule", "print"))
-    assert job["requires"] == ["ac-power"] and "--models" in job["steps"][0]["argv"]
+    assert job["requires"] == ["ac-power", "memory"]
+    assert "--models" in job["steps"][0]["argv"]

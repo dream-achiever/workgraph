@@ -229,6 +229,7 @@ def run(
     cells, found = a.cells, a.causes
     if fix:  # the hub checks (MCP, hooks, skills, models) for health status
         _snapshot_doctor(paths, now)
+        _snapshot_steps(paths, now)
         providers.note_jobs(paths, now)  # when each job was first seen set up
     # every feature's issues, read before the fixes change what they see
     seen = [f for r in status_mod.build(paths, now=now, days=days, assessment=a).rows
@@ -299,6 +300,21 @@ def _autofix(paths: HubPaths, now: dt.datetime) -> list[Fix]:
             "health", "run rule fixes (autofix)", handled=_report.Handled.ISOLATE
         )
         return []
+
+
+def _snapshot_steps(paths: HubPaths, now: dt.datetime) -> None:
+    """Once a day (and when the schedule changes): can every job step import
+    what its script needs (``schedule.stepcheck``)? Read by health status."""
+    from workgraph.agents.schedule import stepcheck
+
+    try:
+        stepcheck.daily(paths, now.date())
+    except Exception:  # health must report, not crash: record it
+        from workgraph import report as _report
+
+        _report.exception(
+            "health", "snapshot step imports", handled=_report.Handled.ISOLATE
+        )
 
 
 def _snapshot_doctor(paths: HubPaths, now: dt.datetime) -> None:

@@ -329,7 +329,7 @@ def prepare_job(cfg: lcfg.LeadsConfig) -> Any:
         ],
         every_minutes=queuemod.PREPARE_EVERY_MINUTES,
         days=list(cfg.days),
-        requires=["network"],
+        requires=["network", "memory"],
         notify="failure",
         writes=["~/.agents/career"],
         models=True,
