@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.180.0] - 2026-12-24
+
+- feat(state): read saved JSON through state.read_json, ban new direct reads with a shrinking baseline
+
 ## [0.179.0] - 2026-12-24
 
 - feat(agents): one prioritised inbox over every queue that waits for the developer, and one session-start line

@@ -8,6 +8,7 @@ these names back, so its old names keep working."""
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import fcntl
 import json
 import os
@@ -21,7 +22,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 CLAIM_HOURS = 2
 
@@ -166,7 +167,9 @@ def _write(path: Path, text: str) -> None:
 
 
 def _load(path: Path) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path, default=None)  # broken: set aside and reported
+    if data is None and not path.exists():
+        raise FileNotFoundError(errno.ENOENT, "no such work item", str(path))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a JSON object")
     for key in ("done", "next", "gaps", "files", "notes", "history"):

@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 MAX_TEXT = 300
 READY_COUNT = 2  # seen this often: suggest promotion
@@ -58,7 +58,7 @@ def _load(paths: HubPaths) -> dict[str, Any]:
     path = ledger_path(paths)
     if not path.is_file():
         return {"lessons": {}}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path, default={"lessons": {}})
     if not isinstance(data, dict) or not isinstance(data.get("lessons"), dict):
         raise ValueError(f"{path}: expected {{'lessons': {{...}}}}")
     return data

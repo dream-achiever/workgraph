@@ -40,7 +40,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_watch_log as L
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 CAPS = {"hour": 48, "day": 31, "week": 5, "month": 2, "year": 1}
 NEW_KIND_DAYS = 7
@@ -430,8 +430,8 @@ def _state_path(paths: HubPaths) -> Path:
 
 def _state(paths: HubPaths) -> dict[str, Any]:
     try:
-        data = json.loads(_state_path(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = read_json(_state_path(paths), default={})
+    except OSError:
         data = {}
     data = data if isinstance(data, dict) else {}
     for k in ("last", "told", "heads"):

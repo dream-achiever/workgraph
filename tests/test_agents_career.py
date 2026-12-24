@@ -73,7 +73,9 @@ def test_store_files_are_private_and_broken_json_is_kept_aside(paths: HubPaths) 
     assert oct(f.parent.stat().st_mode)[-3:] == "700"
     f.write_text("{broken")
     assert store.read_obj(f) == {}
-    assert f.with_suffix(".json.broken").exists()
+    assert [p.name.split("-")[0] for p in f.parent.glob("x.json.corrupt-*")] == [
+        "x.json.corrupt"
+    ]
 
 
 # --------------------------------------------------------------------- brag

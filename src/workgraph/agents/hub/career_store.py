@@ -17,7 +17,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.state import append_text, write_text_atomic
+from workgraph.state import append_text, read_json, write_text_atomic
 
 
 def career_dir(paths: HubPaths) -> Path:
@@ -32,14 +32,13 @@ def _private(path: Path) -> None:
 
 def read_obj(path: Path) -> dict[str, Any]:
     """A JSON object, or ``{}`` when the file is missing or broken (a broken
-    file is kept aside as ``<name>.broken`` so a hand edit is never lost)."""
+    file is kept aside as ``<name>.corrupt-<time>`` and reported, so a hand
+    edit is never lost; ``state.read_json``)."""
     if not path.is_file():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        with contextlib.suppress(OSError):
-            path.replace(path.with_suffix(path.suffix + ".broken"))
+        data = read_json(path, default={})
+    except OSError:
         return {}
     return data if isinstance(data, dict) else {}
 

@@ -35,7 +35,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 MAX_TITLE = 200
 MAX_TEXT = 500
@@ -71,7 +71,7 @@ def _load(paths: HubPaths) -> dict[str, Any]:
     path = queue_path(paths)
     if not path.is_file():
         return {"items": {}}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path, default={"items": {}})
     if not isinstance(data, dict) or not isinstance(data.get("items"), dict):
         raise ValueError(f"{path}: expected {{'items': {{...}}}}")
     return data

@@ -11,6 +11,7 @@ anything fails too, so the list never goes stale.
 from __future__ import annotations
 
 import ast
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -362,3 +363,82 @@ def test_no_fcntl_outside_state() -> None:
                 ]
     assert not hidden, "import fcntl plainly (ADR-0102):\n" + "\n".join(hidden)
     _check("lock with state.locked", found, FCNTL_ALLOW)
+
+
+# -- direct JSON reads (baseline that only shrinks, ADR-0102 addendum) -------
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+# "file::function" -> direct reads there today; lower or drop an entry when a
+# site moves to state.read_json, never raise or add one
+JSON_READ_BASELINE = FIXTURES / "json_read_baseline.json"
+# the list as it was on 2026-12-24, never edited: the live list must stay in it
+JSON_READ_FROZEN = FIXTURES / "json_read_baseline_frozen.json"
+
+
+def _reads_a_file(node: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr in ("read_text", "read_bytes")
+        for n in ast.walk(node)
+    )
+
+
+def _json_read_sites() -> dict[str, int]:
+    """``json.loads(<...>.read_text()/read_bytes())`` and ``json.load(...)``
+    outside state.py, counted per file and function."""
+    out: dict[str, int] = {}
+    for rel, func, _line, call in _calls():
+        if rel == STATE or not call.args:
+            continue
+        name = _dotted(call.func)
+        direct = name.endswith("json.loads") and _reads_a_file(call.args[0])
+        if direct or name.endswith("json.load"):
+            key = f"{rel}::{func}"
+            out[key] = out.get(key, 0) + 1
+    return out
+
+
+def _json_read_problems(
+    found: dict[str, int], allowed: dict[str, int], frozen: dict[str, int]
+) -> list[str]:
+    bad = [
+        f"  {k}: {n} direct read(s), baseline {allowed.get(k, 0)}"
+        for k, n in sorted(found.items())
+        if n > allowed.get(k, 0)
+    ]
+    bad += [
+        f"  {k}: baseline {n} but {found.get(k, 0)} found (lower or remove it)"
+        for k, n in sorted(allowed.items())
+        if found.get(k, 0) < n
+    ]
+    bad += [
+        f"  {k}: baseline {n} is above the frozen {frozen.get(k, 0)} "
+        "(it may only shrink)"
+        for k, n in sorted(allowed.items())
+        if n > frozen.get(k, 0)
+    ]
+    return bad
+
+
+def test_no_new_direct_json_read() -> None:
+    """Saved JSON is read with ``state.read_json`` (missing -> default,
+    broken -> set aside and reported, old version -> migrated). The direct
+    reads of 2026-12-24 are a baseline that may only shrink, and an entry
+    that matches nothing fails."""
+    allowed = json.loads(JSON_READ_BASELINE.read_text(encoding="utf-8"))
+    frozen = json.loads(JSON_READ_FROZEN.read_text(encoding="utf-8"))
+    bad = _json_read_problems(_json_read_sites(), allowed, frozen)
+    assert not bad, "read JSON state with state.read_json (ADR-0102):\n" + "\n".join(
+        bad
+    )
+
+
+def test_json_read_guard_catches_growth_and_stale_entries() -> None:
+    """The guard itself: a new site, a stale entry and a grown entry fail."""
+    frozen = {"a.py::f": 2}
+    assert _json_read_problems({"a.py::f": 2}, {"a.py::f": 2}, frozen) == []
+    assert _json_read_problems({"a.py::f": 1}, {"a.py::f": 1}, frozen) == []
+    assert _json_read_problems({"b.py::g": 1}, {"a.py::f": 0}, frozen)  # new site
+    assert _json_read_problems({}, {"a.py::f": 2}, frozen)  # stale entry
+    assert _json_read_problems({"a.py::f": 3}, {"a.py::f": 3}, frozen)  # grown

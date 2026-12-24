@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 KINDS = ("greenhouse", "lever", "ashby")  # company boards (one API call each)
 MOVED_RUNS = 3  # "not found" runs in a row
@@ -57,8 +57,8 @@ def gone_code(status: str) -> str:
 
 def load(paths: HubPaths) -> dict[str, dict[str, Any]]:
     try:
-        raw = json.loads(path(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):  # a) none yet, or broken: start again
+        raw = read_json(path(paths), default={})  # broken: set aside, reported
+    except OSError:  # a) unreadable: start again
         return {}
     return (
         {str(k): v for k, v in raw.items() if isinstance(v, dict)}

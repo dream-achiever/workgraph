@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""One state layer: atomic writes, locked appends, WAL SQLite, timed subprocesses.
+"""One state layer: safe JSON reads, atomic writes, locked appends, WAL SQLite,
+timed subprocesses.
 
 Every module that keeps state on disk goes through these helpers (ADR-0102), so
 a crash, a ``kill -9`` or two processes at once never leave a half-written
@@ -13,6 +14,7 @@ use it too.
 from __future__ import annotations
 
 import contextlib
+import copy
 import fcntl
 import json
 import logging
@@ -26,6 +28,8 @@ import urllib.parse
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
+
+from workgraph import wiring
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +136,96 @@ def write_json_atomic(
     """``data`` as JSON plus a newline, written atomically. Byte-identical to
     the old ``study.config.write_json`` (``json.dumps(data, indent=2) + "\\n"``)."""
     write_text_atomic(path, json.dumps(data, indent=indent) + "\n", mode=mode)
+
+
+# -- reads -------------------------------------------------------------------
+
+CORRUPT_SUFFIX = ".corrupt-"
+
+
+def read_json(
+    path: StrPath,
+    *,
+    default: Any,
+    version: int | None = None,
+    migrate: Callable[[Any, int], Any] | None = None,
+) -> Any:
+    """The JSON value saved at ``path``, read the one safe way (ADR-0102).
+
+    - Missing file: a copy of ``default``.
+    - Broken file (not JSON, not UTF-8, empty): moved aside to
+      ``<file>.corrupt-<time>`` so nothing is lost, reported through
+      ``report.exception`` (``Handled.FALLBACK``), and a copy of ``default``
+      comes back. The file is moved only if it is still the one that was read,
+      so a good file another process wrote meanwhile is never moved.
+    - ``version``: the version this code writes, kept in the file's top-level
+      ``"version"`` key (none or not a number counts as 0). An older file goes
+      through ``migrate(data, found_version)`` in memory; the caller's next
+      write stores the new version (atomically, with the writers above). A
+      newer file comes back as it is.
+
+    Any other ``OSError`` (a folder, no permission) is raised, as
+    ``read_text`` did. Valid input gives exactly what
+    ``json.loads(path.read_text(encoding="utf-8"))`` gave."""
+    target = Path(path)
+    try:
+        fd = os.open(target, os.O_RDONLY)
+    except FileNotFoundError:
+        return copy.deepcopy(default)
+    try:
+        held = os.fstat(fd)
+        chunks = []
+        while chunk := os.read(fd, 1 << 20):
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    try:
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError
+        _set_aside(target, held, exc)
+        return copy.deepcopy(default)
+    if version is not None and isinstance(data, dict):
+        found = data.get("version")
+        found = found if isinstance(found, int) and not isinstance(found, bool) else 0
+        if found < version and migrate is not None:
+            data = migrate(data, found)
+    return data
+
+
+def _set_aside(target: Path, held: os.stat_result, exc: BaseException) -> None:
+    """Rename a broken file to ``<name>.corrupt-<time>`` (its real file when
+    ``target`` is a symlink) and report it; never raises."""
+    real = Path(os.path.realpath(target))
+    moved: Path | None = None
+    try:
+        now = real.stat()
+        if (now.st_dev, now.st_ino) == (held.st_dev, held.st_ino):
+            stamp = time.strftime("%Y%m%dT%H%M%S")
+            moved = real.with_name(f"{real.name}{CORRUPT_SUFFIX}{stamp}")
+            n = 1
+            while moved.exists():
+                n += 1
+                moved = real.with_name(f"{real.name}{CORRUPT_SUFFIX}{stamp}-{n}")
+            os.rename(real, moved)
+    except OSError as err:  # gone or replaced meanwhile, read-only folder
+        log.debug("read_json %s: not set aside (%s)", target, err)
+        moved = None
+    log.warning("read_json %s: broken JSON (%s); kept as %s", target, exc, moved)
+    try:
+        # report sits above state (report -> featurelog -> state): a
+        # load_ref registry keeps the import graph acyclic (ADR-0105)
+        swallow = wiring.load_ref("workgraph.report:exception")
+        handled = wiring.load_ref("workgraph.report:Handled.FALLBACK")
+        swallow(
+            "state",
+            f"read {target.name}: broken JSON, "
+            + (f"kept as {moved.name}" if moved else "left in place"),
+            exc,
+            handled=handled,
+            path=str(target),
+        )
+    except Exception:  # noqa: BLE001 - reporting must not break the read
+        log.debug("read_json %s: not reported", target, exc_info=True)
 
 
 # -- locks and appends -------------------------------------------------------

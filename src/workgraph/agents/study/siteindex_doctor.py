@@ -58,7 +58,7 @@ from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
-from workgraph.state import append_text, write_text_atomic
+from workgraph.state import append_text, read_json, write_text_atomic
 
 Log = Callable[[str], None]
 
@@ -96,8 +96,8 @@ def folder(paths: HubPaths) -> Path:
 
 def _read(p: Path, default: Any) -> Any:
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return read_json(p, default=default)
+    except OSError:
         return default
 
 

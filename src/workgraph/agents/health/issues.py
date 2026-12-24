@@ -33,7 +33,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 from workgraph.textnorm import normalise as normalise  # moved (ADR-0105)
 
 QUIET_DAYS = 7
@@ -132,8 +132,8 @@ def ledger_file(paths: HubPaths) -> Path:
 
 def load(paths: HubPaths) -> dict[str, Entry]:
     try:
-        raw = json.loads(ledger_file(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = read_json(ledger_file(paths), default={})
+    except OSError:
         return {}
     out: dict[str, Entry] = {}
     for row in raw.get("issues", []) if isinstance(raw, dict) else []:

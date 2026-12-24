@@ -87,3 +87,54 @@ logs appended with a bare `O_APPEND` descriptor. The `json.dump` writers that al
   A database in a read-only folder cannot be read in WAL mode (none of ours is).
 - Every write pays one fsync (milliseconds on an SSD).
 - A command that hangs now fails with a clear error after its limit instead of hanging the job.
+
+## Addendum (2026-12-24): one way to read saved JSON
+
+**Context.** Writes had one safe layer; reads did not. On 2026-12-24, 176 calls in 143 files
+outside `state.py` read JSON with `json.loads(<path>.read_text())` (or `json.load`) themselves,
+and each one met a broken file its own way: the schedule, the todo queue and the lessons ledger
+raised (every later command failed), the health ledger and the site-index state silently started
+again from `{}` (the broken file was overwritten on the next save, so a hand edit was lost), and
+the career store renamed it to `<name>.broken` (overwriting the previous one). Nothing was
+reported.
+
+**Decision.**
+
+- `state.read_json(path, *, default, version=None, migrate=None)` (standard library, platform
+  layer):
+  - a missing file gives a copy of `default`;
+  - a broken file (not JSON, not UTF-8, empty) is renamed to `<file>.corrupt-<YYYYmmddTHHMMSS>`
+    (a `-N` suffix when that name is taken; the real file when `path` is a symlink), reported
+    through `report.exception` with `Handled.FALLBACK` (so the daily health run lists it), and a
+    copy of `default` comes back. It is renamed only if it is still the file that was read (same
+    device and inode), so a good file another process wrote meanwhile is never moved; writes are
+    atomic, so a reader never sees a half-written file in the first place;
+  - with `version`, the file's top-level `"version"` (missing or not a number counts as 0) is
+    compared: an older file goes through `migrate(data, found)` in memory, and the caller's next
+    atomic write stores the new version. A read never writes;
+  - any other `OSError` is raised as `read_text` did, and valid input gives exactly what
+    `json.loads(path.read_text(encoding="utf-8"))` gave.
+- `report` imports `featurelog`, which imports `state`, so `state` reaches `report.exception`
+  through `wiring.load_ref` (the ADR-0105 registry) at the moment of the report, not an import.
+- `tests/test_state_bans.py::test_no_new_direct_json_read` bans the direct read with a baseline
+  that only shrinks (the ADR-0105 pattern): `tests/fixtures/json_read_baseline.json` counts the
+  direct reads per `file::function`; a new site, a count above the entry, an entry that matches
+  fewer reads than it says (lower or remove it) and an entry above the frozen 2026-12-24 copy
+  (`json_read_baseline_frozen.json`, never edited) all fail.
+- The hub stores read through it first: the schedule (`schedule.json`, its `state.json`), the
+  health ledger (`health/issues.json`), the todo queue, the lessons ledger, worklog items, the
+  site-index state (`watch/state.json`, the doctor folder), and the career leads store
+  (`hub/career_store.read_obj`, used by every `leads/*.json`, and `leads/boards.json`).
+  Baseline: 176 reads in 171 functions before, 167 in 162 after.
+
+**Consequences.**
+
+- A broken hub file no longer stops every command, and it is never lost: it waits as
+  `<file>.corrupt-<time>` beside the store and shows up in the health ledger. The store goes on
+  from its default; for the schedule that means no jobs run until the developer fixes and moves
+  the file back (before, every tick failed with the same result). A worklog item that is broken
+  is set aside and then reads as missing (`FileNotFoundError`), as a deleted item did.
+- The career store's set-aside name changes from `<name>.broken` to `<name>.corrupt-<time>`;
+  nothing read the old name.
+- Files of other apps (Chrome's `Local State`) and HTTP caches stay on the baseline: they must
+  not be renamed, and leave it with a reason rather than through `read_json`.

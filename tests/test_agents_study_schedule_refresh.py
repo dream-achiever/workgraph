@@ -71,5 +71,8 @@ def test_sync_step_logs_and_never_raises(tmp_path: Path) -> None:
     assert lines == [f"study jobs refreshed from this version: {siteindex_run.JOB}"]
     (paths.agents_dir / "schedule.json").write_text("{not json")
     lines.clear()
-    sr.sync_jobs(ctx)  # a broken file only warns
-    assert lines and lines[0].startswith("study jobs not refreshed")
+    sr.sync_jobs(ctx)  # a broken file: set aside and reported (ADR-0102), no crash
+    assert lines == []
+    assert not (paths.agents_dir / "schedule.json").exists()
+    [kept] = paths.agents_dir.glob("schedule.json.corrupt-*")
+    assert kept.read_text() == "{not json"

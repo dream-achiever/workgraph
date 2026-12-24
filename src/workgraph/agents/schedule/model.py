@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import read_json
 
 EVENTS = ("network-change", "wake", "login")
 NOTIFY = ("failure", "always", "never")
@@ -244,10 +245,8 @@ def _write_json(path: Path, data: Any) -> None:
 def _read_json(path: Path, default: Any) -> Any:
     if not path.is_file():
         return default
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as exc:
-        raise ValueError(f"{path}: not valid JSON ({exc})") from exc
+    # broken: set aside as <name>.corrupt-<time>, reported, default (ADR-0102)
+    return read_json(path, default=default)
 
 
 def load_jobs(paths: HubPaths) -> dict[str, Job]:
