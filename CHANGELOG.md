@@ -15,6 +15,7 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 ## [0.180.2] - 2026-12-24
 
 - fix(guard): allow mcp-lazy discovery tools when the registry marks the gateway prod
+- Guard: Telecontext `jira_create_issue` now gets the approval prompt instead of a block when the ticket text mentions prod (same commit).
 
 ## [0.180.1] - 2026-12-24
 
