@@ -57,7 +57,7 @@ from typing import Any
 from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.siteindex import store
+from workgraph.agents.study.siteindex import lifecycle, store
 from workgraph.state import append_text, read_json, write_text_atomic
 
 Log = Callable[[str], None]
@@ -677,9 +677,9 @@ def _restore(con: sqlite3.Connection, url: str, was: str) -> int:
     ).fetchone()
     if row is None or row[3] != "offscope":
         return 0
-    con.execute(
-        "UPDATE pages SET status=?, goal_ver='' WHERE url=?", (was, url)
-    )  # goal_ver '' = scored again by the next run
+    lifecycle.move(con, url, was, "undo")
+    # goal_ver '' = scored again by the next run
+    con.execute("UPDATE pages SET goal_ver='' WHERE url=?", (url,))
     if was == "ok" and row[2]:
         try:
             heads = " | ".join(json.loads(row[1] or "[]"))

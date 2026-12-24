@@ -141,7 +141,7 @@ def settle(con: sqlite3.Connection, day: str) -> list[dict[str, str]]:
         if how not in READ:
             store.enqueue(con, new, depth, PRIO, "moved")
         con.execute("DELETE FROM queue WHERE url=?", (url,))
-        store.mark(con, url, "gone", day)
+        store.mark(con, url, "gone", day, "moved")
         moved[url] = new
         out.append({"url": url, "to": new, "read": "yes" if how in READ else "queued"})
     if out:

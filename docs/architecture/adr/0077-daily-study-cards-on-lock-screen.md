@@ -1190,6 +1190,10 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   live index: 7 cut markers learned (6 real paywalls, 1 call to action), 124 pages queued, 986 boilerplate
   lines on 143 sites taken out of 8,819 pages, 625 pages cleaned of invisible characters; the next day
   changed nothing.
+- **One page lifecycle (§39.18, 2026-12-24)**: the states a crawled page can be in (grouped as indexed, short,
+  blocked, gone, passing, settled), the named moves between them and the retry schedules (bookmark 1-32 days,
+  failed 1/7/30, blocked weekly via the archive, reseed, weekly refresh) are data in `siteindex/lifecycle.py`;
+  every status write goes through it and a move outside the table is reported, not silent. See ADR-0111.
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the

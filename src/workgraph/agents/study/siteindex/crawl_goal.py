@@ -52,7 +52,7 @@ def duplicate(con: Any, fr: Frontier, q: Any, ex: Extract, today: dt.date) -> bo
     """Mark a page that repeats another (canonical or same text); True if so."""
     url = q["url"]
     if ex.canonical and fr.in_scope(ex.canonical):
-        store.mark(con, url, "duplicate", today.isoformat())
+        store.mark(con, url, "duplicate", today.isoformat(), "duplicate")
         store.update_page(con, url, canon=ex.canonical)
         if store.page(con, ex.canonical) is None:
             store.enqueue(con, ex.canonical, q["depth"], q["prio"], q["via"])
@@ -60,7 +60,7 @@ def duplicate(con: Any, fr: Frontier, q: Any, ex: Extract, today: dt.date) -> bo
         return True
     tw = dedup.twin(con, url, dedup.simhash(ex.text), ex.title)
     if tw:
-        store.mark(con, url, "duplicate", today.isoformat())
+        store.mark(con, url, "duplicate", today.isoformat(), "duplicate")
         store.update_page(con, url, canon=tw)
         fr.got["duplicate"] += 1
         return True

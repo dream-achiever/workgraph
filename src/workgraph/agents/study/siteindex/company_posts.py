@@ -158,7 +158,7 @@ def restrict(
 def drop(con: sqlite3.Connection, url: str, day: str) -> None:
     """One page out of search: ``offscope``, no search text, no graph nodes,
     no goal scores (the row stays, so it is not read again for nothing)."""
-    store.mark(con, url, "offscope", day)
+    store.mark(con, url, "offscope", day, "drop")
     store.clear_derived(con, url)
     con.execute("DELETE FROM page_goal WHERE url=?", (url,))
 

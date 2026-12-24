@@ -18,7 +18,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from workgraph.agents.study.siteindex import store
+from workgraph.agents.study.siteindex import lifecycle, store
 from workgraph.agents.study.siteindex.extract import norm_url
 
 STREAK = 3  # network failures in a row that mean "offline"
@@ -27,9 +27,9 @@ STREAK = 3  # network failures in a row that mean "offline"
 # article left the queue as "short" for good (2026-12-11)
 BURST = 8
 BURST_STOPPED = "empty or blocked pages in a row: put back for the next run"
-RESEED_MAX_DAYS = 32
+RESEED_MAX_DAYS = lifecycle.RETRIES["reseed"].waits[-1]
 # failed statuses worth one more try on an empty site ("robots" stays out)
-REREAD = ("gone", "network", "blocked", "short", "signin", "premium", "tls")
+REREAD = lifecycle.RETRIES["reseed"].states
 # one site's network errors, not yet a verdict on the internet: the run probes
 # it next and logs "unreachable" (this site) or "the internet is down"
 STOPPED = "network errors in a row: pages put back in the queue for the next run"
@@ -61,14 +61,18 @@ class Outage:
         return n
 
 
-BLOCKED_PER_RUN = 40  # blocked pages of a site queued again per run
-BLOCKED_EVERY = 7  # days between tries of one blocked page
+BLOCKED_PER_RUN = lifecycle.RETRIES[
+    "blocked"
+].per_run  # blocked pages of a site queued again per run
+BLOCKED_EVERY = lifecycle.RETRIES["blocked"].waits[
+    0
+]  # days between tries of one blocked page
 # After ``BLOCKED_TRIES`` weekly tries (feed, API and archive all missed every
 # time) a page the goal does not want is given up (``gaveup``, not a
 # failure); a goal page is tried monthly. Before 2026-12-13 a blocked page
 # was retried weekly for ever and counted as a failure for ever (374 pages).
-BLOCKED_TRIES = 4
-BLOCKED_GOAL_EVERY = 30
+BLOCKED_TRIES: int = lifecycle.RETRIES["blocked"].tries or 0
+BLOCKED_GOAL_EVERY = lifecycle.RETRIES["blocked"].goal_every
 BLOCKED_META = "retry_blocked"  # {url: weekly tries so far}
 # listings of a blocked site: their archive copies are empty (Medium /tagged/)
 _LISTING = re.compile(
@@ -82,7 +86,7 @@ _LISTING = re.compile(
 HEALING_DAYS = 7
 HEALING_MIN = 3  # retries read in that window before the share counts
 HEALING_SHARE = 0.6
-HEALING_PER_RUN = 200
+HEALING_PER_RUN = lifecycle.HEALING_PER_RUN
 RETRY_PRIO = 0.5  # a retried page the goal inventory does not list
 # A page that failed in passing goes before the new links of its site (their
 # goal priority is 0.3-0.95), still after bookmarks (3.0) and home (2.5): at
@@ -131,7 +135,7 @@ def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) 
         if u in guessed or _LISTING.search(u.split("?")[0])
     ]
     for u in urls:
-        con.execute("UPDATE pages SET status='gone' WHERE url=?", (u,))
+        lifecycle.move(con, u, "gone", "settle_blocked")
         # any queue row: a guessed page put back by a blocked burst keeps its
         # ``well-known`` via, so it was read (and blocked) again every run and
         # used up the burst before any real post (blog.palantir.com, 2026-12-13)
@@ -157,7 +161,7 @@ def settle_bad_urls(con: sqlite3.Connection) -> int:
         junk = bool(_JUNK.search(url.split("?")[0]))
         if fixed == url and not junk:
             continue
-        con.execute("UPDATE pages SET status='duplicate' WHERE url=?", (url,))
+        lifecycle.move(con, url, "duplicate", "settle_bad_url")
         store.done(con, url)
         if not junk and store.page(con, fixed) is None:
             store.enqueue(con, fixed, int(depth or 1), RETRY_PRIO, "retry")
@@ -167,7 +171,7 @@ def settle_bad_urls(con: sqlite3.Connection) -> int:
         "SELECT url FROM pages WHERE status='ok' AND bookmarked=0"
     ).fetchall():
         if _JUNK.search(url.split("?")[0]):
-            con.execute("UPDATE pages SET status='duplicate' WHERE url=?", (url,))
+            lifecycle.move(con, url, "duplicate", "settle_bad_url")
             con.execute("DELETE FROM fts WHERE url=?", (url,))
             store.clear_derived(con, url)
             n += 1
@@ -210,7 +214,7 @@ def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) ->
         if not in_scope(u)
     ]
     for u in urls:
-        con.execute("UPDATE pages SET status='offscope' WHERE url=?", (u,))
+        lifecycle.move(con, u, "offscope", "settle_offscope")
         con.execute("DELETE FROM queue WHERE url=?", (u,))
     for (u,) in con.execute("SELECT url FROM queue").fetchall():
         if not in_scope(u):  # a link queued before it went out of scope
@@ -259,7 +263,7 @@ def retry_blocked(
             if not goal_page(con, url):
                 # blocked every week for a month, and the goal does not want
                 # it: stop (it comes back monthly once a later goal wants it)
-                con.execute("UPDATE pages SET status='gaveup' WHERE url=?", (url,))
+                lifecycle.move(con, url, "gaveup", "give_up")
                 tries.pop(url, None)
                 continue
             last = _day(fetched)
@@ -278,10 +282,10 @@ def retry_blocked(
 # "signin" pages across 321 sites). Each page waits 1, 7, then 30 days after
 # its last try, at most ``FAILED_TRIES`` times; ``FAILED_PER_RUN`` per run so
 # new pages still lead.
-FAILED = ("short", "network", "tls", "signin")
-FAILED_WAITS = (1, 7, 30)
-FAILED_TRIES = 4
-FAILED_PER_RUN = 20
+FAILED = lifecycle.RETRIES["failed"].states
+FAILED_WAITS = lifecycle.RETRIES["failed"].waits
+FAILED_TRIES: int = lifecycle.RETRIES["failed"].tries or 0
+FAILED_PER_RUN = lifecycle.RETRIES["failed"].per_run
 FAILED_META = "retry_failed"  # {url: tries so far}
 
 
@@ -346,7 +350,7 @@ def retry_failed(
         last = _day(fetched)
         if done >= FAILED_TRIES and not goal_page(con, url):
             # every try failed over 38 days and the goal does not want it: stop
-            con.execute("UPDATE pages SET status='gaveup' WHERE url=?", (url,))
+            lifecycle.move(con, url, "gaveup", "give_up")
             continue
         if last is None:
             continue

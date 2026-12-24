@@ -34,7 +34,7 @@ import urllib.parse
 from collections import defaultdict
 from typing import Any
 
-from workgraph.agents.study.siteindex import store
+from workgraph.agents.study.siteindex import lifecycle, store
 
 META = "broken_shapes"
 MIN_PAGES = 5
@@ -115,10 +115,7 @@ def learn(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
         urls = [u for u, _ in rows]
         for i in range(0, len(urls), 500):
             part = urls[i : i + 500]
-            marks = ",".join("?" * len(part))
-            out["gaveup"] += con.execute(
-                f"UPDATE pages SET status='gaveup' WHERE url IN ({marks})", part
-            ).rowcount
+            out["gaveup"] += lifecycle.move_many(con, part, "gaveup", "give_up_broken")
         if key not in old:
             out["shapes"][key] = len(rows)
         have[key] = {"day": today.isoformat(), "pages": len(rows)}

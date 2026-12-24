@@ -55,6 +55,7 @@ from workgraph.agents.study.siteindex import (
     graph,
     guess,
     leetcode,
+    lifecycle,
     outage,
     pdf,
     refresh,
@@ -158,8 +159,8 @@ def drop_job_pages(con: Any, day: str) -> int:
 # doubles per failed retry (2, 4, ... up to RETRY_WAIT_MAX days), so a page
 # that keeps failing is not fetched every day; it is never given up. "gone"
 # (404/410) and "robots" stay; an empty site is seeded again (outage.reseed).
-RETRY = frozenset({"blocked", "network", "short", "signin", "premium"})
-RETRY_WAIT_MAX = 32
+RETRY = frozenset(lifecycle.RETRIES["bookmark"].states)
+RETRY_WAIT_MAX = lifecycle.RETRIES["bookmark"].waits[-1]
 RETRY_META = "retry_bookmark"  # {url: retries so far} of failing bookmarks
 
 
@@ -460,7 +461,7 @@ def crawl(
                 got["skipped"] += 1
                 continue
             if robots and not robots[0].can_fetch(UA, url):
-                store.mark(con, url, "robots", today.isoformat())
+                store.mark(con, url, "robots", today.isoformat(), "robots")
                 got["skipped"] += 1
                 continue
             lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
@@ -562,7 +563,7 @@ def crawl(
                     # a guessed path with an empty answer: no page there; or
                     # the site's reader (LeetCode, GitHub ...) read the page
                     # and found nothing: empty, not a failure to retry
-                    store.mark(con, url, "empty", today.isoformat())
+                    store.mark(con, url, "empty", today.isoformat(), "empty")
                     got["skipped"] += 1
                     continue
                 else:
@@ -595,7 +596,7 @@ def crawl(
                 and guess.shell(ex)
                 and guess.guessed(con, url, q["via"])
             ):  # a guessed path answered with the site's shell: no page
-                store.mark(con, url, "empty", today.isoformat())
+                store.mark(con, url, "empty", today.isoformat(), "empty")
                 gidx.hide(con, url)
                 got["skipped"] += 1
                 continue

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+<!-- Recorded 2026-12-24 from https://medium.com/feed/netflix-techblog (HTTP 200). Cut to the
+     first post and its first paragraphs; images, the authors' byline and profile links,
+     the feed's contact address and its hub link removed. Post text unchanged. -->
+    <channel>
+        <title><![CDATA[Netflix TechBlog - Medium]]></title>
+        <description><![CDATA[Learn about Netflix’s world class engineering efforts, company culture, product developments and more. - Medium]]></description>
+        <link>https://netflixtechblog.com?source=rss----2615bd06b42e---4</link>
+        <generator>Medium</generator>
+        <lastBuildDate>Thu, 24 Dec 2026 15:00:41 GMT</lastBuildDate>
+        <atom:link href="https://netflixtechblog.com/feed" rel="self" type="application/rss+xml"/>
+        <item>
+            <title><![CDATA[Building a Real-Time Ads Entity Graph]]></title>
+            <link>https://netflixtechblog.com/building-a-real-time-ads-entity-graph-68e747e53371?source=rss----2615bd06b42e---4</link>
+            <guid isPermaLink="false">https://medium.com/p/68e747e53371</guid>
+            <dc:creator><![CDATA[Netflix Technology Blog]]></dc:creator>
+            <pubDate>Mon, 21 Dec 2026 18:20:37 GMT</pubDate>
+            <atom:updated>2026-12-21T18:20:38.625Z</atom:updated>
+            <content:encoded><![CDATA[<p>Everything in Netflix Ads today hangs off a chain of ~100M relationships between 245 entity types and ~65M entity instances. An advertiser buys through one or more ad accounts, each account holds campaigns (the contracts that say what the advertiser has bought), and each campaign breaks down into line items, the units that are targeted, priced and delivered. Any one of these entities is easy to describe on their own. Often the most important questions span across them:</p><ul><li><em>Which line items under this advertiser are pacing behind plan this quarter?</em></li><li><em>Which advertisers have line items at risk of under-delivering this quarter?</em></li><li><em>If a campaign changes, what else changes with it?</em></li></ul><p>These entities all live and are owned and operated by various teams contributing to Netflix’s <a href="https://netflixtechblog.com/how-netflix-scales-its-api-with-graphql-federation-part-1-ae3557c187e2">Federated GraphQL (GQL) Gateway</a>. This presents several advantages, but a few drawbacks as well. For example, if we want to be able to answer the aforementioned questions, we are bound by service boundary constraints and the unidirectional nature of GQL, which may make “<em>which advertisers have line items at risk of under-delivering this quarter</em>” difficult given its inversion of the entity hierarchy posed below.</p><p>For a client, or agent, to identify where to start can be challenging, compute intensive due to the N+1 associated with the query engine, and sometimes not possible without playing a metaphorical game of Boggle or Twister (as depicted going from line item to advertiser). What we needed is a way to <em>traverse </em>our entities in any direction, filter, aggregate, and search across a precomputed graph representation of the Ads subgraph slice of our Federated GQL Gateway.</p><p>You may be asking yourself why we are prevented from extending advertisers with a line item reference or vice versa given the federated schema? While technically possible, in many cases, when entities are hops apart, the human coordination overhead, implied hidden layer contracts, and the new found couplings in storage and service can make this prohibitively expensive; and in an environment where the business evolves quickly, as our ads space does, the aforementioned way of expressing an intentional and usable ontology does not scale well and works against one of Netflix’s core tenets of being highly aligned and loosely coupled.</p>]]></content:encoded>
+        </item>
+    </channel>
+</rss>

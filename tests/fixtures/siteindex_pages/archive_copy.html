@@ -1,0 +1,53 @@
+<!DOCTYPE HTML>
+<!-- Recorded 2026-12-24 from the Internet Archive raw copy
+     https://web.archive.org/web/20160102200410id_/http://www.lecloud.net:80/post/7295452622/scalability-for-dummies-part-1-clones
+     Scripts, styles, theme meta tags, app ids and the "notes" list (other people's
+     account names) removed; the article text is unchanged. -->
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>Scalability for Dummies - Part 1: Clones</title>
+	<link rel="alternate" type="application/rss+xml" href="http://www.lecloud.net/rss">
+	<meta name="keywords" content="scalability">
+	<meta property="og:title" content="Scalability for Dummies - Part 1: Clones">
+	<meta property="og:url" content="http://www.lecloud.net/post/7295452622/scalability-for-dummies-part-1-clones">
+	<link rel="canonical" href="http://www.lecloud.net/post/7295452622/scalability-for-dummies-part-1-clones">
+</head>
+<body>
+<div id="stat-wrapper">
+<header id="stat-header">
+	<hgroup>
+		<h1><a href="/" rel="prefetch">Le Cloud Blog</a></h1>
+		<h2>~ Cloud Computing & High Scalability ~</h2>
+	</hgroup>
+</header>
+<aside id="stat-sidebar">
+	<section id="stat-more">
+		<nav>
+			<ul>
+				<li><a rel="archives" href="/archive">Archive</a></li>
+				<li><a rel="alternate" type="application/rss+xml" href="http://www.lecloud.net/rss">RSS</a></li>
+			</ul>
+		</nav>
+	</section>
+</aside>
+<section id="stat-articles">
+	<article id="post-7295452622">
+		<header>
+			<time><a rel="bookmark" href="http://www.lecloud.net/post/7295452622/scalability-for-dummies-part-1-clones">July 6, 2011</a></time>
+			<h1><a rel="bookmark" href="http://www.lecloud.net/post/7295452622/scalability-for-dummies-part-1-clones">Scalability for Dummies - Part 1: Clones</a></h1>
+		</header>
+		<section>
+<p>Just recently I was asked what it would take to make a web service massively scalable. My answer was lengthy and maybe it is also for other people interesting. So I share it with you here in my blog and split it into parts to make it easier to read. New parts are released on a regular basis. Have fun and your comments are always welcomed!</p>
+<p><em>The other parts of the series &ldquo;<a href="/tagged/scalability">Scalability for Dummies</a>&rdquo; you can (soon) find <a href="/tagged/scalability">here</a>.</em></p>
+<p><strong>Part 1 - Clones</strong></p>
+<p>Public servers of a scalable web service are hidden behind a load balancer. &nbsp;This load balancer evenly distributes load (requests from your users) onto your group/cluster of &nbsp;application servers. That means that if, for example, user Steve interacts with your service, he may be served at his first request by server 2, then with his second request by server 9 and then maybe again by server 2 on his third request.&nbsp;</p>
+<p>Steve should always get the same results of his request back, independent what server he &nbsp;&ldquo;landed on&rdquo;. That leads to the first golden rule for scalability: every server contains exactly the same codebase and does not store any user-related data, like sessions or profile pictures, on local disc or memory.&nbsp;<br><br>Sessions need to be stored in a centralized data store which is accessible to all your application servers. It can be an external database or an external persistent cache, like Redis. An external persistent cache will have better performance than an external database. By external I mean that the data store does not reside on the application servers. Instead, it is somewhere in or near the data center of your application servers.&nbsp;<br><br>But what about deployment? How can you make sure that a code change is sent to all your servers without one server still serving old code? This tricky problem is fortunately already solved by the great tool Capistrano. It requires some learning, especially if you are not into Ruby on Rails, but it is definitely both the effort.</p>
+<p>After &ldquo;outsourcing&rdquo; your sessions and serving the same codebase from all your servers, you can now create an image file from one of these servers (AWS calls this AMI - Amazon Machine Image.) Use this AMI as a &ldquo;super-clone&rdquo; that all your new instances are based upon. Whenever you start a new instance/clone, just do an initial deployment of your latest code and you are ready!</p>
+		</section>
+		<p>Filed under <a href="http://www.lecloud.net/tagged/scalability">scalability</a></p>
+	</article>
+</section>
+</div>
+</body>
+</html>

@@ -33,11 +33,11 @@ import re
 import sqlite3
 import zlib
 
-from workgraph.agents.study.siteindex import score, store
+from workgraph.agents.study.siteindex import lifecycle, score, store
 
 VIA = "refresh"
-EVERY = 7  # days between two refreshes of one site
-PER_SITE = 40  # pages queued again per site per week
+EVERY = lifecycle.RETRIES["refresh"].waits[0]  # days between two refreshes of one site
+PER_SITE = lifecycle.RETRIES["refresh"].per_run  # pages queued again per site per week
 PRIO = 2.0  # start pages: after bookmarks (3.0) and home (2.5), before new links
 # goal pages read before: after the unread goal pages (0.3-1.4). At PRIO, 18,353
 # re-reads stood before every unread page and coverage stopped at 60% (2026-12-23)

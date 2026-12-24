@@ -76,7 +76,7 @@ def settle_failed(con: sqlite3.Connection, day: str) -> list[str]:
 
     urls = failed(con)
     for u in urls:
-        store.mark(con, u, "empty", day)
+        store.mark(con, u, "empty", day, "guess_failed")
         store.done(con, u)
     return urls
 
@@ -100,7 +100,7 @@ def settle(con: sqlite3.Connection, fetched: str) -> list[str]:
         ).fetchone()[0]
         if links >= MIN_LINKS:
             continue
-        store.mark(con, url, "empty", fetched)
+        store.mark(con, url, "empty", fetched, "guess_shell")
         gidx.hide(con, url)
         done.append(url)
     return done

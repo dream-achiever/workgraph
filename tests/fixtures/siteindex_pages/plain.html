@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- Recorded 2026-12-24 from https://martinfowler.com/bliki/CircuitBreaker.html (HTTP 200).
+     Scripts, styles, search forms, social ids and the second half of the article removed;
+     the shop link's tracking query dropped. The kept text is unchanged. -->
+<html>
+<head><meta charset="UTF-8">
+<title>Circuit Breaker</title>
+<meta content='bliki: Circuit Breaker' property='og:title'>
+<meta content='https://martinfowler.com/bliki/CircuitBreaker.html' property='og:url'>
+<meta content='article' property='og:type'>
+<meta content='2014-03-06 09:28:00 -0500' property='og:article:modified_time'>
+<link href='/bliki/entry.css' rel='stylesheet' type='text/css'>
+</head>
+<body><header id='banner'>
+<nav>
+<ul>
+<li><a href='https://refactoring.com'>Refactoring</a></li>
+<li><a href='/agile.html'>Agile</a></li>
+<li><a href='/architecture'>Architecture</a></li>
+<li><a href='/aboutMe.html'>About</a></li>
+<li><a href='/feed.atom'>RSS</a></li>
+</ul>
+</nav>
+</header>
+<main>
+<article>
+<h1><a href=CircuitBreaker.html>Circuit Breaker</a></h1>
+<p>6 March 2014</p>
+<div>
+<p><a href='/' rel='author'>Martin Fowler</a></p>
+<p><a href=/tags/continuous%20delivery.html>continuous delivery</a></p>
+<p><a href=/tags/application%20architecture.html>application architecture</a></p>
+</div>
+<div>
+<p>It's common for software systems to make remote calls to software
+  running in different processes, probably on different machines
+  across a network. One of the big differences between in-memory calls
+  and remote calls is that remote calls can fail, or hang without a
+  response until some timeout limit is reached. What's worse if you
+  have many callers on a unresponsive supplier, then you can run out
+  of critical resources leading to cascading failures across multiple
+  systems. In his excellent book <a href="https://www.amazon.com/gp/product/0978739213">Release
+  It</a>, Michael Nygard popularized the Circuit Breaker pattern to
+  prevent this kind of catastrophic cascade.</p>
+<p>The basic idea behind the circuit breaker is very simple. You
+  wrap a protected function call in a circuit breaker object, which monitors for
+  failures. Once the failures reach a certain threshold, the circuit
+  breaker trips, and all further calls to the circuit breaker return
+  with an error, without the protected call being made at all. Usually
+  you'll also want some kind of monitor alert if the circuit breaker
+  trips.</p>
+<p>Here's a simple example of this behavior in Ruby, protecting against timeouts.</p>
+<p>I set up the breaker with a block (<a href='/bliki/Lambda.html'>Lambda</a>) which is the
+  protected call.</p>
+<pre>cb = CircuitBreaker.new {|arg| @supplier.func arg}</pre>
+<p>The breaker stores the block, initializes various parameters
+  (for thresholds, timeouts, and monitoring), and resets the breaker
+  into its closed state.</p>
+<pre>  attr_accessor :invocation_timeout, :failure_threshold, :monitor
+  def initialize &amp;block
+    @circuit = block
+    @invocation_timeout = 0.01
+    @failure_threshold = 5
+    @monitor = acquire_monitor
+    reset
+  end
+</pre>
+<p>Should we get a timeout, we increment the failure counter,
+  successful calls reset it back to zero. </p>
+<p>This simple circuit breaker avoids making the protected call when
+  the circuit is open, but would need an external intervention to
+  reset it when things are well again. This is a reasonable approach
+  with electrical circuit breakers in buildings, but for software
+  circuit breakers we can have the breaker itself detect if the
+  underlying calls are working again.</p>
+</div>
+</article>
+</main>
+</body>
+</html>

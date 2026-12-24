@@ -42,6 +42,7 @@ from typing import Any
 
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.siteindex import lifecycle
 
 SCHEMA = 2
 KINDS = (
@@ -232,6 +233,16 @@ def page(con: sqlite3.Connection, url: str) -> sqlite3.Row | None:
 
 
 def save_page(con: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Store a page read now; its status change goes through the lifecycle
+    (``siteindex_lifecycle``: move ``read``, or ``read_failed``)."""
+    st = str(row.get("status") or "")
+    prev = con.execute("SELECT status FROM pages WHERE url=?", (row["url"],)).fetchone()
+    lifecycle.check(
+        row["url"],
+        None if prev is None else prev[0],
+        st,
+        "read" if st == "ok" else "read_failed",
+    )
     cols = (
         "url",
         "title",
@@ -277,11 +288,21 @@ def save_page(con: sqlite3.Connection, row: dict[str, Any]) -> None:
         )
 
 
-def mark(con: sqlite3.Connection, url: str, status: str, fetched: str) -> None:
-    """Remember a page that could not be read (and why), keeping old text."""
+def mark(
+    con: sqlite3.Connection,
+    url: str,
+    status: str,
+    fetched: str,
+    move: str = "read_failed",
+) -> None:
+    """Remember a page that could not be read (and why), keeping old text.
+    ``move`` names the lifecycle move (``siteindex_lifecycle.MOVES``): one
+    the table does not allow is reported and still made."""
     old = page(con, url)
-    if old is not None and old["status"] == "ok" and status in ("network", "blocked"):
+    frm = None if old is None else old["status"]
+    if frm is not None and lifecycle.held(str(frm), status):
         return  # a passing failure does not throw away a good copy
+    lifecycle.check(url, frm, status, move)
     con.execute(
         "INSERT INTO pages(url, status, fetched) VALUES (?, ?, ?) "
         "ON CONFLICT(url) DO UPDATE SET status=excluded.status, "

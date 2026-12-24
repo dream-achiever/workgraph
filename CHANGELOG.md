@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.181.0] - 2026-12-24
+
+- feat(study): one page lifecycle state machine for the site index
+
 ## [0.180.2] - 2026-12-24
 
 - fix(guard): allow mcp-lazy discovery tools when the registry marks the gateway prod
