@@ -1,0 +1,19 @@
+docs/BUILT.md
+  s_1a24a1097dc691::t_2294fd2ed6d61d 159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "292567388f0c983791db5bbf8d51e3ba58837366",
+  "prompts": {},
+  "sessions": {
+    "s_1a24a1097dc691": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59c90dd0-b2cf-42c8-8c08-7907c33e1f16",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
