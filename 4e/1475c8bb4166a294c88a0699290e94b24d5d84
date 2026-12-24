@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_d834336ebe6081::t_73032bcc087746 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e1475c8bb4166a294c88a0699290e94b24d5d84",
+  "prompts": {},
+  "sessions": {
+    "s_d834336ebe6081": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c43c00d8-aade-437f-a834-cf1d22d57c22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
