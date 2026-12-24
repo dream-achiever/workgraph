@@ -41,10 +41,11 @@ _FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 POINTER = f"""{CAP_START}
 ## Capability map (skills, MCP servers, hooks)
 
-Before a multi-step task, read `~/.agents/CAPABILITIES.md`. It lists every skill,
-MCP server and hook on this laptop, which MCP servers each skill calls, which
-skills mention each other, and the named chains (ordered steps with what each
-step takes and gives). If a chain fits the task, follow its steps in order.
+Before a multi-step task, look up only the slice you need (do not read the whole
+`~/.agents/CAPABILITIES.md`): `workgraph agents cap --chains` lists the
+named chains; `cap --chain NAME` prints one chain's steps (what each takes and gives);
+`cap --skill NAME`, `cap --mcp NAME` or `cap <words>` print one skill or MCP
+server and what it calls. If a chain fits the task, follow its steps in order.
 Otherwise chain them yourself: pass one step's output (ticket fields,
 file:line, ids, URLs) to the next skill or MCP as input instead of asking the
 developer again. If a listed MCP server is down, name it and use the documented

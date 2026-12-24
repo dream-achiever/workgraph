@@ -182,6 +182,12 @@ LAZY: tuple[tuple[str, str, str, str], ...] = (
         "add_search_parser",
     ),
     (
+        "cap",
+        "One slice of the capability map (a chain, skill or MCP server)",
+        "workgraph.agents.capmap_lookup",
+        "add_cap_parser",
+    ),
+    (
         "preflight",
         "Which MCP servers and connections are usable now (blockers first)",
         "workgraph.agents.source_preflight",

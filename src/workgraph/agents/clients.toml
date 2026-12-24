@@ -62,7 +62,11 @@ mcp = { path = ".cursor/mcp.json", key = "mcpServers", template = "cursor-like",
 hooks = { path = ".cursor/hooks.json", style = "flat", events = { prompt_submit = "beforeSubmitPrompt", pre_tool = "preToolUse", post_tool = "postToolUse", stop = "stop" } }
 skills = ".cursor/skills"
 instructions = { kind = "cursor-rule", path = ".cursor/rules/central-agents.mdc" }
-quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow."]
+quirks = [
+  "Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow.",
+  "beforeSubmitPrompt can only block (continue/user_message), not add context (docs.grok.com/build/agents-window/hooks, 2026-12-24): prompt triggers reach Cursor only through always-on rules.",
+  "Skills are read from ~/.cursor/skills, ~/.agents/skills, ~/.claude/skills and ~/.codex/skills (same docs, skills page): one hub skill can be listed more than once.",
+]
 
 [clients.vscode]
 installed = "Library/Application Support/Code/User"

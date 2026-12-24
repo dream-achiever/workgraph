@@ -147,6 +147,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import hub_search
 
             return hub_search.cmd_search(args, paths)
+        if command == "cap":
+            from workgraph.agents import capmap_lookup
+
+            return capmap_lookup.cmd_cap(args, paths)
         if command == "learn":
             from workgraph.agents.learn import cli as learn_cli
 

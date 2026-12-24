@@ -432,3 +432,55 @@ def test_sync_projects_without_roots_and_with_unhidden(tmp_path: Path) -> None:
     )
     pj.sync_projects(ctx, hook_command="x")
     assert (repo / "CLAUDE.md").exists()  # unhidden: left alone
+
+
+def test_stored_files_of_deleted_repo_folders_are_not_merged(tmp_path: Path) -> None:
+    """A local-only file whose repo folder was deleted (old build copies) stays
+    in the central store but no longer reaches the merged project file."""
+    ctx = _ctx(tmp_path)
+    roots = tmp_path / "code"
+    repo = _repo(roots, "r")
+    (repo / "kept").mkdir()
+    store = ctx.paths.projects_dir / "r" / "files"
+    for rel, body in {
+        "AGENTS.md": "root rule",
+        "kept/AGENTS.md": "kept rule",
+        ".builds/eu/AGENTS.md": "stale rule",
+    }.items():
+        (store / rel).parent.mkdir(parents=True, exist_ok=True)
+        (store / rel).write_text(body)
+    pj.save_project_config(ctx, pj.ProjectConfig(roots=[str(roots)]))
+    pj.sync_projects(ctx, hook_command="x")
+    merged = (ctx.paths.projects_dir / "r" / "AGENTS.md").read_text()
+    assert "root rule" in merged and "kept rule" in merged
+    assert "stale rule" not in merged and ".builds/eu" not in merged
+    assert (store / ".builds/eu/AGENTS.md").is_file()  # never deleted
+
+
+def test_stale_store_file_rules() -> None:
+    repo = Path("/nonexistent-repo")
+    assert not pj._stale_store_file(repo, "AGENTS.md")  # repo root: never stale
+    assert not pj._stale_store_file(repo, ".kiro/settings/mcp.json")  # MCP config
+    assert not pj._stale_store_file(repo, ".claude/skills/x/SKILL.md")  # skills
+    assert pj._stale_store_file(repo, ".builds/eu/AGENTS.md")
+
+
+def test_write_index_adds_always_notes_only_when_present(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    agents = ctx.paths.instructions
+    agents.parent.mkdir(parents=True, exist_ok=True)
+    agents.write_text("# Global\n")
+    repo, other = tmp_path / "r", tmp_path / "s"
+    pj._write_index(ctx, [(repo, tmp_path / "o.md"), (other, tmp_path / "o2.md")])
+    before = agents.read_text()
+    assert "Always, inside these repos" not in before  # no note: block as before
+    note = ctx.paths.projects_dir / "r" / pj.ALWAYS_FILE
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("Incident -> skill omdr-oadr-triage,\n orchestrator first.\n")
+    pj._write_index(ctx, [(repo, tmp_path / "o.md"), (other, tmp_path / "o2.md")])
+    after = agents.read_text()
+    assert "- `r`: Incident -> skill omdr-oadr-triage, orchestrator first." in after
+    assert "- `s`:" not in after and after.count(pj.IDX_START) == 1
+    note.write_text("x" * (pj.ALWAYS_MAX + 1))
+    pj._write_index(ctx, [(repo, tmp_path / "o.md")])
+    assert any("over" in w for w in ctx.warnings)

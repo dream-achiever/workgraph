@@ -34,6 +34,7 @@ from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
 from workgraph.agents.restart import record_changes
 from workgraph.agents.review import review_due, write_review
+from workgraph.agents.rules_index import sync_rules
 from workgraph.state import append_text
 from workgraph.wiring import moved_names
 
@@ -144,6 +145,7 @@ def run_sync(
             sync_capabilities(ctx)
             sync_lessons(ctx)
             sync_graphify_rule(ctx)
+            sync_rules(ctx)
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
             sync_profiles(ctx)

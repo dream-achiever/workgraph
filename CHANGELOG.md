@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.177.0] - 2026-12-24
+
+- feat(agents): look up one slice of the capability map with agents cap, keep rules on request in ~/.agents/rules with an index in AGENTS.md, and add per-repo always.md notes
+
 ## [0.176.11] - 2026-12-24
 
 - fix(self-install): send workgraph update through the version-folder install, so the daily update never rewrites the tool folder under a running job
