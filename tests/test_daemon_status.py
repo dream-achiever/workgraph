@@ -32,6 +32,10 @@ from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform, get_platform
 from workgraph.watch import prepare_watch_app
 
+# Some tests here load the real LaunchAgent label; with pytest-xdist they must
+# share one worker with test_daemon_lifecycle_e2e.py or they race over it.
+pytestmark = pytest.mark.xdist_group("launchd")
+
 
 def test_load_daemon_cli_config_ignores_cwd_workgraph_toml(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

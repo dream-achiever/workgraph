@@ -38,9 +38,12 @@ from workgraph.instance import lock_path_for
 from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform, get_platform
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "darwin", reason="LaunchAgent is macOS-only"
-)
+pytestmark = [
+    pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only"),
+    # The real LaunchAgent label is one per machine: under pytest-xdist keep
+    # every test that loads it on one worker (see test_daemon_status.py).
+    pytest.mark.xdist_group("launchd"),
+]
 
 _E2E_DATA_DIRNAME = "workgraph-lifecycle-e2e"
 

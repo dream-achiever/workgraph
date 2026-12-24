@@ -30,14 +30,17 @@ uv run python3 scripts/check_external_binary_deps.py
 step "import-linter: layers, feature independence, no package cycles (ADR-0105)"
 uv run lint-imports
 uv run python3 scripts/import_contracts.py --check
-step "pytest"
-uv run pytest --cov --cov-report=term-missing
+step "pytest (parallel: one worker per core; launchd tests share one worker)"
+uv run pytest -n auto --dist loadgroup --cov --cov-report=term-missing
 
 if [ "$QUICK" -eq 0 ]; then
     step "mkdocs (strict)"
     uv run mkdocs build --strict
-    step "pre-commit (all files)"
-    uv run pre-commit run --all-files
+    # ruff, black, mypy, R28 and R30 already ran above in the project venv;
+    # skip their pre-commit copies (pre-commit's ruff would also --fix files).
+    step "pre-commit (all files, the hooks not run above)"
+    SKIP=ruff,black,mypy,check-persisted-path-resolve,check-external-binary-deps \
+        uv run pre-commit run --all-files
 fi
 
 printf '\nall checks passed\n'
