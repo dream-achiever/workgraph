@@ -1,0 +1,363 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The study site status report: index totals, audit, days, blogs and refusal
+causes
+
+Split out of :mod:`workgraph.agents.study.cli_site` (ADR-0105): it reads that
+module's names at call time (``_base.X``), so a patch of ``cli_site.X`` reaches
+this code too."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any, cast
+
+from workgraph import report
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+
+
+def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study.siteindex import frontier
+    from workgraph.agents.study.siteindex import goal as gm
+    from workgraph.agents.study.siteindex import left_out as lo
+    from workgraph.agents.study.siteindex import query as q
+
+    rows = q.status(paths)
+    gone = _no_longer_read(paths, rows)
+    if getattr(args, "blogs", False):
+        return cast(
+            int,
+            _base()._status_blogs(
+                rows, (getattr(args, "host", "") or "").lower(), paths
+            ),
+        )
+    pending = _base()._not_started(paths, {r["host"] for r in rows})
+    left = lo.left_out(paths, {r["host"] for r in rows} - gone | set(pending), rows)
+    why_gone = {h: why for h, why in left if h in gone}
+    left = [(h, why) for h, why in left if h not in gone]
+    for r in rows:
+        if r["host"] in gone:
+            r["last"] = f"no longer read: {why_gone.get(r['host'], NOT_A_SITE)}"
+    if not rows and not pending and not left:
+        print("no website indexed yet: workgraph agents study site index")
+        return 0
+    goals = frontier.for_run(paths, cfg)
+    warn = gm.warning(paths, cfg.site_goal_crawl, None) if not goals else ""
+    if warn:
+        print(f"! {warn}\n")
+    else:
+        print(f"goals: {', '.join(g.name for g in goals)}\n")
+    want = (getattr(args, "host", "") or "").lower()
+    if want:
+        rows = [r for r in rows if want in r["host"].lower()]
+        pending = [h for h in pending if want in h.lower()]
+        left = [(h, why) for h, why in left if want in h.lower()]
+        if not rows and not pending and not left:
+            print(f"no indexed website matches {want!r}")
+            return 1
+    # full host names, never cut: the column fits the longest one (30 to 50
+    # wide); a rare longer name pushes only its own row to the right
+    w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
+    w = min(50, max([w, *(len(h) for h, _ in left)]))
+    dash = (
+        f"{'-':>5} {'-':>5} {'-':>4} {'-':>7} {'-':>4} {'-':>4} {'-':>6} "
+        f"{'-':>6} {'-':>6}"
+    )
+    print(
+        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
+        f"{'refused':>7} {'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} "
+        f"{'signed':>6}  last"
+    )
+    for r in rows:
+        print(
+            f"{r['host']:{w}} {_base()._bar(r['progress']):>15} "
+            f"{r.get('indexed', r['ok']):>5} "
+            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+            f"{r.get('refused', 0):>7} {r['signin']:>4} "
+            f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
+            f"{r['signed']:>6}  {r['last']}"
+        )
+    for h in pending:
+        print(f"{h:{w}} {_base()._bar(0.0):>15} {dash}  not started")
+    for h, why in left:
+        print(f"{h:{w}} {'-':>15} {dash}  {why}")
+    _base()._status_total(rows)
+    if not want:
+        _base()._blog_summary(rows, paths)
+    if pending:
+        print(
+            f"{len(pending)} more sites not started yet (listed in the order "
+            "the indexer reaches them): workgraph agents study site index HOST "
+            "starts one now"
+        )
+    if left:
+        kinds: dict[str, int] = {}
+        for _, why in left:
+            k = why.split(":")[0]
+            kinds[k] = kinds.get(k, 0) + 1
+        top = sorted(kinds.items(), key=lambda x: -x[1])
+        why_all = ", ".join(f"{k} {n}" for k, n in top)
+        print(f"{len(left)} sites left out ({why_all}): the reason is on each row")
+    print(
+        f"{len(rows) + len(pending) + len(left)} websites in all: {len(rows)} "
+        f"indexed, {len(pending)} not started, {len(left)} left out"
+    )
+    if want:
+        for r in rows:
+            _base()._status_causes(r)
+    if not getattr(args, "no_audit", False):
+        _base()._status_audit(paths, [r["host"] for r in rows] if want else [])
+    _base()._status_days(paths, int(getattr(args, "days", 7) or 0), want)
+    return 0
+
+
+def _status_audit(paths: HubPaths, hosts: list[str]) -> None:
+    """What the audits found (``siteindex_status_audit``): for all sites, or
+    for each indexed site of ``status HOST``. Status never fails on it."""
+    from workgraph.agents.study.siteindex import status_audit as sa
+
+    try:
+        got = sa.load(paths)
+        out = (
+            [x for h in hosts for x in sa.host_lines(got, h)]
+            if hosts
+            else sa.lines(got)
+        )
+    except Exception as exc:  # the totals above still stand
+        report.exception("study-sites", "_status_audit", exc)
+        print(f"\naudit: not available ({type(exc).__name__}: {exc})")
+        return
+    print("\n".join(out))
+
+
+def _status_days(paths: HubPaths, n: int, want: str) -> None:
+    """Progress per day and why a day fell short (``siteindex_daily``)."""
+    if n <= 0:
+        return
+    from workgraph.agents.study.siteindex import daily
+
+    try:
+        rows = daily.days(paths, n, host=want)
+    except Exception as exc:  # the totals above still stand
+        report.exception("study-sites", "_status_days", exc)
+        print(f"\nper day: not available ({type(exc).__name__}: {exc})")
+        return
+    print()
+    print("\n".join(daily.lines(rows, host=want)))
+
+
+def _blog_line(name: str, t: dict[str, Any]) -> str:
+    return (
+        f"{name}: {_base()._bar(t['progress'])}  {t['sites']} sites "
+        f"({t['finished']} with nothing left), {t['ok']} pages read, "
+        f"{t['queued']} waiting, {t['failed']} failed"
+    )
+
+
+def _blog_groups(
+    rows: list[dict[str, Any]], paths: HubPaths
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    from workgraph.agents.study.siteindex import blog_status as bs
+
+    try:
+        pubs = bs.publications(paths)
+    except Exception:  # status still shows the sites themselves
+        report.exception("study-sites", "_blog_groups")
+        pubs = []
+    return bs.split(rows), pubs
+
+
+def _blog_summary(rows: list[dict[str, Any]], paths: HubPaths) -> None:
+    """Two lines under the totals: AI and engineering blogs as groups."""
+    from workgraph.agents.study.siteindex import blog_status as bs
+
+    groups, pubs = _base()._blog_groups(rows, paths)
+    groups["engineering"] = groups["engineering"] + pubs
+    print()
+    for g, name in bs.GROUPS.items():
+        print(_base()._blog_line(name, bs.total(groups[g])))
+    print("each blog: workgraph agents study site status --blogs")
+
+
+NOT_A_SITE = "not a study website any more"
+
+
+def _no_longer_read(paths: HubPaths, rows: list[dict[str, Any]]) -> set[str]:
+    """Indexed sites the indexer no longer reads (moved to a new address,
+    taken out of your bookmarks and packs, left out): their queue never
+    drains, so it is not counted as waiting (blog.vllm.ai's 219 pages kept
+    the AI blogs under 75%, 2026-12-23). Its pages stay searchable. Rows
+    change in place; the hosts are returned. Nothing changes when the
+    indexer's list cannot be read or is empty."""
+    from workgraph.agents.study.siteindex import crawl
+    from workgraph.agents.study.siteindex import signin as si
+
+    try:
+        read = {str(s["host"]) for s in crawl.candidates(paths)}
+        skip = {h for h, c in si.choices(paths).items() if c == "skip"}
+    except Exception:  # status still shows every site as before
+        report.exception("study-sites", "sites no longer read")
+        return set()
+    if not read:
+        return set()
+    gone = {r["host"] for r in rows if r["host"] not in read or r["host"] in skip}
+    for r in rows:
+        if r["host"] in gone:
+            r["dropped"], r["queued"] = r["queued"], 0
+            r["known"] = r.get("done", 0)
+            r["progress"] = 1.0
+            r["last"] = "no longer read"
+    return gone
+
+
+def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int:
+    """Only the blogs: AI blogs, engineering blogs, Medium company blogs."""
+    from workgraph.agents.study.siteindex import blog_status as bs
+
+    groups, pubs = _base()._blog_groups(rows, paths)
+    if want:
+        groups = {g: [r for r in v if want in r["host"]] for g, v in groups.items()}
+        pubs = [r for r in pubs if want in r["host"]]
+    if not any(groups.values()) and not pubs:
+        print("no blog indexed yet" + (f" matches {want!r}" if want else ""))
+        return 1 if want else 0
+    every = [r for v in groups.values() for r in v] + pubs
+    w = min(50, max([30, *(len(r["host"]) for r in every)]))
+    head = (
+        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
+        f"{'refused':>7}  last"
+    )
+    sections = [
+        (bs.GROUPS["ai"], groups["ai"]),
+        (bs.GROUPS["engineering"], groups["engineering"]),
+    ]
+    if pubs:
+        sections.append(("Company blogs on Medium", pubs))
+    for name, rs in sections:
+        if not rs:
+            continue
+        print(f"{_base()._blog_line(name, bs.total(rs))}\n{head}")
+        for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
+            print(
+                f"{r['host']:{w}} {_base()._bar(r['progress']):>15} "
+                f"{r.get('indexed', r['ok']):>5} "
+                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+                f"{r.get('refused', 0):>7}  "
+                f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
+            )
+        print()
+    eng = bs.total(groups["engineering"] + pubs)
+    print(_base()._blog_line("All engineering blogs (incl. Medium)", eng))
+    print(
+        "least done first; one blog's failures: workgraph agents study site status HOST"
+    )
+    return 0
+
+
+def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
+    """Websites the indexer will read that have no index yet, in its order.
+    Status must not fail when the list cannot be built, so it is then empty."""
+    from workgraph.agents.study.siteindex import crawl
+    from workgraph.agents.study.siteindex import signin as si
+
+    try:
+        hosts = [str(s["host"]) for s in crawl.candidates(paths)]
+    except Exception:  # c) status still shows the indexed sites: record it
+        report.exception("study-sites", "list sites not started")
+        return []
+    skip = {h for h, c in si.choices(paths).items() if c == "skip"}
+    return [h for h in dict.fromkeys(hosts) if h not in indexed and h not in skip]
+
+
+def _joined(counts: dict[str, int]) -> str:
+    return ", ".join(
+        f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])
+    )
+
+
+def _status_causes(r: dict[str, Any]) -> None:
+    """One site's failures by cause, with what repairs each."""
+    gave = r.get("refused_causes") or {}
+    print(f"\n{r['host']}: {r.get('fixable', r['failed'])} failed")
+    for cause, n in sorted(r.get("causes", {}).items(), key=lambda kv: -kv[1]):
+        if n - gave.get(cause, 0):
+            fix = _base().CAUSE_FIX.get(cause, "not retried")
+            print(f"  {cause:9} {n - gave.get(cause, 0):>5}  {fix}")
+    if gave:
+        print(
+            f"  site refuses after every fix: {r.get('refused', 0)} "
+            f"({_base()._joined(gave)})"
+        )
+        print(f"    {_base().REFUSED_NOTE}")
+    print(
+        f"  healed by a retry in the last 7 days: {r.get('healed', 0)}; "
+        f"queued for a retry now: {r.get('retrying', 0)}"
+    )
+    out = r.get("outcomes") or {}
+    if out:
+        print("  not failures: " + ", ".join(f"{k} {v}" for k, v in out.items()))
+
+
+def _bar(share: float, width: int = 10) -> str:
+    """'████░░░░░░  40%': how much of a site's known pages are handled."""
+    full = min(width, max(0, round(share * width)))
+    return "█" * full + "░" * (width - full) + f" {round(share * 100):>3}%"
+
+
+def _status_total(rows: list[dict[str, Any]]) -> None:
+    pages = sum(r.get("indexed", r["ok"]) for r in rows)
+    offgoal = sum(r.get("offgoal", 0) for r in rows)
+    queued = sum(r["queued"] for r in rows)
+    failed = sum(r.get("fixable", r["failed"]) for r in rows)
+    finished = sum(1 for r in rows if r["queued"] == 0)
+    causes: dict[str, int] = {}
+    gave: dict[str, int] = {}
+    outcomes: dict[str, int] = {}
+    for r in rows:
+        refused = r.get("refused_causes") or {}
+        for k, v in refused.items():
+            gave[k] = gave.get(k, 0) + v
+        for k, v in (r.get("causes") or {}).items():
+            if v - refused.get(k, 0):
+                causes[k] = causes.get(k, 0) + v - refused.get(k, 0)
+        for k, v in (r.get("outcomes") or {}).items():
+            outcomes[k] = outcomes.get(k, 0) + v
+    top = sorted(causes.items(), key=lambda kv: -kv[1])
+    why = ", ".join(f"{k} {v}" for k, v in top)
+    healed = sum(r.get("healed", 0) for r in rows)
+    retrying = sum(r.get("retrying", 0) for r in rows)
+    print(
+        f"\n{len(rows)} sites, {finished} with nothing left to read; "
+        f"{pages} pages indexed, {queued} waiting, {failed} failed"
+        + (f" ({why})" if why else "")
+        + (
+            f"\n{offgoal} pages read fit no goal of the latest version: "
+            "kept out of the index (back if the goal changes, or with "
+            "`study site mark URL useful`)"
+            if offgoal
+            else ""
+        )
+        + (
+            f"\nsite refuses after every fix: {sum(gave.values())} "
+            f"({_base()._joined(gave)}); " + _base().REFUSED_NOTE
+            if gave
+            else ""
+        )
+        + f"\nhealed by a retry in the last 7 days: {healed}"
+        f"; queued for a retry now: {retrying}"
+        + (
+            "; not failures: " + ", ".join(f"{k} {v}" for k, v in outcomes.items())
+            if outcomes
+            else ""
+        )
+        + "\ndone = pages handled / (handled + waiting); "
+        "the queue grows as new links are found\n"
+        "one site's failures and what repairs them: "
+        "workgraph agents study site status HOST"
+    )
+
+
+def _base() -> Any:
+    from workgraph.agents.study.commands import cli_site as base
+
+    return base

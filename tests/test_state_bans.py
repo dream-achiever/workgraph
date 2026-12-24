@@ -37,10 +37,10 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
         "the log file is handed to a detached child as stdout/stderr; the "
         "child writes it, not this process"
     ),
-    ("agents/study/background.py", "start"): (
+    ("agents/study/pack/background.py", "start"): (
         "the log file is handed to a background child as stdout/stderr"
     ),
-    ("agents/study/siteindex_signin_close.py", "start"): (
+    ("agents/study/siteindex/signin_close.py", "start"): (
         "the log file is handed to a background child as stdout/stderr"
     ),
     ("daemon_reindex.py", "spawn_background_reindex"): (
@@ -64,14 +64,14 @@ _DEV_OUT = (
 WRITE_ALLOW: dict[tuple[str, str], str] = {
     ("agents/patch_stage.py", "test_in_copy"): _TEMP_DIR,
     ("agents/pending.py", "_sandbox"): _TEMP_DIR,
-    ("agents/study/sanity.py", "_node_check"): _TEMP_DIR,
-    ("agents/study/siteindex_pdf.py", "text_of"): _TEMP_DIR,
+    ("agents/study/pack/sanity.py", "_node_check"): _TEMP_DIR,
+    ("agents/study/siteindex/pdf.py", "text_of"): _TEMP_DIR,
     ("agents/career/cli.py", "_brag"): _DEV_OUT,
     ("agents/career/cli_stories.py", "_export"): _DEV_OUT,
     ("agents/career/cli_stories_safe.py", "_redact"): _DEV_OUT,
     ("agents/verify_text.py", "cmd_verify_text"): _DEV_OUT,
-    ("agents/study/learn.py", "export_anki"): _DEV_OUT,
-    ("agents/study/learn.py", "export_markdown"): _DEV_OUT,
+    ("agents/study/pack/learn.py", "export_anki"): _DEV_OUT,
+    ("agents/study/pack/learn.py", "export_markdown"): _DEV_OUT,
     ("agents/career/fde_data.py", "generate"): _DEV_OUT + " (a new, empty folder)",
     ("agents/career/fde_sim.py", "prepare"): _DEV_OUT + " (a new, empty folder)",
     ("agents/bundle.py", "_write"): _DEV_OUT + " (the bundle folder)",
@@ -99,7 +99,7 @@ OPEN_ALLOW: dict[tuple[str, str], str] = {
         "extracts into a fresh temp folder; the checked binary is then renamed "
         "into place"
     ),
-    ("agents/study/talks.py", "_cookie_jar"): _TEMP_DIR,
+    ("agents/study/videos/talks.py", "_cookie_jar"): _TEMP_DIR,
     ("agents/mcp_gate_store.py", "append"): (
         "hash-chained audit log: reading the previous head, the O_APPEND write "
         "and the new head must sit in one critical section under the gate's "
@@ -119,10 +119,10 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
     ("agents/lessons.py", "reject_lesson"): _LOCK_FILE,
     ("agents/mcp_gate_store.py", "append"): _LOCK_FILE,
     ("agents/schedule/runner.py", "_flock"): _LOCK_FILE,
-    ("agents/study/improve.py", "_lock"): _LOCK_FILE,
-    ("agents/study/kb.py", "_writer_lock"): _LOCK_FILE,
-    ("agents/study/rebuild.py", "lock"): _LOCK_FILE,
-    ("agents/study/runner.py", "_generation_lock"): _LOCK_FILE,
+    ("agents/study/pack/improve.py", "_lock"): _LOCK_FILE,
+    ("agents/study/notes/kb.py", "_writer_lock"): _LOCK_FILE,
+    ("agents/study/pack/rebuild.py", "lock"): _LOCK_FILE,
+    ("agents/study/pack/runner.py", "_generation_lock"): _LOCK_FILE,
     ("agents/sync.py", "run_sync"): _LOCK_FILE,
     ("agents/todo.py", "_locked"): _LOCK_FILE,
     ("agents/worklog_store.py", "_locked"): _LOCK_FILE,
@@ -131,7 +131,7 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
         "the lock file it holds"
     ),
     ("instance.py", "release"): "releases the single-instance lock",
-    ("agents/study/siteindex_headless.py", "_lifeline"): (
+    ("agents/study/siteindex/headless.py", "_lifeline"): (
         "F_DUPFD_CLOEXEC on pipe descriptors for Chrome; no file state"
     ),
 }

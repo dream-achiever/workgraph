@@ -9,6 +9,10 @@ The layers (lowest first) and which module belongs to which:
 4. features  study, career, brief, ... (independent of each other)
 5. entry     wiring only: __main__, support, agents.cli
 
+Inside the study feature, ``STUDY_LAYERS`` orders its sub-packages the same
+way (ADR-0110): each is a layer between the features line and the hub, and
+study is a third ancestor of the no-cycles contract.
+
 Imports point downward only. Today's violations are kept as an explicit
 ``ignore_imports`` baseline per contract; the baseline may only shrink:
 
@@ -123,6 +127,24 @@ HUB = [
 LAYER_NAMES = ["platform", "core", "hub", "features", "entry"]
 LAYERS = [PLATFORM, CORE, HUB, FEATURES, ENTRY]
 
+# ADR-0110: the study feature's sub-packages, highest first. Each imports only
+# the ones below it; they are layers of their own between the features line
+# (where ``commands`` sits) and the hub. A module directly in the study folder
+# is an alias of a moved module (or of a hub module) and is in no study layer.
+STUDY = "workgraph.agents.study"
+STUDY_LAYERS = [
+    "commands",
+    "tutoring",
+    "videos",
+    "pack",
+    "siteindex",
+    "browser",
+    "learnsites",
+    "notes",
+    "cards",
+    "core",
+]
+
 
 def _match(module: str, prefixes: Iterable[str]) -> str | None:
     best = None
@@ -150,6 +172,32 @@ def layer_of(module: str) -> int:
 
 def feature_of(module: str) -> str | None:
     return _match(module, FEATURES)
+
+
+def study_layer_of(module: str) -> int | None:
+    """0 for ``commands`` .. 9 for ``core``; None outside the study
+    sub-packages (ADR-0110)."""
+    if not module.startswith(STUDY + "."):
+        return None
+    top = module[len(STUDY) + 1 :].split(".")[0]
+    return STUDY_LAYERS.index(top) if top in STUDY_LAYERS else None
+
+
+def study_violations(es: Iterable[tuple[str, str]]) -> set[str]:
+    """Imports from a lower study sub-package into a higher one."""
+    out = set()
+    for a, b in es:
+        la, lb = study_layer_of(a), study_layer_of(b)
+        if la is not None and lb is not None and la > lb:
+            out.add(f"{a} -> {b}")
+    return out
+
+
+def _study_lines(features_line: list[str]) -> list[str]:
+    """The features line with study replaced by its top sub-package, then one
+    line per lower study sub-package."""
+    top = [f"{STUDY}.{STUDY_LAYERS[0]}" if m == STUDY else m for m in features_line]
+    return [" : ".join(top)] + [f"{STUDY}.{s}" for s in STUDY_LAYERS[1:]]
 
 
 def cover(modules: Iterable[str], layer: int) -> list[str]:
@@ -217,7 +265,7 @@ def _sibling_rank(sib: str) -> tuple[int, str]:
     return (layer_of(sib), sib)
 
 
-ANCESTORS = ["workgraph", "workgraph.agents"]
+ANCESTORS = ["workgraph", "workgraph.agents", STUDY]
 
 
 def cycle_violations(es: list[tuple[str, str]]) -> set[str]:
@@ -290,7 +338,11 @@ def _toml_list(items: Iterable[str], indent: str = "    ") -> str:
 
 
 def render(modules: list[str], layers_ign, indep_ign, cycle_ign) -> str:
-    layer_lines = [" : ".join(cover(modules, i)) for i in (4, 3, 2, 1, 0)]
+    layer_lines = (
+        [" : ".join(cover(modules, 4))]
+        + _study_lines(cover(modules, 3))
+        + [" : ".join(cover(modules, i)) for i in (2, 1, 0)]
+    )
     guidance = (
         "Imports point downward only: entry > features > hub > core > platform "
         "(docs/architecture/adr/0105-layered-architecture-one-adr-series.md). "
@@ -362,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
         layer_of(m)  # every module in a layer
     es = edges(graph)
     want = {
-        "layers": layer_violations(es),
+        "layers": layer_violations(es) | study_violations(es),
         "features-independent": independence_violations(es),
         "no-package-cycles": cycle_violations(es),
     }

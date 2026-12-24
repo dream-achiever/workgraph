@@ -228,6 +228,7 @@ nav:
           - "0107 One-click form fill: a bookmark fills the form, stops before Submit": architecture/adr/0107-one-click-form-fill.md
           - "0108 Self-install into a version folder, switch with atomic renames": architecture/adr/0108-self-install-version-folders.md
           - "0109 One prioritised inbox over every queue that waits for the developer": architecture/adr/0109-one-inbox-over-every-queue.md
+          - "0110 Study sub-packages with a dependency direction and no cycles": architecture/adr/0110-study-sub-packages.md
       - Investigations:
           - Index: architecture/investigations/README.md
           - Investigation 001: architecture/investigations/investigation-001-hooks-and-idempotency.md

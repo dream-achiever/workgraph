@@ -52,6 +52,12 @@ Imports point downward only ([ADR-0105](./adr/0105-layered-architecture-one-adr-
   which writes the import-linter contracts in `pyproject.toml`: layers, features
   independent, and no import cycle between packages. `scripts/check.sh` runs
   `lint-imports`; the contracts have no ignored imports.
+- Inside the study feature, ten sub-packages are layers of their own
+  (ADR-0110), highest first: `commands`, `tutoring`, `videos`, `pack`,
+  `siteindex`, `browser`, `learnsites`, `notes`, `cards`, `core`; study is a
+  third ancestor of the no-cycles contract. The flat `study/<name>.py` paths
+  are aliases of the moved modules, and the few calls up a study layer go
+  through `study/core/upcall.py`, whose list only shrinks.
 - When the hub or one feature needs another feature's code, the feature offers
   it by name in its own `feature.toml` (`[[hooks]]`) and the caller asks
   `agents.hub.feature_hooks.load(name)` at call time, so no import crosses the
@@ -207,7 +213,7 @@ its size moves a lot. Line counts are rounded.
 
 | Layer | Package | Modules | Lines (≈) | Purpose |
 |-------|---------|--------:|----------:|---------|
-| platform | `workgraph.*` (loose modules) | 9 | 1,800 | Standard-library helpers every layer uses: state, clock, report, featurelog, paths, secrets, wiring |
+| platform | `workgraph.*` (loose modules) | 9 | 1,900 | Standard-library helpers every layer uses: state, clock, report, featurelog, paths, secrets, wiring |
 | platform | `workgraph.config` | 1 | 700 | Application configuration models and loader. |
 | platform | `workgraph.log` | 1 | 100 | Logging setup for workgraph (stdlib ``logging``). |
 | platform | `workgraph.platform` | 1 | 100 | Platform abstraction: OS identity, directories, and clock. |
@@ -244,10 +250,20 @@ its size moves a lot. Line counts are rounded.
 | features | `workgraph.agents.learn` | 7 | 800 | ``workgraph agents learn``: turn daily tooling commits into product input. |
 | features | `workgraph.agents.plan` | 5 | 300 | Plan status checked against evidence (plan v4 E17, ADR-0073). |
 | features | `workgraph.agents.precommit` | 5 | 600 | Pre-commit secret and data-dump guard (plan v4 D10 extension, ADR-0074). |
-| features | `workgraph.agents.study` | 248 | 64,100 | Daily interview study cards on the lock screen, written by local models (ADR-0077). |
+| features | `workgraph.agents.study` | 248 | 4,000 | Daily interview study cards on the lock screen, written by local models (ADR-0077). |
+| features | `workgraph.agents.study.browser` | 14 | 4,600 | The browser's own records: bookmarks, history and the readers that turn a bookmarked page into text. |
+| features | `workgraph.agents.study.cards` | 3 | 400 | Spaced-repetition cards: the review deck and its FSRS scheduler. |
+| features | `workgraph.agents.study.commands` | 34 | 8,200 | Every `workgraph agents study ...` command: argument parsers and handlers (wiring only). |
+| features | `workgraph.agents.study.core` | 18 | 2,900 | Study-wide helpers every other study sub-package may use: markdown, diagrams, browser cookies and sign-in stores, ad/promo line rules, wallpaper. |
+| features | `workgraph.agents.study.learnsites` | 9 | 2,400 | Learning sites you follow: catalog, sync, lookup, listings and sign-in fetches. |
+| features | `workgraph.agents.study.notes` | 7 | 1,300 | Your notes repository as a search index (FTS, rerank, fusion, context). |
+| features | `workgraph.agents.study.pack` | 52 | 14,800 | The daily study pack: pick a concept, write it with local models, check every claim, gate it, render the PDF/MD and the lock-screen cards, and the learner model (mastery, ladder, readiness, targets) it feeds. |
+| features | `workgraph.agents.study.siteindex` | 104 | 27,600 | The website index (ADR-0077 §39): every bookmarked site read into its own SQLite graph, goal-scored, signed in, audited and healed. |
+| features | `workgraph.agents.study.tutoring` | 2 | 400 | The tutor: explain a pack's concept back and forth in your own words. |
+| features | `workgraph.agents.study.videos` | 8 | 1,500 | Conference talks and followed YouTube channels: discover, read the transcript, review. |
 | entry | `workgraph.*` (loose modules) | 7 | 2,900 | The `workgraph` command: `__main__` and its parser and command modules (`main_*`), `support` |
 | entry | `workgraph.agents.*` (loose modules) | 6 | 2,100 | The `workgraph agents` command: `cli` and its parser, MCP and lessons modules |
 
-Total: 716 modules, ≈181,100 lines.
+Total: 967 modules, ≈185,100 lines.
 
 <!-- package-map:end -->

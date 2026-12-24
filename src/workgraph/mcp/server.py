@@ -632,7 +632,7 @@ def build_site_explore(
     """Render ``workgraph_site_explore``: one block per passage."""
     import sqlite3
 
-    from workgraph.agents.study import siteindex_query
+    from workgraph.agents.study.siteindex import query as siteindex_query
 
     paths = paths or HubPaths.default()
     k = max(1, min(k, 25))
@@ -642,7 +642,7 @@ def build_site_explore(
     try:
         rows = siteindex_query.explore(paths, query, host, k * (4 if goal else 1))
         if goal:
-            from workgraph.agents.study import siteindex_coverage as cov
+            from workgraph.agents.study.siteindex import coverage as cov
 
             rows = cov.rank(paths, rows, goal)[:k]
             cover = _goal_cover(paths, goal, host)
@@ -682,8 +682,8 @@ def _goal_only(paths: HubPaths) -> bool:
 def _goal_cover(paths: HubPaths, goal: str, host: str) -> str:
     """One line per goal: topics covered and per-site recall."""
     from workgraph.agents.study import config as cfgmod
-    from workgraph.agents.study import siteindex_coverage as cov
-    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study.siteindex import coverage as cov
+    from workgraph.agents.study.siteindex import frontier
 
     goals = [
         g

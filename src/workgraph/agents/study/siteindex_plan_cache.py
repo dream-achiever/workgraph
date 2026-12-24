@@ -1,119 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-site results the crawl planner reuses until the site's index changes.
+"""Moved to :mod:`workgraph.agents.study.siteindex.plan_cache` (ADR-0110).
 
-Every index run matched every stored goal page against every goal topic
-before it read a page: 45 s for 389 sites, out of a crawl share of 180 s
-(2026-12-23), while a run changes at most a few sites. ``rows`` keeps what a
-site gave in ``<site folder>/plan.json`` and works it out again only when one
-of these changed:
-
-- the site's index file (``graph.db`` and its write-ahead log: size, time);
-- the goals (names and topics);
-- the code that decides (``MODULES``).
-
-Only plain JSON values are kept. A missing, broken or unwritable file means
-the rows are worked out again, as before; the answer never depends on it.
-"""
+This path stays an alias of that module, so old imports, ``module:func``
+references and monkeypatches keep working (ADR-0105 rule 5)."""
 
 from __future__ import annotations
 
-import contextlib
-import functools
-import hashlib
-import importlib.util
-import json
-from collections.abc import Callable
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-from workgraph.agents.context import HubPaths
-from workgraph.agents.study import siteindex_store as store
-from workgraph.agents.study.siteindex_goal import Goal
-from workgraph.state import write_text_atomic
+if TYPE_CHECKING:
+    from workgraph.agents.study.siteindex.plan_cache import *  # noqa: F403
+else:
+    from workgraph.wiring import alias_module
 
-FILE = "plan.json"
-_PKG = "workgraph.agents.study."
-MODULES = tuple(
-    _PKG + m
-    for m in (
-        "siteindex_grid",
-        "siteindex_coverage",
-        "siteindex_depth",
-        "siteindex_presets",
-        "siteindex_score",
-        "siteindex_senses",
-        "siteindex_terms",
-    )
-)
-
-
-@functools.cache
-def _code() -> str:
-    h = hashlib.sha256()
-    for name in MODULES:
-        spec = importlib.util.find_spec(name)
-        if spec is None or spec.origin is None:
-            return ""
-        try:
-            h.update(Path(spec.origin).read_bytes())
-        except OSError:
-            return ""
-    return h.hexdigest()[:16]
-
-
-def goals_key(goals: list[Goal]) -> str:
-    """One key for these goals and this code ("" = do not keep)."""
-    code = _code()
-    if not code:
-        return ""
-    blob = json.dumps([[g.name, g.topics] for g in goals], sort_keys=True)
-    return hashlib.sha256((code + blob).encode()).hexdigest()[:16]
-
-
-def _stamp(paths: HubPaths, host: str) -> list[int]:
-    """Size and time of the site's index files; an empty log counts as none
-    (reading the index creates one)."""
-    db = store.db_path(paths, host)
-    out: list[int] = []
-    for p in (db, db.with_name(db.name + "-wal")):
-        try:
-            s = p.stat()
-        except OSError:
-            continue
-        if s.st_size:
-            out += [s.st_size, s.st_mtime_ns]
-    return out
-
-
-def _load(p: Path) -> dict[str, Any]:
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def rows(
-    paths: HubPaths, host: str, part: str, key: str, make: Callable[[], list[Any]]
-) -> list[Any]:
-    """The site's kept rows for ``part``, or ``make()`` (then kept). An error
-    in ``make`` is the caller's and nothing is kept."""
-    stamp = _stamp(paths, host)
-    if not key or not stamp:
-        return make()
-    p = store.folder(paths, host) / FILE
-    data = _load(p)
-    have = data.get(part)
-    if (
-        isinstance(have, dict)
-        and have.get("key") == key
-        and have.get("stamp") == stamp
-        and isinstance(have.get("rows"), list)
-    ):
-        return list(have["rows"])
-    # the stamp from before the read: a write during it makes these rows stale
-    got = make()
-    data[part] = {"key": key, "stamp": stamp, "rows": got}
-    with contextlib.suppress(OSError):  # a full disk never fails the run
-        write_text_atomic(p, json.dumps(data))
-    return got
+    alias_module(__name__, "workgraph.agents.study.siteindex.plan_cache")

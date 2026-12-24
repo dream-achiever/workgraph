@@ -136,7 +136,7 @@ def cmd_agents(args: argparse.Namespace) -> int:
 
             goalsync.ensure(paths)  # follow the latest goal file first
         if command == "study":
-            from workgraph.agents.study import cli as study_cli
+            from workgraph.agents.study.commands import cli as study_cli
 
             return study_cli.cmd_study(args, paths)
         if command == "career":
