@@ -1,0 +1,24 @@
+src/workgraph/agents/study/siteindex/run.py
+  s_053451dd30a4b0::t_58ab901da5a048 31,424-426
+  s_053451dd30a4b0::t_ca8f64e374c28a 427-428
+tests/fixtures/cli_help_hashes.json
+  s_053451dd30a4b0::t_58a6f03e07f61f 379,436
+src/workgraph/agents/study/siteindex/run_sites.py
+  s_053451dd30a4b0::t_d44eb978ee011a 126,191,257,259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e3045017d19cb7eb192fd17ace9bc63c05f8ea9",
+  "prompts": {},
+  "sessions": {
+    "s_053451dd30a4b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5744a33a-cc88-4e2b-8f87-c823a296f31f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
