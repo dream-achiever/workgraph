@@ -12,7 +12,7 @@ Deliberately out of scope (Investigation 025 / this session's brief):
 - No ``--config``/``WORKGRAPH_CONFIG`` parent-directory auto-discovery.
   ``config``/``group`` here are explicit caller-supplied input only.
 - No ``WORKGRAPH_DATA_DIR`` in the generated entry, ever, and no flag to add
-  it. The real deployed asymmetry (present in the Campaign root config,
+  it. The real deployed asymmetry (present in one project's root config,
   intentionally absent from the four member-repo configs added for
   Investigation 024) is left as-is; this generator matches the more common
   member-repo case (omit, fall back to the platform default, avoiding an

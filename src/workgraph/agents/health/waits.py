@@ -150,7 +150,7 @@ def _network(reasons: list[str]) -> bool:
     # "(it failed for that)" is the runner's OFFLINE_BLOCKER: the step itself
     # failed on the network and no public host answered, so the Mac was
     # offline then, even if another job got through a minute later (a DNS
-    # outage right after wake, 2026-12-17 06:50 campaign-type-skills).
+    # outage right after wake, 2026-12-17 06:50, a skill-sync job).
     return any(
         d.startswith("network")
         and "no default route" not in d

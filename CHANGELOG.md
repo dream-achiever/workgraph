@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.3] - 2026-12-25
+
+- fix(hygiene): drop private project and repo names from src comments and ban them in the company-name test
+
 ## [0.184.2] - 2026-12-25
 
 - fix(study): keep a primer claim's source when the judge cited the wrong passage, show study failing while the newest pack fails its gate, and settle empty site pages

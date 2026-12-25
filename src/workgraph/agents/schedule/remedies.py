@@ -134,8 +134,8 @@ BUILTIN: list[dict[str, object]] = [
             "re:name or service not known",
             "temporary failure in name resolution",
             "no route to host",
-            # macOS getaddrinfo, and uv/reqwest's wording (skill-drift and
-            # campaign-type-skills, 2026-12-15, were filed as unknown)
+            # macOS getaddrinfo, and uv/reqwest's wording (two skill-sync
+            # jobs, 2026-12-15, were filed as unknown)
             "nodename nor servname provided",
             "error resolving dns",
         ],

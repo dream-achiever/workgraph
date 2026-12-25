@@ -268,7 +268,7 @@ def _distinctive_ref_tokens(edge: RankableEdge) -> set[str]:
         repo_name_from_key(edge.src_repo_key).lower(),
         repo_name_from_key(edge.dst_repo_key).lower(),
     }
-    # Also drop hyphen-split name parts (campaign-dps → dps).
+    # Also drop hyphen-split name parts (order-api → api).
     for name in list(endpoint_names):
         endpoint_names.update(p for p in name.split("-") if p)
     refs = align_tokenize(edge.src_ref) | align_tokenize(edge.dst_ref)

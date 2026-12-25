@@ -2,7 +2,7 @@
 """``workgraph doctor``: read-only multi-surface data_dir diagnosis (R17).
 
 Investigations 016/017/019 diagnosed one real split-brain instance by hand:
-the LaunchAgent daemon and Campaign's MCP client config independently
+the LaunchAgent daemon and a project's MCP client config independently
 resolved two different ``data_dir``s — one live and populated, one stale and
 mostly empty — with no error raised anywhere. This module resolves the same
 ``data_dir`` each real surface resolves today (daemon, ad hoc CLI, MCP) using

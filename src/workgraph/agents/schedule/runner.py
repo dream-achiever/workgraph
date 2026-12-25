@@ -31,7 +31,7 @@ from workgraph import clock as clock
 from workgraph import report as _report
 from workgraph.agents import procgroup as procgroup
 from workgraph.agents.context import HubPaths
-from workgraph.agents.schedule import conditions, contract, contracts, remedies
+from workgraph.agents.schedule import conditions, contract, contracts, history, remedies
 from workgraph.agents.schedule import (
     deadline as step_deadline,  # noqa: F401 - public name (module_api)
 )
@@ -58,7 +58,7 @@ from workgraph.agents.schedule.step import _step_env as _step_env
 from workgraph.agents.schedule.step import memory_gated as memory_gated
 from workgraph.agents.schedule.step import run_step as run_step
 from workgraph.agents.schedule.step import step_deferred as step_deferred
-from workgraph.state import append_text, rewrite_text, write_text_atomic
+from workgraph.state import append_text, write_text_atomic
 from workgraph.wiring import load_ref
 
 DELEGATE = "workgraph.agents.localmodels.delegate:run"  # resolved at call time
@@ -82,7 +82,8 @@ def step_notes(tail: str) -> list[str]:
 
 WAKE_GAP_MINUTES = 20
 ENSURE_POLL_S = 30
-HISTORY_KEEP_BYTES = 512_000
+HISTORY_KEEP_DAYS = history.KEEP_DAYS  # whole days (history.py); 512 KB held ~27 h
+HISTORY_KEEP_BYTES = history.KEEP_BYTES  # a safety cap only; days trim first
 VPN_ASK_MINUTES = 60  # at most one "turn on VPN" banner per hour
 
 
@@ -240,17 +241,15 @@ def render_report(r: RunReport) -> str:
     return "\n".join(out) + "\n"
 
 
-def _newer_half(text: str) -> str:
-    lines = text.splitlines()
-    return "\n".join(lines[len(lines) // 2 :]) + "\n"
+_newer_half = history.newer_half
 
 
 def _record(paths: HubPaths, r: RunReport) -> None:
     path = report_file(paths, r.job)
     write_text_atomic(path, render_report(r))
     hist = history_file(paths)
-    if hist.is_file() and hist.stat().st_size > HISTORY_KEEP_BYTES:
-        rewrite_text(hist, _newer_half)  # under the append lock: no lane's line lost
+    # the cap is read here, at call time, so a patch of runner.HISTORY_KEEP_BYTES holds
+    history.trim(hist, HISTORY_KEEP_DAYS, HISTORY_KEEP_BYTES)
     append_text(hist, json.dumps(r.to_json(), sort_keys=True) + "\n")
 
 
@@ -469,6 +468,7 @@ def _update_state_locked(
     if r.status == "deferred":
         js["last_deferred"] = stamp
         js["last_skip_reason"] = "; ".join(r.deferred)
+        js["last_skip_at"] = stamp  # the reason's own time (last_deferred: due logic)
     else:
         js["last_attempt"] = stamp
         js["last_exit"] = next((s["exit"] for s in r.steps if s["exit"]), 0)

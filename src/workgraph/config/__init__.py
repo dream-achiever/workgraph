@@ -550,7 +550,7 @@ def apply_env_overrides(
 
     ``WORKGRAPH_DATA_DIR`` (only) is upper-case: it is the one override the
     MCP surface also reads directly (``mcp/server.py``/``mcp/context.py``),
-    and every real documented/deployed usage (Campaign's ``.cursor/mcp.json``)
+    and every real documented/deployed usage (a project's ``.cursor/mcp.json``)
     already uses upper-case — see Investigation 017. The other
     ``workgraph_*`` keys below have no such external counterpart and are
     unaffected by that fix.

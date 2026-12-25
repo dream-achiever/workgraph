@@ -437,6 +437,10 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
             )
         if js.get("last_skip_reason"):
             line += f", last skip: {js['last_skip_reason']}"
+            # older state has no last_skip_at; last_deferred is that same time
+            at = js.get("last_skip_at") or js.get("last_deferred")
+            if at:
+                line += f" at {str(at).replace('T', ' ')[:16]}"
         print(line + f"; {contract_verdict(paths, jobs[n], js)}")
     return 0
 

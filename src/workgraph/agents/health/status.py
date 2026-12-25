@@ -36,6 +36,8 @@ class Row:
     last_ok: dt.datetime | None = None
     last_bad: dt.datetime | None = None
     skip: str = ""  # most common reason a run was deferred
+    deferred: str = ""  # the newest deferral's reason ...
+    deferred_at: dt.datetime | None = None  # ... and when it was
     found: list[Found] = field(default_factory=list)
     state: str = "ok"
 
@@ -104,6 +106,45 @@ def _runs(row: Row, runs: list[Run]) -> None:
         elif r.status == "deferred":
             skips[(r.deferred or [r.reason or "?"])[0].split(":")[0]] += 1
     row.skip = skips.most_common(1)[0][0] if skips else ""
+    last = max(
+        (r for r in runs if r.status == "deferred"), key=lambda r: r.start, default=None
+    )
+    if last is not None:
+        row.deferred = "; ".join(last.deferred) or last.reason or "?"
+        row.deferred_at = last.start
+
+
+def _stamp(raw: object) -> dt.datetime | None:
+    try:
+        return dt.datetime.fromisoformat(str(raw)) if raw else None
+    except ValueError:
+        return None
+
+
+def _schedule_state(paths: HubPaths) -> dict[str, Any]:
+    from workgraph.agents.schedule.model import load_state
+
+    try:
+        jobs = load_state(paths)["jobs"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    return jobs if isinstance(jobs, dict) else {}
+
+
+def _from_state(row: Row, js: Any, since: dt.date) -> None:
+    """Fill what the run history no longer holds from the schedule's
+    state.json: the last success in the window (a job that ran is not idle)
+    and the last deferral's reason with its time (``last_skip_at``; older
+    state: ``last_deferred``)."""
+    if not isinstance(js, dict):
+        return
+    ok = _stamp(js.get("last_success"))
+    if ok and ok.date() >= since and (row.last_ok is None or ok > row.last_ok):
+        row.last_ok = ok
+    why = str(js.get("last_skip_reason") or "")
+    at = _stamp(js.get("last_skip_at") or js.get("last_deferred"))
+    if why and (row.deferred_at is None or (at and at > row.deferred_at)):
+        row.deferred, row.deferred_at = why, at
 
 
 def _never_ok(row: Row, runs: list[Run]) -> Found | None:
@@ -148,9 +189,12 @@ def build(
         rows[name].schedule, rows[name].enabled = _schedule(job), job.enabled
     # a job no longer in the schedule: its runs are history, not issues
     removed = set(rows) - set(jobs) - {"scheduler"} if jobs else set()
+    sched = _schedule_state(paths)
     for name, row in rows.items():
         mine = [r for r in runs if r.job == name]
         _runs(row, mine)
+        if name in jobs:
+            _from_state(row, sched.get(name), since)
         if (never := _never_ok(row, mine)) is not None:
             row.found.append(never)
     found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
@@ -288,7 +332,11 @@ def _row_state(st: Status, row: Row) -> str:
         return "ok"
     if row.schedule == "removed from the schedule":
         return "removed"
-    if not sum(row.runs.values()) and row.feature != "scheduler":
+    if (
+        not sum(row.runs.values())
+        and row.last_ok is None
+        and row.feature != "scheduler"
+    ):
         return "idle"
     return "ok"
 
@@ -298,9 +346,22 @@ def _when(t: dt.datetime | None) -> str:
     return f"{t:%Y-%m-%d %H:%M}" if t else "-"
 
 
+def _deferral(row: Row) -> str:
+    """``deferred: <reason> at <time>`` (time ``-`` when unknown)."""
+    if not row.deferred:
+        return ""
+    return f"deferred: {row.deferred[:80]} at {_when(row.deferred_at)}"
+
+
 def _top(st: Status, row: Row) -> str:
     live = [f for f in row.found if st.state(f) in ("new", *issues.ACTIVE)]
     if not live:
+        # a daily job, or one whose newest outcome is a deferral: say why
+        newest = row.deferred_at and (
+            row.last_ok is None or row.deferred_at > row.last_ok
+        )
+        if row.deferred and (row.schedule.startswith("at ") or newest):
+            return _deferral(row)
         return ""
     f = max(live, key=lambda f: f.last)
     more = f" (+{len(live) - 1})" if len(live) > 1 else ""
@@ -412,6 +473,8 @@ def render_feature(st: Status, name: str) -> str:
         + (f", mostly {row.skip}" if row.skip else "")
         + f"); last ok {_when(row.last_ok)}; last failure {_when(row.last_bad)}",
     ]
+    if row.deferred:
+        out.append(f"  {_deferral(row)}")
     found = sorted(row.found, key=lambda f: (ORDER[st.state(f)], -f.last.timestamp()))
     if not found:
         out.append("  no issues in the window")
@@ -449,6 +512,8 @@ def as_json(st: Status) -> dict[str, Any]:
                 "runs": dict(r.runs),
                 "last_ok": _when(r.last_ok),
                 "last_failure": _when(r.last_bad),
+                "deferred": r.deferred,
+                "deferred_at": _when(r.deferred_at) if r.deferred else "",
                 "issues": [
                     {
                         "id": f.id,
