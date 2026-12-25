@@ -1,0 +1,47 @@
+docs/agent-hub.md
+  s_0a89fa8191286b::t_d52d9b50ea2187 201-202
+src/workgraph/agents/review.py
+  s_0a89fa8191286b::t_e6be4e615d6d77 44-45
+  s_0a89fa8191286b::t_4e5b4a6a985a0c 283-284,357-358,368,409-411
+tests/test_agents_inbox.py
+  s_0a89fa8191286b::t_409b6792b9da95 27-28,168,172-189,419,422-425,427-428,430-442,451-459,461-488,533
+  s_0a89fa8191286b::t_f5f2aba9d8acdd 443-450,460
+docs/architecture/adr/0109-one-inbox-over-every-queue.md
+  s_0a89fa8191286b::t_d52d9b50ea2187 68-75,86
+tests/fixtures/cli_help_hashes.json
+  s_0a89fa8191286b::t_90b20e461ad53e 244,246
+docs/BUILT.md
+  s_0a89fa8191286b::t_3dad709e84ef6c 159
+tests/test_cov_review.py
+  s_0a89fa8191286b::t_f5f2aba9d8acdd 389
+  s_0a89fa8191286b::t_1e9e32127d03ad 352,380-382,384-385,388,390-393
+docs/reference/cli.md
+  s_0a89fa8191286b::t_e6be4e615d6d77 113,1913,1916
+src/workgraph/agents/inbox/store.py
+  s_0a89fa8191286b::t_9264958c02d89d 5-6,63,72
+src/workgraph/agents/inbox/cli.py
+  s_0a89fa8191286b::t_f5f2aba9d8acdd 88
+  s_0a89fa8191286b::t_9264958c02d89d 65
+src/workgraph/agents/inbox/build.py
+  s_0a89fa8191286b::t_686088fdcf0ed7 229-230,234-235
+  s_0a89fa8191286b::t_4b795a327eb48c 16
+src/workgraph/agents/inbox/model.py
+  s_0a89fa8191286b::t_4ab273efef1242 187-190
+  s_0a89fa8191286b::t_289e5ce67e3a1c 157-186,191-213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fcdae04e625d93afb47bd353e8519af632c8078c",
+  "prompts": {},
+  "sessions": {
+    "s_0a89fa8191286b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5fc8599-1fe7-43d5-be56-673ef29781e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
