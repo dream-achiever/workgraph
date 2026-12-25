@@ -36,6 +36,8 @@ from workgraph.agents.schedule import (
     deadline as step_deadline,  # noqa: F401 - public name (module_api)
 )
 from workgraph.agents.schedule.conditions import requires_for as requires_for
+from workgraph.agents.schedule.holder import lock_holder as lock_holder
+from workgraph.agents.schedule.holder import note_holder as note_holder
 from workgraph.agents.schedule.model import (
     HUMAN_REVIEW_EXIT,
     Job,
@@ -508,8 +510,9 @@ def _flock(path: Path, wait: bool = False) -> Generator[bool]:
 
 
 @contextmanager
-def machine_lock(paths: HubPaths) -> Generator[bool]:
-    with _flock(state_dir(paths) / ".lock") as got:
+def machine_lock(paths: HubPaths, *, wait: bool = False) -> Generator[bool]:
+    """The main lane's lock; ``wait``: block until it is free (always True)."""
+    with _flock(state_dir(paths) / ".lock", wait=wait) as got:
         yield got
 
 
@@ -616,6 +619,7 @@ def dispatch(
     with machine_lock(paths) as got:
         if not got:
             return {"status": "busy", "events": [], "runs": []}
+        note_holder(paths, "a dispatcher tick")
         events = detect_events(paths, env)
         jobs = load_jobs(paths)
         if only:
@@ -734,6 +738,8 @@ def _run_due(
         with lane_lock(paths, "" if lanes_held else job.lane) as free:
             if not free:  # another tick runs this lane now
                 continue
+            if not lanes_held:  # the caller (dispatch) holds machine_lock
+                note_holder(paths, f"job {name}")
             try:
                 report = run_job(paths, job, env=env, reason=why)
                 if job.watch and report.status != "deferred":

@@ -46,6 +46,7 @@ from workgraph.agents.career.leads.normalize import minutes_since as minutes_sin
 from workgraph.agents.career.store import read_obj as read_obj
 from workgraph.agents.career.store import read_rows as read_rows
 from workgraph.agents.context import HubPaths
+from workgraph.agents.schedule.action import add_action_argument
 from workgraph.state import write_text_atomic
 
 JOB = "career-leads"
@@ -353,7 +354,7 @@ def add_parsers(sub: Any) -> None:
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")
-    s.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(s)
 
     pf = sub.add_parser(
         "profile", help="Your facts for application forms (name, links, rate, ...)"

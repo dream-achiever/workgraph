@@ -15,6 +15,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import config as cfgmod
 from workgraph.agents.evolve import report, runner, store, track
 from workgraph.agents.hub import feature_hooks
+from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "evolve"
 
@@ -73,7 +74,7 @@ def add_evolve_parser(asub: Any) -> None:
         "--work", choices=["on", "off"], help="open work items on regressions"
     )
     s = sub.add_parser("schedule", help="Add or remove the daily `evolve` job")
-    s.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(s)
 
 
 RETRY_LATER = 75  # EX_TEMPFAIL: a model did not fit in memory; run again later

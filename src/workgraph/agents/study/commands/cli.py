@@ -23,6 +23,7 @@ from workgraph import clock
 from workgraph import featurelog as featurelog
 from workgraph import report as report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.schedule.action import add_action_argument
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study.commands import (
     cli_bookmarks,
@@ -176,7 +177,7 @@ def add_study_parser(asub: Any) -> None:
         "schedule",
         help="Add or remove the `study` and `study-repair` jobs in agents schedule",
     )
-    sch.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(sch)
 
 
 def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:

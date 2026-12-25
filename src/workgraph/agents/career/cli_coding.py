@@ -11,6 +11,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "career-coding"
 HUMAN_EXIT = 3  # the dispatcher's "a person must act" exit code
@@ -66,7 +67,7 @@ def add_parsers(sub: Any) -> None:
     )
     cf.add_argument("--at", help="HH:MM daily check time (default 10:00)")
     sc = cs.add_parser("schedule", help=f"Add or remove the `{JOB}` job")
-    sc.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(sc)
 
 
 def _log(msg: str) -> None:

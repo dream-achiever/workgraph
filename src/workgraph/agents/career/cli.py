@@ -20,6 +20,7 @@ from workgraph.agents.career import brag, debrief, mock, review
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
 from workgraph.agents.hub import feature_hooks
+from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "career"
 
@@ -124,7 +125,7 @@ def add_career_parser(asub: Any) -> None:
     cf.add_argument("--level", choices=cfgmod.LEVELS)
     cf.add_argument("--notify", choices=["on", "off"])
     s = sub.add_parser("schedule", help="Add or remove the daily `career` job")
-    s.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(s)
 
 
 def _log(msg: str) -> None:

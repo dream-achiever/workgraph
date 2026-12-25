@@ -20,6 +20,7 @@ from workgraph.agents.career.presence import score as score_mod
 from workgraph.agents.career.presence.github import GhError, GitHub
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "career-presence"
 JOB_AT = "08:30"
@@ -81,7 +82,7 @@ def add_parsers(sub: Any) -> None:
     pj.add_argument("--stack", default="", help="comma list")
     pj.add_argument("--link", default="", help="optional public link")
     sc = ps.add_parser("schedule", help=f"Add or remove the daily `{JOB}` job")
-    sc.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(sc)
 
 
 def cmd_presence(

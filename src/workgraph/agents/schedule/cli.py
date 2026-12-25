@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import shlex
+import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -113,6 +114,11 @@ def add_schedule_parser(asub: Any) -> None:
     )
     run.add_argument("name")
     run.add_argument("--force", action="store_true", help="ignore preconditions")
+    run.add_argument(
+        "--wait",
+        action="store_true",
+        help="when another job is running, wait for it to end instead of giving up",
+    )
     run.add_argument("--json", action="store_true")
 
     disp = sub.add_parser(
@@ -342,15 +348,30 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
     job = _get(paths, args.name)
     os.environ[BACKGROUND_ENV] = "0"  # typed by the developer: any time
     with runner.machine_lock(paths) as got:
-        if not got:
-            print("another job is running; try again shortly")
+        report = _run_held(paths, job, args) if got else None
+    if report is None:
+        holder = runner.lock_holder(paths) or "a dispatcher tick"
+        if not getattr(args, "wait", False):
+            print(
+                f"another job is running: {holder}; "
+                f"run `workgraph agents schedule run {job.name} --wait` "
+                "to start when it ends"
+            )
             return 75
-        report = runner.run_job(paths, job, force=args.force, reason="manual")
+        print(f"waiting for {holder} to end ...", file=sys.stderr, flush=True)
+        with runner.machine_lock(paths, wait=True):
+            report = _run_held(paths, job, args)
     if args.json:
         print(json.dumps(report.to_json(), indent=2))
     else:
         print(runner.render_report(report), end="")
     return {"ok": 0, "review": 3, "deferred": 75}.get(report.status, 1)
+
+
+def _run_held(paths: HubPaths, job: Job, args: argparse.Namespace) -> runner.RunReport:
+    """Run ``job`` now; the caller holds ``machine_lock``."""
+    runner.note_holder(paths, f"job {job.name} (schedule run)")
+    return runner.run_job(paths, job, force=args.force, reason="manual")
 
 
 def _cmd_lane(args: argparse.Namespace, paths: HubPaths) -> int:

@@ -12,6 +12,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import feature_hooks
 from workgraph.agents.improve import metrics as mx
+from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "improve-metrics"
 AT = "18:45"  # before evolve (19:30) so its ideas can read the results
@@ -33,7 +34,7 @@ def add_parsers(s: Any) -> None:
     st.add_argument("--feature", default="")
     st.add_argument("--json", action="store_true")
     sc = s.add_parser("schedule", help="Add or remove the daily metrics job")
-    sc.add_argument("action", choices=["install", "remove", "print"])
+    add_action_argument(sc)
     sc.add_argument(
         "--at", default="", help=f"daily time HH:MM (default: kept, else {AT})"
     )
