@@ -89,6 +89,13 @@ def add_parsers(s: Any) -> None:
         "0 = no daily limit: it reads around the clock while you are online",
     )
     c.add_argument(
+        "--site-parallel-sites",
+        type=int,
+        metavar="N",
+        help="sites one index run reads at the same time (default 3, 1-6; "
+        "1 = one after the other); one site never gets more requests",
+    )
+    c.add_argument(
         "--bookmarks",
         choices=["on", "off"],
         help="read the study pages you bookmarked (and their sites' sections) "

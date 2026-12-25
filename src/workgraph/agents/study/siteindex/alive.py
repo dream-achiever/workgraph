@@ -90,7 +90,10 @@ PARKED = re.compile(
     r"the domain [\w.-]+ (is|may be) for sale|parked (free|domain)|"
     r"hugedomains\.com|sedoparking|parkingcrew|bodis\.com|dan\.com/buy|"
     r"afternic\.com|domain has expired|this domain has been registered|"
-    r"is parked free, courtesy of|godaddy\.com/domainsearch)",
+    r"is parked free, courtesy of|godaddy\.com/domainsearch|"
+    # GoDaddy's parking page is one script hop: ``/lander`` then a sale page
+    # (algorithmsandme.com read as "ok", its pages "short", 2026-12-25)
+    r"""location\.href\s*=\s*["']/lander["'])""",
     re.I,
 )
 # a lapsed domain bought by a domain dealer: a "move" there is a sale page

@@ -79,6 +79,9 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.sites_auto, changed = args.sites_auto == "on", True
     if getattr(args, "site_pages_per_day", None) is not None:
         cfg.site_pages_per_day, changed = max(0, args.site_pages_per_day), True
+    if getattr(args, "site_parallel_sites", None) is not None:
+        n = min(6, max(1, args.site_parallel_sites))
+        cfg.site_parallel_sites, changed = n, True
     if getattr(args, "bookmarks", None):
         cfg.bookmarks, changed = args.bookmarks == "on", True
     for role in ("writer", "reviewer", "judge", "embedder"):

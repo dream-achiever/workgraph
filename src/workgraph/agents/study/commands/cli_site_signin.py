@@ -301,15 +301,26 @@ def _auto_signin(
     from workgraph.agents.study.siteindex import autosignin as auto
     from workgraph.agents.study.siteindex import crawl
     from workgraph.agents.study.siteindex import signin as si
+    from workgraph.agents.study.siteindex import signin_job as sjob
     from workgraph.agents.study.siteindex import signin_queue as squeue
 
     want = args.auto.lower().removeprefix("www.")
-    waiting = set(si.waiting(paths)) | set(squeue.worth(paths))
-    sites = [
-        s
-        for s in crawl.candidates(paths)
-        if (want in s["host"] if want != "*" else s["host"] in waiting)
-    ][: args.limit]
+    every = crawl.candidates(paths)
+    if want != "*":
+        sites = [s for s in every if want in s["host"]][: args.limit]
+    else:
+        # the same sites the scheduled sign-in step picks, best first: the
+        # queue, then listed sites with a wall (before: the queue only, so
+        # this said "no site waits" while the job named 5, 2026-12-25)
+        queued = [r["host"] for r in squeue.queue(paths)]
+        hosts = sjob.on_goal(paths, sjob.with_todo(paths, every, queued), print)
+        picked = si.choices(paths)
+        by_host = {s["host"]: s for s in every}
+        sites = [
+            by_host[h]
+            for h in hosts
+            if h in by_host and picked.get(h) not in ("skip", "public")
+        ][: args.limit]
     manual = [s["host"] for s in sites if auto.no_auto(s["host"], cfg.site_noauto)]
     sites = [s for s in sites if s["host"] not in manual]
     for h in manual:

@@ -160,6 +160,89 @@ def _worth_scanning(
     ]
 
 
+def with_todo(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    queued: list[str],
+    end: float | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
+    log: Log = lambda m: None,
+) -> list[str]:
+    """``queued`` plus the sites listed by `study site signin` where signing
+    in may unlock more (``signin.worth_opening``), best first. The job and
+    ``signin --auto`` pick from this one list: before, `--auto` read the queue
+    only and said "no site waits" while the job named 5 (2026-12-25)."""
+    from workgraph.agents.study.siteindex import signin as si
+
+    # only with a reason seen in the index (`worth_opening`, as `--open`).
+    # Public sites with no wall (fly.io, techiedelight.com, vladmihalcea.com,
+    # 2026-12-16) were opened for a sign-in they never need. A wall or another
+    # account is known only for a site with an index, so only those and the
+    # queued sites are scanned (415 of 2658, 2026-12-25)
+    scan = _worth_scanning(paths, sites, queued)
+    scan_end = None if end is None else end - START_S - WAIT_S
+    rows = si.todo(
+        paths, scan, Path.home(), len(scan), deadline=scan_end, clock=monotonic
+    )
+    if scan_end is not None and monotonic() >= scan_end:
+        log(
+            "site sign-in: time ran out while checking which sites need a "
+            "sign-in; the rest are checked in the next run"
+        )
+    more = [r for r in rows if si.worth_opening(r, queued)][:TODO_MAX]
+    return list(dict.fromkeys([*queued, *(r["host"] for r in more)]))
+
+
+def on_goal(paths: HubPaths, hosts: list[str], log: Log = lambda m: None) -> list[str]:
+    """``hosts`` without the ones the sign-in advice found off your goal on
+    firm evidence (``signin_advice.off_goal``): no sign-in is spent there."""
+    from workgraph.agents.study.siteindex import signin_advice as advice
+
+    off = advice.off_goal(paths)
+    left_out = [h for h in hosts if h in off]
+    if left_out:
+        log(
+            f"site sign-in: {len(left_out)} off-goal site(s) left out (sign-in "
+            f"advice): {', '.join(left_out[:5])}"
+        )
+    return [h for h in hosts if h not in off]
+
+
+# a failed automatic sign-in on one site is tried again after 1, 2, 4 ... 32
+# days, not every day: ably.com timed out 7 runs in a row and
+# engineering.klarna.com, with no Google button, said no-google 5 times
+# (2026-12-25). A failure that is not the site's (Google wants your password,
+# the browser closed, nothing could start) does not count.
+SITE_FAILS = frozenset({"timeout", "no-google", "new-account", "no-tab"})
+RETRY_MAX_DAYS = 32
+
+
+def auto_due(entry: dict[str, Any], today: dt.date) -> bool:
+    """May the job try automatic sign-in on this site today?"""
+    last = str(entry.get("auto") or "")
+    if last == today.isoformat():
+        return False
+    fails = min(int(entry.get("fails") or 0), 16)
+    if not fails or not last:
+        return True
+    try:
+        age = (today - dt.date.fromisoformat(last)).days
+    except ValueError:
+        return True
+    return age >= min(1 << (fails - 1), RETRY_MAX_DAYS)
+
+
+def record_auto(state: dict[str, Any], results: dict[str, str]) -> None:
+    """Count site failures per host in ``state`` (``fails``); a sign-in or a
+    paid answer clears the count."""
+    for h, r in results.items():
+        entry = state.setdefault(h, {})
+        if r in SITE_FAILS:
+            entry["fails"] = int(entry.get("fails") or 0) + 1
+        elif r in ("signed", "paid"):
+            entry.pop("fails", None)
+
+
 def _run_hidden(
     paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
 ) -> dict[str, Any]:
@@ -268,24 +351,8 @@ def step(
         from workgraph.agents.study.siteindex import crawl
 
         sites = crawl.candidates(paths)
-        # then the sites listed by `study site signin` where signing in may
-        # unlock more: only with a reason seen in the index (`worth_opening`,
-        # as `--open`). Public sites with no wall (fly.io, techiedelight.com,
-        # vladmihalcea.com, 2026-12-16) were opened for a sign-in they never need.
-        # A wall or another account is known only for a site with an index, so
-        # only those and the queued sites are scanned (415 of 2658, 2026-12-25)
-        scan = _worth_scanning(paths, sites, hosts)
-        scan_end = None if end is None else end - START_S - WAIT_S
-        rows = si.todo(
-            paths, scan, Path.home(), len(scan), deadline=scan_end, clock=monotonic
-        )
-        if scan_end is not None and monotonic() >= scan_end:
-            log(
-                "site sign-in: time ran out while checking which sites need a "
-                "sign-in; the rest are checked in the next run"
-            )
-        more = [r for r in rows if si.worth_opening(r, hosts)][:TODO_MAX]
-        hosts = list(dict.fromkeys([*hosts, *(r["host"] for r in more)]))
+        hosts = with_todo(paths, sites, hosts, end, monotonic, log)
+    hosts = on_goal(paths, hosts, log)
     picked = si.choices(paths)
     by_host = {s["host"]: s for s in sites}
     todo = [
@@ -303,7 +370,7 @@ def step(
         s
         for s in todo
         if not auto.no_auto(s["host"], cfg.site_noauto)
-        and state.get(s["host"], {}).get("auto") != day
+        and auto_due(state.get(s["host"], {}), today)
     ][:AUTO_PER_RUN]
     if want and cfg.site_account and end is not None:
         fit = max(0, int((end - monotonic() - START_S) // WAIT_S))
@@ -335,6 +402,7 @@ def step(
         for s in want:
             state.setdefault(s["host"], {})["auto"] = day
         out["auto"] = dict(got.get("sites") or {})
+        record_auto(state, out["auto"])
         paid = [h for h, r in out["auto"].items() if r == "paid"]
         if paid:  # never subscribe or pay: public pages only (`--undo HOST`)
             si.choose_many(paths, paid, "public")

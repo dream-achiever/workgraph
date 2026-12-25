@@ -41,6 +41,8 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         rest = [x for x in cfg.site_render_hosts if x != h]
         cfg.site_render_hosts = sorted([*rest, h]) if add else rest
         changed = True
+        if not add and render.forget(paths, h):  # also a site the runs learned
+            print(f"{h}: no longer rendered first because the runs learned it")
     if changed:
         cfgmod.save(paths, cfg)
     print(f"render JavaScript pages: {'on' if cfg.site_render else 'off'}")
@@ -48,6 +50,10 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
     if cfg.site_render_hosts:
         print(f"  you added: {', '.join(cfg.site_render_hosts)}")
     print("  other sites: rendered only when a download is an empty JavaScript shell")
+    print(
+        f"  learned: a site is rendered first after {render.LEARN_AFTER} such shells "
+        "were built and no bot check (undo: --remove HOST)"
+    )
     if not args.test:
         return 0
     r = render.Renderer(

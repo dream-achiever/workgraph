@@ -16,6 +16,7 @@ import contextlib
 import html as _html
 import json
 import re
+import threading
 import time
 import urllib.parse
 from collections.abc import Callable
@@ -57,6 +58,11 @@ CHROME_ERROR = "chrome-error:"  # location of Chrome's net-error page
 CHROME_ERROR_META = "chrome_error_reread"  # day stored error pages were queued
 START_S = 15.0  # longest wait for the study Chrome to start
 SHELL_TEXT = 600  # a downloaded page with less text than this may be a shell
+# A site whose downloads keep coming back as shells the browser then builds is
+# rendered first from then on (no plain download before each render): counts
+# per site in its index meta, written once per site by the run (``remember``).
+LEARN_META = "render_learned"
+LEARN_AFTER = 5  # shells built into a page of >= MIN_TEXT characters
 _NOT_PAGE = re.compile(r"\.(?:xml|txt|json|rss|atom|gz|pdf|png|jpe?g|gif|svg)$", re.I)
 _SHELL = re.compile(
     r"""id=["'](?:root|app|__next|__nuxt|ember\w*|main-app)["']|ng-version="""
@@ -115,6 +121,76 @@ def known(host: str, extra: list[str] | tuple[str, ...] = ()) -> bool:
     host = host.lower().removeprefix("www.")
     names = RENDER_HOSTS | {h.lower().removeprefix("www.") for h in extra}
     return any(host == h or host.endswith("." + h) for h in names)
+
+
+def learned_from(meta: object) -> bool:
+    """Do a site's ``LEARN_META`` counts make it a site rendered first?
+    ``LEARN_AFTER`` shells built, and the browser never met a bot check
+    there (rendering first would only add a blocked try per page)."""
+    got = meta if isinstance(meta, dict) else {}
+    if got.get("off"):  # `study site render --remove HOST`: never learned again
+        return False
+    try:
+        return int(got.get("built", 0)) >= LEARN_AFTER and not int(
+            got.get("blocked", 0)
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def learned(paths: HubPaths, host: str) -> bool:
+    """Is ``host`` a site the runs learned to render first? False without an
+    index or with an unreadable one."""
+    import sqlite3
+
+    from workgraph.agents.study.siteindex import store
+
+    try:
+        with store.connect(paths, host, create=False, timeout_s=5.0) as con:
+            return learned_from(store.get_meta(con, LEARN_META))
+    except (OSError, sqlite3.Error):
+        return False
+
+
+def forget(paths: HubPaths, host: str) -> bool:
+    """Stop rendering ``host`` first because the runs learned it (the undo of
+    a learned site); True when it had an index. Counting stops too."""
+    import sqlite3
+
+    from workgraph.agents.study.siteindex import store
+
+    try:
+        with store.connect(paths, host, create=False, timeout_s=5.0) as con:
+            old = store.get_meta(con, LEARN_META)
+            store.set_meta(
+                con, LEARN_META, {**(old if isinstance(old, dict) else {}), "off": 1}
+            )
+    except (OSError, sqlite3.Error):
+        return False
+    return True
+
+
+def remember(con: Any, counts: dict[str, int]) -> dict[str, int]:
+    """Add one site's counts from this run (``Renderer.take``) to its index
+    meta; the stored counts. Nothing is written when there are none."""
+    from workgraph.agents.study.siteindex import store
+
+    old = store.get_meta(con, LEARN_META)
+    got = {k: int(v) for k, v in (old if isinstance(old, dict) else {}).items()}
+    if not any(counts.values()):
+        return got
+    for k, v in counts.items():
+        got[k] = got.get(k, 0) + int(v)
+    store.set_meta(con, LEARN_META, got)
+    return got
+
+
+def sites_text(raw: bytes | str) -> str:
+    """The page text the index would keep from ``raw`` HTML."""
+    from workgraph.agents.study.learnsites import sites
+
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    return str(sites.page_text(text)[1])
 
 
 def needs_render(raw: bytes | str) -> bool:
@@ -177,6 +253,17 @@ def _launch(paths: HubPaths, browser: str, folder: str) -> bool:
 class Renderer:
     """Renders pages in the study Chrome; starts it headless on first need."""
 
+    # Class defaults keep subclasses that skip ``__init__`` working.
+    # ``lock``: one thread at a time drives the browser (sites read at once
+    # share it: ``siteindex_turns``); ``outside`` lets the run's lock go while
+    # a thread waits on the browser (identity when sites run one by one).
+    counts: dict[str, dict[str, int]]
+    _learned: dict[str, bool]
+    lock: Any = contextlib.nullcontext()
+    outside: Callable[[Callable[..., Any]], Callable[..., Any]] = staticmethod(
+        lambda f: f
+    )
+
     def __init__(
         self,
         paths: HubPaths,
@@ -200,10 +287,37 @@ class Renderer:
         self.clock = clock
         self._ready: bool | None = None
         self.rendered = 0
+        # per host this run: shells the browser built / met a bot check on
+        self.counts: dict[str, dict[str, int]] = {}
+        self._learned: dict[str, bool] = {}
+        self.lock = threading.RLock()
+
+    def first(self, host: str) -> bool:
+        """Is ``host`` rendered first: a known platform, one you added, or a
+        site the runs learned builds its pages in the browser?"""
+        if known(host, self.extra):
+            return True
+        seen = self.__dict__.setdefault("_learned", {})
+        if host not in seen:
+            seen[host] = learned(self.paths, host)
+        return bool(seen[host])
+
+    def take(self, host: str) -> dict[str, int]:
+        """This run's counts for ``host`` (``remember`` stores them), reset."""
+        got: dict[str, int] = self.__dict__.setdefault("counts", {}).pop(host, {})
+        return got
+
+    def _count(self, host: str, key: str) -> None:
+        row = self.__dict__.setdefault("counts", {}).setdefault(host, {})
+        row[key] = row.get(key, 0) + 1
 
     def ready(self) -> bool:
         """Is the study Chrome up (started headless if not)? A failed start
         is cached for the run; a browser closed between sites starts again."""
+        with self.lock:
+            return self._ready_now()
+
+    def _ready_now(self) -> bool:
         if self._ready is False:
             return False
         if self._ready and (self.start is None or self.cdp.alive()):
@@ -239,6 +353,10 @@ class Renderer:
 
     def render(self, url: str) -> bytes:
         """The finished HTML of ``url`` (raises ``ReadError``/``OSError``)."""
+        with self.lock:
+            return self._render_now(url)
+
+    def _render_now(self, url: str) -> bytes:
         made = self.cdp.browser_call(
             "Target.createTarget", {"url": url, "background": True}
         )
@@ -287,20 +405,45 @@ class Renderer:
             self.cdp.close(tab)
 
     def wrap(self, site: dict[str, Any], base: Fetch) -> Fetch:
-        """``base`` for one site, rendering pages that need the browser."""
-        first = known(
-            str(site.get("host") or host_of(str(site.get("url") or ""))), self.extra
-        )
+        """``base`` for one site, rendering pages that need the browser.
+
+        A download that is an empty JavaScript shell while the browser met a
+        bot check on the same page raises ``ReadError("blocked")``: the shell
+        is not the page, and kept it was stored as read with no content
+        (educative.io: 52 shells kept, 2026-12-19..25). The crawl's blocked
+        retries (feed, archive) take it from there; the bot check is never
+        passed some other way."""
+        host = str(site.get("host") or host_of(str(site.get("url") or "")))
+        first = self.first(host)
+        _up, _rend = self.outside(self.ready), self.outside(self.render)
+
+        def up() -> bool:
+            return bool(_up())
+
+        def rend(url: str) -> bytes:
+            return bytes(_rend(url))
+
+        def shell_blocked(url: str, raw: bytes) -> None:
+            if needs_render(raw):
+                raise ReadError(
+                    "blocked",
+                    f"{url}: the browser met a bot check and the download is "
+                    "an empty JavaScript shell",
+                )
 
         def get(url: str) -> bytes:
             if _NOT_PAGE.search(urllib.parse.urlsplit(url).path):
                 return base(url)  # robots.txt, sitemaps, files: never rendered
-            if first and self.ready():
+            bot_check = False
+            if first and up():
                 try:
-                    return self.render(url)
+                    return rend(url)
                 except Exception as exc:  # the plain download may still work
                     report.exception("study-sites", "get", exc, expected=PAGE_ERRORS)
                     self.log(f"site render: {url}: {exc}; trying a plain download")
+                    bot_check = getattr(exc, "reason", "") == "blocked"
+                    if bot_check:
+                        self._count(host, "blocked")
             try:
                 raw = base(url)
             except OSError as exc:  # Chrome completes a chain Python refuses
@@ -309,21 +452,32 @@ class Renderer:
 
                 # and may pass a bot check (AWS WAF challenge: levels.fyi)
                 challenge = isinstance(exc, BotChallenge)
-                if first or not (cert_error(exc) or challenge) or not self.ready():
+                if first or not (cert_error(exc) or challenge) or not up():
                     raise
                 if not challenge:
-                    return self.render(url)
+                    return rend(url)
                 try:
-                    return self.render(url)
+                    return rend(url)
                 except Exception:  # the browser did not pass it: still blocked
                     report.exception("study-sites", "get", expected=PAGE_ERRORS)
                     raise exc from None
-            if not first and needs_render(raw) and self.ready():
+            if bot_check:
+                shell_blocked(url, raw)
+            if not first and needs_render(raw) and up():
                 try:
-                    return self.render(url)
+                    page = rend(url)
                 except Exception as exc:
                     report.exception("study-sites", "get", exc, expected=PAGE_ERRORS)
+                    if getattr(exc, "reason", "") == "blocked":
+                        self._count(host, "blocked")
+                        self.log(f"site render: {url}: {exc}; the download is a shell")
+                        shell_blocked(url, raw)
                     self.log(f"site render: {url}: {exc}; keeping the download")
+                    return raw
+                built = len(sites_text(page)) >= MIN_TEXT
+                if built:
+                    self._count(host, "built")
+                return page
             return raw
 
         return get

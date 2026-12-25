@@ -497,6 +497,18 @@ def load(paths: HubPaths) -> dict[str, Any]:
     return data
 
 
+def off_goal(paths: HubPaths) -> set[str]:
+    """Hosts the advice found off your goal on firm evidence (your choice, a
+    removal, the review rules, a sales site: ``STRONG``). The sign-in job
+    and ``signin --auto`` spend no sign-in on them; meaning alone (``goal``)
+    never decides, as for removal."""
+    return {
+        str(h)
+        for h, r in load(paths)["hosts"].items()
+        if isinstance(r, dict) and r.get("verdict") == OFF and r.get("via") in STRONG
+    }
+
+
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)

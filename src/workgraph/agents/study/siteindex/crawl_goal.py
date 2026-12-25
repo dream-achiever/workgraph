@@ -40,11 +40,13 @@ def read_cond(con: Any, url: str, cond: Conditional) -> tuple[Extract | None, st
         return pdf.read(url, got.body), got.etag, got.modified
     from workgraph.agents.study.siteindex.crawl import forwarded
     from workgraph.agents.study.siteindex.render import refuse_block
+    from workgraph.agents.study.siteindex.seed import chart
 
     raw = got.body.decode("utf-8", errors="replace")
     ex = extract(url, raw)
     refuse_block(url, ex.title)  # a block page is not the page
     forwarded(url, raw, ex)  # a page that only forwards: moved, not short
+    chart(raw, ex)  # a lone chart: nothing to read, not a failure
     return ex, got.etag, got.modified
 
 

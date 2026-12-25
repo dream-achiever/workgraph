@@ -237,6 +237,15 @@ def campus_news(url: str) -> bool:
     return first in _CAMPUS_NEWS and bool(_CAMPUS.search(host))
 
 
+def doc_source(url: str) -> bool:
+    """A Sphinx "show source" file (``/_sources/<page>.rst.txt``): the raw
+    markup of a docs page the site also serves as HTML, an autodoc stub of a
+    few lines for API pages. Read as a page it was too short, retried, and 8
+    in a row stopped the whole site's run before its readable pages
+    (a2a-protocol.org: 14 such pages, 0 pages read, 2026-12-24/25)."""
+    return "/_sources/" in urllib.parse.urlsplit(url).path
+
+
 def job_page(url: str) -> bool:
     """A job opening, job post or career page (or any page of a career
     website): never indexed, even when you bookmarked it."""
@@ -258,6 +267,8 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
         return False
     if campus_news(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
         return False  # a university's news and events: off-goal (cs.jhu.edu)
+    if doc_source(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
+        return False  # the raw source of a docs page read as HTML already
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path
@@ -343,7 +354,22 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
     if not site.get("whole", True):
         from workgraph.agents.study.browser import bookmarks_readers as readers
 
-        got = readers.read(url, get)
+        seen: dict[str, bytes] = {}
+
+        def keep(u: str) -> bytes:
+            seen[u] = get(u)
+            return seen[u]
+
+        try:
+            got = readers.read(url, keep)
+        except readers.ReadError as exc:
+            # a page that only forwards (meta refresh to a book shop): moved,
+            # like on a site read whole, not a "short" page retried for ever
+            # (pages.cs.wisc.edu OSTEP buy links, 3 a run, 2026-12-21/25)
+            if exc.reason == "short" and url in seen:
+                raw = seen[url].decode("utf-8", errors="replace")
+                forwarded(url, raw, extract(url, raw))
+            raise
         ex = extract(url, got.raw) if got.raw else Extract(url=url)
         ex.title, ex.text = got.title or ex.title, got.text
         meta = got.meta or {}
@@ -364,6 +390,7 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
 
     refuse_block(url, ex.title)  # a block page is not the page
     forwarded(url, raw, ex)
+    chart(raw, ex)  # a lone chart: nothing to read, not a failure
     return ex, False
 
 
@@ -379,6 +406,28 @@ def forwarded(url: str, raw: str, ex: Extract) -> None:
         err = ReadError("gone", f"moved to {target}")
         err.target = target  # type: ignore[attr-defined]
         raise err
+
+
+_SVG_TEXT = re.compile(r"<text\b", re.I)
+CHART_LABELS = 3  # <text> labels that make an inline SVG a chart, not an icon
+
+
+def chart(raw: str, ex: Extract) -> None:
+    """Raise "empty" when the page is one chart and a heading: an inline SVG
+    whose labels are its only words, too few to read as a page. Such a page
+    is a figure the site's article links to (use-the-index-luke.com
+    ``index-window-top-n.rank.html``: "RANK()" and a support matrix), not a
+    failure to retry every run (7 a run, 2026-12-25)."""
+    if (
+        len(ex.text) < 200
+        and not ex.outline
+        and not ex.links
+        and "<svg" in raw.lower()
+        and len(_SVG_TEXT.findall(raw)) >= CHART_LABELS
+    ):
+        from workgraph.agents.study.browser.bookmarks_readers import ReadError
+
+        raise ReadError("empty", "a chart page: its labels are its only text")
 
 
 _REFRESH = re.compile(

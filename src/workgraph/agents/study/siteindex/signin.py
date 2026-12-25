@@ -53,6 +53,15 @@ _NOT_PERSONAL = re.compile(
     r"no-reply|feedback|careers|jobs|press|sales|abuse|security)@",
     re.I,
 )
+# looks like an address but names a file or a key, never a person: retina
+# images (`logo@2x.jpeg`, ably.com, tech.groww.in) and an error tracker's
+# key (`<32 hex>@o438864.ingest.sentry.io`, learnsql.com); each made a
+# signed-out page read "signed in with another account" (2026-12-25)
+_NOT_ADDRESS = re.compile(
+    r"@\d+(?:\.\d+)?x\.|\.(?:png|jpe?g|gif|svg|webp|avif|ico|bmp|css|js|woff2?)$"
+    r"|^[0-9a-f]{16,}@",
+    re.I,
+)
 
 
 def cookie_names(home: Path, host: str, profile: str = "") -> list[str]:
@@ -150,7 +159,7 @@ def account_check(raw: str, account: str, host: str = "") -> str:
         e
         for e in shown
         if not _NOT_PERSONAL.match(e)
-        and not e.endswith((".png", ".jpg", ".svg", ".webp"))
+        and not _NOT_ADDRESS.search(e)
         and not _site_email(e, host)
     }
     if shown and acc not in shown:
@@ -240,6 +249,8 @@ def todo(
             continue
         walls = courses = 0
         account = None
+        seen: dict[str, Any] = {}
+        signed: bool | None = None
         if store.folder(paths, host).name in known:
             with store.connect(paths, host) as con:
                 walls = con.execute(
@@ -256,11 +267,23 @@ def todo(
             # every run (huyenchip.com, ocw.mit.edu, 2026-12-15), and a talk
             # page sending you to another company's login (eugeneyan.com,
             # 2026-12-16) is no page signing in here unlocks
-            if seen.get("login") is False and walls < WALL_MIN and account != "other":
-                continue
-        signed = is_signed(home, host)
+            if seen.get("login") is False and walls < WALL_MIN:
+                if account != "other":
+                    continue
+                signed = is_signed(home, host)
+                if not signed:
+                    continue
+        if signed is None:
+            signed = is_signed(home, host)
+        # "another account" holds only while a session is there: the saved
+        # check outlives it, and ably.com, tech.groww.in and blog.hotstar.com
+        # (no wall, session gone) were auto-signed and opened every run
+        # (2026-12-25)
+        other = account == "other" and signed
+        if account == "other" and not other:
+            account = ""
         value = 3 * walls + min(courses, 30) + int(s.get("bookmarks") or 0)
-        if signed and account != "other":
+        if signed and not other:
             continue
         out.append(
             {
@@ -271,14 +294,17 @@ def todo(
                 "courses": courses,
                 "bookmarks": s.get("bookmarks", 0),
                 "account": account or "",
+                "login": seen.get("login"),  # False: the site offers no sign-in
                 "value": value,
                 "why": (
                     "signed in with another account"
-                    if account == "other"
+                    if other
                     else (
                         f"{walls} pages behind sign-in"
                         if walls
-                        else "course or problem site" if courses else "many bookmarks"
+                        else "course or problem site"
+                        if courses
+                        else "many bookmarks"
                     )
                 ),
             }
@@ -417,7 +443,10 @@ def worth_opening(row: dict[str, Any], waiting: set[str] | list[str]) -> bool:
     return (
         row["host"] in waiting
         or int(row.get("walls") or 0) > 0
-        or row.get("account") == "other"
+        # another account on a site with no sign-in of its own and no wall:
+        # nothing to sign in to (engineering.klarna.com, blog.hotstar.com:
+        # auto sign-in said no-google every run, 2026-12-25)
+        or (row.get("account") == "other" and row.get("login") is not False)
     )
 
 

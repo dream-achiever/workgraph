@@ -49,7 +49,8 @@ def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
     _index(p, WALLED, walls=1)
     _index(p, OTHER, walls=0, account="other")
     monkeypatch.setattr(crawl, "candidates", lambda paths, **k: list(SITES))
-    monkeypatch.setattr(signin, "signed_in", lambda home, host: False)
+    # "another account" needs a session there (signin.todo, 2026-12-25)
+    monkeypatch.setattr(signin, "signed_in", lambda home, host: host == OTHER)
     monkeypatch.setattr(signin, "storage_signed_in", lambda home, host: False)
     return p
 

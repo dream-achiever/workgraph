@@ -557,6 +557,11 @@ def crawl(
                     got["skipped"] += 1
                     offline.clear()
                     continue
+                if why == "empty":  # read, and nothing there (a lone chart)
+                    store.mark(con, url, "empty", today.isoformat(), "empty")
+                    got["skipped"] += 1
+                    offline.clear()
+                    continue
                 # a page behind a bot block on a Medium-hosted blog
                 # (Cloudflare 403s: netflixtechblog.com): its public feed
                 fed = medium.read(url) if why == "blocked" else None

@@ -223,6 +223,10 @@ class StudyConfig:
     # no idle sleep while the site index runs online (siteindex_awake:
     # caffeinate, lapses by itself; no system setting changes)
     site_keep_awake: bool = False
+    # sites one index run reads at the same time (siteindex_run: one thread
+    # per site, never two on one site, each site's pause unchanged); 1 = one
+    # site after the other (before 2026-12-25)
+    site_parallel_sites: int = 3
     # goal pages per site read again each day after a release changes how
     # pages become text (siteindex_reader: ads left out, new readers); 0 = off
     site_reread_per_day: int = 20
@@ -531,6 +535,7 @@ class StudyConfig:
             "site_doctor": self.site_doctor,
             "site_signin_advice": self.site_signin_advice,
             "site_keep_awake": self.site_keep_awake,
+            "site_parallel_sites": self.site_parallel_sites,
             "site_reread_per_day": self.site_reread_per_day,
             "site_goal_limits": self.site_goal_limits,
             "revise_rounds": self.revise_rounds,
@@ -669,6 +674,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_doctor=_bool(raw, "site_doctor", True),
         site_signin_advice=_bool(raw, "site_signin_advice", True),
         site_keep_awake=_bool(raw, "site_keep_awake", False),
+        site_parallel_sites=min(6, max(1, _int(raw, "site_parallel_sites", 3))),
         site_reread_per_day=max(0, _int(raw, "site_reread_per_day", 20)),
         site_goal_limits=_bool(raw, "site_goal_limits", False),
         site_render_hosts=[

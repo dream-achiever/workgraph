@@ -134,6 +134,7 @@ _KEYS = (
     "refreshed",
     "state",  # query.finish: "", done, nothing found
     "empty_why",
+    "last",  # the site's last crawl day (why_stuck: retries wait for it)
 )
 
 
@@ -175,6 +176,43 @@ def stuck(today: dict[str, Any], past: list[dict[str, Any]]) -> list[str]:
         if min(counts) > 0 and rising and not row["healed"]:
             out.append(host)
     return sorted(out)
+
+
+NEEDS_FIX = "queued again this week already: needs a code fix"
+BLOCKED_SHARE = 0.9  # failures that are bot blocks: the site refuses us
+
+
+def why_stuck(
+    row: dict[str, Any], day: str, choice: str = "", alive_state: str = ""
+) -> str:
+    """Why a stuck site's failures do not heal, from what is known without a
+    fetch: left out by the alive check, your sign-in choice, retries waiting
+    for the site's next run, or a bot block (feed and Internet Archive are
+    the only routes). Else ``NEEDS_FIX``. Before, every stuck site read
+    "needs a code fix" (19 on 2026-12-25), the waiting and refusing ones too."""
+    from workgraph.agents.study.siteindex import alive
+
+    if alive_state in alive.GONE:
+        return f"left out of the index: the alive check found it {alive_state}"
+    if choice == "signin":
+        return "waits for your sign-in: workgraph agents study site signin"
+    if choice == "skip":
+        return "skipped by you: no longer read"
+    retrying = int(row.get("retrying") or 0)
+    last = str(row.get("last") or "")
+    if retrying and last and last < day:
+        return (
+            f"{retrying} pages queued for a retry wait for the site's next run "
+            f"(last run {last})"
+        )
+    causes = {k: int(v or 0) for k, v in (row.get("causes") or {}).items()}
+    total = sum(causes.values())
+    if total and causes.get("blocked", 0) >= BLOCKED_SHARE * total:
+        return (
+            "the site's bot check refuses automated reading: its pages come "
+            "from its feed or the Internet Archive, retried weekly (no code fix)"
+        )
+    return NEEDS_FIX
 
 
 def push_stuck(
@@ -577,12 +615,18 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     if not stuck_hosts:
         lines.append("None: every site's failures are healing or waiting a retry.")
     pushed = state.get("pushed_today") or {}
+    chosen, seen_alive = _choices_alive(paths) if stuck_hosts else ({}, {})
     for h in stuck_hosts:
         causes = ", ".join(f"{k} {v}" for k, v in (now[h].get("causes") or {}).items())
         act = (
             f"{pushed[h]} pages queued again now"
             if h in pushed
-            else "queued again this week already: needs a code fix"
+            else why_stuck(
+                now[h],
+                day,
+                chosen.get(h, ""),
+                str((seen_alive.get(h) or {}).get("state") or ""),
+            )
         )
         lines.append(f"- {h}: {_fixable(now[h])} failed ({causes}); {act}")
     lines += ["", "## Failed pages by site (change since yesterday)", ""]
@@ -630,6 +674,24 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     for old in sorted(folder(paths).glob("20*.md"))[:-KEEP_DAYS]:
         old.unlink(missing_ok=True)
     return folder(paths) / "latest.md"
+
+
+def _choices_alive(
+    paths: HubPaths,
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Your sign-in choices and the alive check's verdicts (read only); empty
+    when a file cannot be read, so the report still comes out."""
+    from workgraph.agents.study.siteindex import alive, signin
+
+    try:
+        chosen = signin.choices(paths)
+    except (OSError, ValueError):
+        chosen = {}
+    try:
+        seen = alive.load(paths)
+    except (OSError, ValueError):
+        seen = {}
+    return chosen, seen
 
 
 def _daily_lines(paths: HubPaths) -> list[str]:
