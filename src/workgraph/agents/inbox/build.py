@@ -13,7 +13,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.inbox import store
-from workgraph.agents.inbox.model import DEFECT, PRIORITY_NAMES, Item, merge
+from workgraph.agents.inbox.model import DEFECT, PRIORITY_NAMES, Item, group, merge
 from workgraph.agents.inbox.sources import (
     BROKEN,
     SOURCES,
@@ -226,12 +226,13 @@ def render_table(box: Inbox, items: list[Item], limit: int = 25) -> str:
 
 
 def session_line(box: Inbox) -> str:
-    """The one session-start line: the count and the top 3."""
+    """The one session-start line: the count and the top 3 rows, where rows of
+    one queue, priority and kind are folded into one row with a count."""
     if not box.items:
         return ""
     top = "; ".join(
-        f"{n}) [{i.priority_name}] {_cut(i.title, 60)} (`{_cut(i.command, 80)}`)"
-        for n, i in enumerate(box.items[:SESSION_TOP], 1)
+        f"{n}) [{g.lead.priority_name}] {_cut(g.title, 60)} (`{_cut(g.command, 80)}`)"
+        for n, g in enumerate(group(box.items)[:SESSION_TOP], 1)
     )
     return (
         f"workgraph inbox: {len(box.items)} item(s) wait for you; top {SESSION_TOP}: "

@@ -154,6 +154,63 @@ def merge(items: Iterable[Item]) -> list[Item]:
     return ordered(out)
 
 
+def kind(title: str) -> str:
+    """The kind a title names: a leading ``[tag]`` or the text before the first
+    ``": "`` ("Secret files too open: <file>" -> "Secret files too open");
+    otherwise the whole title, so unlike rows never share a kind."""
+    title = " ".join(title.split())
+    tag = re.match(r"\[([^\]]+)\]", title)
+    if tag:
+        return f"[{tag.group(1)}]"
+    head, sep, _ = title.partition(": ")
+    return head if sep else title
+
+
+@dataclass
+class Group:
+    """Rows of one queue, priority and kind, shown as one row with a count."""
+
+    items: list[Item]  # ordered; the first is the lead
+
+    @property
+    def lead(self) -> Item:
+        return self.items[0]
+
+    @property
+    def count(self) -> int:
+        return len(self.items)
+
+    @property
+    def title(self) -> str:
+        if self.count == 1:
+            return self.lead.title
+        head = kind(self.lead.title)
+        rest = " ".join(self.lead.title.split())[len(head) :].lstrip(": ").strip()
+        first = f", first: {rest}" if rest else ""
+        return f"{head} ({self.count} items{first})"
+
+    @property
+    def command(self) -> str:
+        """The members' shared command, else the inbox filtered to the queue."""
+        commands = {i.command for i in self.items}
+        if len(commands) == 1:
+            return self.lead.command
+        return f"workgraph agents inbox --source {self.lead.source}"
+
+
+def group(items: Iterable[Item]) -> list[Group]:
+    """Ordered items folded by (queue, priority, kind), in the order of each
+    group's first item. Display only: the items themselves are unchanged."""
+    groups: dict[tuple[str, int, str], Group] = {}
+    for item in items:
+        key = (item.source, item.priority, kind(item.title))
+        if key in groups:
+            groups[key].items.append(item)
+        else:
+            groups[key] = Group([item])
+    return list(groups.values())
+
+
 def select(
     items: Iterable[Item],
     *,

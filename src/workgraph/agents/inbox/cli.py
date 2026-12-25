@@ -5,7 +5,6 @@
     workgraph agents inbox archive                 # what the archive policy moved out
     workgraph agents inbox restore KEY... | --all  # bring archived items back
     workgraph agents inbox config [--archive-after DAYS|off]
-                                  [--session inbox|lines|full]
     workgraph agents inbox digest                  # write the weekly digest now
 
 Read-only over the queues: no queue's store is changed. Each queue keeps its
@@ -63,16 +62,11 @@ def add_inbox_parser(asub: Any) -> None:
     r = sub.add_parser("restore", help="Bring archived items back into the inbox")
     r.add_argument("keys", nargs="*", help="Item keys (from `inbox archive`)")
     r.add_argument("--all", action="store_true", help="Restore every archived item")
-    c = sub.add_parser("config", help="Archive age and session-start output")
+    c = sub.add_parser("config", help="Archive age")
     c.add_argument(
         "--archive-after",
         metavar="DAYS|off",
         help="Archive items this many days old (off = never, the default)",
-    )
-    c.add_argument(
-        "--session",
-        choices=store.SESSION_MODES,
-        help="Session start: one inbox line, or the old per-queue lines",
     )
     sub.add_parser("digest", help="Write ~/.agents/pending/inbox-weekly.md now")
 
@@ -88,16 +82,10 @@ def _cmd_config(args: argparse.Namespace, paths: HubPaths) -> int:
         value = str(args.archive_after).strip().lower()
         cfg.archive_after_days = 0 if value in ("off", "0", "") else int(value)
         changed = True
-    if args.session:
-        cfg.session = args.session
-        changed = True
     if changed:
         store.save_config(paths, cfg)
     after = f"{cfg.archive_after_days} days" if cfg.archive_after_days else "off"
-    print(
-        f"archive after: {after}\nsession start: {cfg.session}\n"
-        f"file: {paths.display(store.config_path(paths))}"
-    )
+    print(f"archive after: {after}\nfile: {paths.display(store.config_path(paths))}")
     return 0
 
 

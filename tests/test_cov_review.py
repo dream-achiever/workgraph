@@ -349,7 +349,7 @@ def test_cmd_review_without_top_items(
     assert out.startswith("  0  Backup")
 
 
-# ---- brief session block (session-start hook, 2026-12-18) ---------------------
+# ---- session block and session-start hook (ADR-0109) ---------------------------
 def _patch_components(monkeypatch: pytest.MonkeyPatch, here: list[str]) -> list[int]:
     from workgraph.agents import components
 
@@ -362,29 +362,6 @@ def _patch_components(monkeypatch: pytest.MonkeyPatch, here: list[str]) -> list[
     monkeypatch.setattr(components, "load", lambda _p: [object()])
     monkeypatch.setattr(components, "context_lines", context_lines)
     return limits
-
-
-def test_session_block_brief_turns_work_items_into_one_count(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _patch_session_sources(monkeypatch, todo=[("t1", {})], work="- w1 half done")
-    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [{}, {}, {}])
-    text = review.session_block(paths, "proj", brief=True)
-    lines = text.splitlines()
-    assert lines[0].startswith("workgraph hub: 1 step(s) wait for the developer")
-    assert lines[1] == (
-        "Unfinished work in this project: 3 item(s) "
-        "(`workgraph agents work resume` shows them)."
-    )
-    assert "w1 half done" not in text
-
-
-def test_session_block_brief_without_open_work_prints_no_work_line(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _patch_session_sources(monkeypatch)
-    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [])
-    assert review.session_block(paths, "proj", brief=True) == ""
 
 
 def test_session_block_full_is_unchanged_and_keeps_the_six_line_cut(
@@ -400,96 +377,26 @@ def test_session_block_full_is_unchanged_and_keeps_the_six_line_cut(
     assert lines[4] == "- w1 half done"
 
 
-def test_session_block_brief_keeps_owners_of_changed_files_and_counts_the_rest(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("env", ["full", "brief", "lines"])
+def test_session_text_is_always_the_inbox_line_even_with_the_old_settings(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, env: str
 ) -> None:
-    _patch_session_sources(monkeypatch)
-    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [])
-    here = [
-        "- `cmp-a` (owns files you changed: a.py)",
-        "- `cmp-b`",
-        "- `cmp-c`",
-        "- 2 changed file(s) have no component skill yet (create one at the end: x)",
-    ]
-    limits = _patch_components(monkeypatch, here)
-    lines = review.session_block(paths, "proj", brief=True).splitlines()
-    assert limits[0] > 6  # uncut, so no owner hides behind "... and N more"
-    assert lines == [
-        "Component skills that own files you changed (load before editing them):",
-        "- `cmp-a` (owns files you changed: a.py)",
-        "2 changed file(s) have no component skill yet (create one at the end: x)",
-        "2 other component skill(s) for this repo "
-        "(`workgraph agents components context` lists them).",
-    ]
-
-
-def test_brief_component_lines_edge_cases() -> None:
-    assert review._brief_component_lines([]) == []
-    assert review._brief_component_lines(["- `cmp-b`"]) == [
-        "1 other component skill(s) for this repo "
-        "(`workgraph agents components context` lists them)."
-    ]
-
-
-@pytest.mark.parametrize(
-    ("env", "want"),
-    [
-        (None, "inbox"),
-        ("", "inbox"),
-        ("brief", "lines"),
-        ("lines", "lines"),
-        ("full", "full"),
-        (" FULL ", "full"),
-    ],
-)
-def test_session_text_is_the_inbox_line_unless_env_asks_for_old_lines(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, env: str | None, want: str
-) -> None:
-    """ADR-0109: one inbox line by default; the old brief/full blocks stay
-    behind WORKGRAPH_SESSION_BLOCK for one release."""
-    seen: list[str] = []
-    monkeypatch.setattr(
-        review,
-        "session_block",
-        lambda _p, *a, brief=False, **k: seen.append("lines" if brief else "full")
-        or "x",
-    )
-    monkeypatch.setattr(
-        review, "inbox_session_line", lambda _p: seen.append("inbox") or "x"
-    )
-    if env is None:
-        monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
-    else:
-        monkeypatch.setenv(review.SESSION_BLOCK_ENV, env)
-    assert review.session_text(paths) == "x"
-    assert seen == [want]
-
-
-@pytest.mark.parametrize(("mode", "want"), [("lines", "lines"), ("full", "full")])
-def test_session_text_follows_the_inbox_config_setting(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, mode: str, want: str
-) -> None:
+    """ADR-0109 point 8: the old lines/full modes are gone since 0.185, so the
+    old env var and an old config file no longer bring back the block."""
     from workgraph.agents.inbox import store as inbox_store
 
-    inbox_store.save_config(paths, inbox_store.Config(session=mode))
-    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
-    seen: list[str] = []
-    monkeypatch.setattr(
-        review,
-        "session_block",
-        lambda _p, *a, brief=False, **k: seen.append("lines" if brief else "full")
-        or "x",
-    )
-    assert review.session_text(paths) == "x"
-    assert seen == [want]
+    inbox_store.config_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    inbox_store.config_path(paths).write_text(json.dumps({"session": env}))
+    monkeypatch.setenv("WORKGRAPH_SESSION_BLOCK", env)
+    monkeypatch.setattr(review, "session_block", lambda *_a, **_k: "old block")
+    monkeypatch.setattr(review, "inbox_session_line", lambda _p: "inbox line")
+    assert review.session_text(paths) == "inbox line"
 
 
 def test_session_main_prints_the_inbox_line_by_default(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    monkeypatch.setattr(review, "session_mode", lambda _p: "inbox")
     monkeypatch.setattr(review, "inbox_session_line", lambda _p: "b")
     assert review.session_main() == 0
     assert capsys.readouterr().out == "b\n"

@@ -41,8 +41,8 @@ REVIEW_EVERY_SECONDS = 6 * 3600
 TODO_STALE_DAYS = 7
 LESSONS_WAITING_LIMIT = 10
 INFERRED_STALE_DAYS = 7
-# Session-start hook output: "brief" (default, counts + one command each) or
-# "full" (every component skill and work item, the pre-2026-12-18 output).
+# Not read since 0.185 (ADR-0109 point 8: the session-start hook always prints
+# the inbox line); the name stays for importers (tests/fixtures/module_api.txt).
 SESSION_BLOCK_ENV = "WORKGRAPH_SESSION_BLOCK"
 E2E_ARCHIVE_DAYS = 30
 _INFERRED_RE = re.compile(r"^\s*(?:[-*]\s*)?\**inferred\**\s*:", re.I | re.M)
@@ -279,15 +279,9 @@ def session_block(
     project: str | None = None,
     *,
     now: float | None = None,
-    brief: bool = False,
 ) -> str:
-    """Short text for the start of a session; empty when nothing waits.
-
-    ``brief`` (used by the session-start hook) keeps the count lines, lists only
-    the component skills that own files changed in this repo and turns the
-    other component skills and the unfinished work items into one count line
-    each with the command that shows them in full.
-    """
+    """The full hub block that ``agents session`` prints; empty when nothing
+    waits. The session-start hook prints :func:`inbox_session_line` instead."""
     from workgraph.agents import worklog
     from workgraph.agents.lessons import list_lessons
     from workgraph.agents.todo import list_items
@@ -360,13 +354,8 @@ def session_block(
         from workgraph.agents import components
 
         comps = components.load(paths)
-        limit = 10**6 if brief else 6  # brief counts the rest, so it needs them all
-        here = (
-            components.context_lines(paths, Path.cwd(), comps, limit) if comps else []
-        )
-        if here and brief:
-            lines.extend(_brief_component_lines(here))
-        elif here:
+        here = components.context_lines(paths, Path.cwd(), comps, 6) if comps else []
+        if here:
             lines.append(
                 "Component skills for this repo (load before you change their files; "
                 "harvest after: `workgraph agents work harvest <id>`):"
@@ -376,16 +365,7 @@ def session_block(
         pass
     try:
         name = worklog.project_name(explicit=project)
-        if brief:
-            open_count = len(worklog.open_items(paths, name))
-            work = ""
-            if open_count:
-                lines.append(
-                    f"Unfinished work in this project: {open_count} item(s) "
-                    "(`workgraph agents work resume` shows them)."
-                )
-        else:
-            work = worklog.session_block(paths, name)
+        work = worklog.session_block(paths, name)
     except (OSError, ValueError):
         work = ""
     if work:
@@ -402,44 +382,6 @@ def session_block(
                 f"Hub review: {match.group(1)} item(s) in {paths.display(path)}."
             )
     return "\n".join(lines)
-
-
-def _brief_component_lines(here: list[str]) -> list[str]:
-    """Brief form of ``components.context_lines``: owners of changed files and
-    the unmapped-files note stay; the rest becomes one count. ``here`` must be
-    uncut (no "... and N more" line), so no owner of a changed file is hidden."""
-    owners = [x for x in here if "(owns files you changed" in x]
-    notes = [x for x in here if "no component skill yet" in x]
-    rest = len(here) - len(owners) - len(notes)
-    out = []
-    if owners:
-        out.append(
-            "Component skills that own files you changed (load before editing them):"
-        )
-        out.extend(owners)
-    out.extend(x.removeprefix("- ") for x in notes)
-    if rest > 0:
-        out.append(
-            f"{rest} other component skill(s) for this repo "
-            "(`workgraph agents components context` lists them)."
-        )
-    return out
-
-
-def session_mode(paths: HubPaths) -> str:
-    """``inbox`` (default: one line, ADR-0109), ``lines`` (the per-queue lines
-    of before, kept for one release) or ``full``. ``WORKGRAPH_SESSION_BLOCK``
-    (``full``, or ``brief``/``lines``) wins over ``agents inbox config --session``."""
-    import os
-
-    env = os.environ.get(SESSION_BLOCK_ENV, "").strip().lower()
-    if env == "full":
-        return "full"
-    if env in ("brief", "lines"):
-        return "lines"
-    from workgraph.agents.inbox import store as inbox_store
-
-    return inbox_store.load_config(paths).session
 
 
 def inbox_session_line(paths: HubPaths) -> str:
@@ -464,13 +406,9 @@ def inbox_session_line(paths: HubPaths) -> str:
 
 
 def session_text(paths: HubPaths) -> str:
-    """What the session-start hook prints: one inbox line unless the developer
-    chose the old lines (see :func:`session_mode`)."""
-    mode = session_mode(paths)
-    if mode == "full":
-        return session_block(paths)
-    if mode == "lines":
-        return session_block(paths, brief=True)
+    """What the session-start hook prints: the one inbox line (ADR-0109). The
+    per-queue lines it replaced are gone since 0.185; `agents session` still
+    prints the full block."""
     return inbox_session_line(paths)
 
 

@@ -65,8 +65,14 @@ single next step.
    demand with `agents inbox digest`.
 8. **Session start prints one line:** the inbox count and the top 3, each with its command. When component
    skills own files changed in the repo, a pointer to `agents components context` is added to the same line.
-   For one release the old lines stay behind `agents inbox config --session lines|full` or
-   `WORKGRAPH_SESSION_BLOCK=brief|lines|full`. `agents session` still prints the full old block.
+   Rows of the same queue, priority and kind (a leading `[tag]`, or the title text before the first `: `)
+   are folded into one row with a count, so three "Secret files too open: <file>" rows do not fill the
+   top 3 (`model.group`; display only, the items and their count are unchanged). The folded row keeps the
+   members' command when they share one, else it points to `agents inbox --source <queue>`.
+   The old per-queue lines stayed behind `agents inbox config --session lines|full` and
+   `WORKGRAPH_SESSION_BLOCK` for one release; both were removed in 0.185. An old `session` key in
+   `~/.agents/inbox/config.json` is ignored and dropped at the next save. `agents session` still prints the
+   full old block.
 
 ## Consequences
 
@@ -77,4 +83,4 @@ single next step.
   `session_line` are unchanged.
 - The inbox package lives in the hub layer and does not import `review` (review imports the inbox). The
   hub-review path is therefore repeated in `inbox/sources.py`.
-- The next minor release removes the `lines`/`full` session modes.
+- 0.185 removed the `lines`/`full` session modes, the `--session` option and `WORKGRAPH_SESSION_BLOCK`.

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.186.0] - 2026-12-25
+
+- feat(inbox): fold same-kind rows into one counted row in the session line and remove the lines/full session modes
+
 ## [0.185.1] - 2026-12-25
 
 - fix(schedule): record a model-hours deferral when closed hours hold back a due model job, so status and health show the current reason

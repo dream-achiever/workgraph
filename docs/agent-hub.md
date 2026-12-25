@@ -198,8 +198,8 @@ into an editor settings file.
   archive`, `inbox restore KEY`). A weekly digest goes to `~/.agents/pending/inbox-weekly.md`.
 - **Session start.** At the start of every session Claude Code prints one line: the inbox count and the
   top 3 items, each with its command (turn this off with `"session_hook": false` in `~/.agents/guard.json`).
-  For one release, `agents inbox config --session lines` (or `WORKGRAPH_SESSION_BLOCK=brief`) brings back
-  the old line per queue. `workgraph agents session` still prints the full old block.
+  Rows of the same queue and kind (for example several "Secret files too open: <file>") show as one row
+  with a count. `workgraph agents session` still prints the full old block.
 - **Hub review.** `workgraph agents review` writes `~/.agents/pending/hub-review.md`: everything that needs
   attention (waiting steps, lessons, stale work, clients to restart, doctor findings, backup health, busy
   clients at the gate, unconfirmed `inferred:` facts, test skills to archive), each with the command that

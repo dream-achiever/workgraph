@@ -24,6 +24,8 @@ from workgraph.agents.inbox.model import (
     REVIEW,
     STEP,
     Item,
+    group,
+    kind,
     merge,
     ordered,
     select,
@@ -163,8 +165,26 @@ def test_a_broken_config_keeps_the_defaults(paths: HubPaths) -> None:
     store.config_path(paths).parent.mkdir(parents=True)
     store.config_path(paths).write_text("{not json")
     assert store.load_config(paths) == store.Config()
-    store.config_path(paths).write_text(json.dumps({"session": "loud"}))
+    store.config_path(paths).write_text(json.dumps({"archive_after_days": -3}))
     assert store.load_config(paths) == store.Config()
+
+
+def test_an_old_session_key_is_ignored_and_keeps_the_archive_age(
+    paths: HubPaths,
+) -> None:
+    """Configs from before 0.185 carry ``session`` (lines/full, ADR-0109 point
+    8). It no longer exists: it must not reset the archive age, and the next
+    save drops it."""
+    store.config_path(paths).parent.mkdir(parents=True)
+    store.config_path(paths).write_text(
+        json.dumps({"archive_after_days": 30, "session": "lines"})
+    )
+    cfg = store.load_config(paths)
+    assert cfg == store.Config(archive_after_days=30)
+    store.save_config(paths, cfg)
+    assert json.loads(store.config_path(paths).read_text()) == {
+        "archive_after_days": 30
+    }
 
 
 # ---- adapters: missing and broken stores --------------------------------------------
@@ -361,7 +381,6 @@ def test_fast_build_uses_the_cache_for_slow_queues(paths: HubPaths) -> None:
 def test_the_session_hook_prints_one_line_with_the_top_three(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
     monkeypatch.chdir(paths.home if paths.home.exists() else Path("/"))
     store.save_cache(
         paths,
@@ -394,20 +413,79 @@ def test_the_session_hook_prints_one_line_with_the_top_three(
 def test_the_session_hook_is_empty_when_nothing_waits(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
     assert review.session_text(paths) == ""
 
 
-def test_old_session_lines_stay_behind_the_setting(
+def test_old_session_lines_are_gone(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
+    """ADR-0109 point 8: the per-queue lines left in 0.185; an old config file
+    or the old env var still gets the one inbox line."""
+    monkeypatch.chdir(paths.home if paths.home.exists() else Path("/"))
+    monkeypatch.setenv("WORKGRAPH_SESSION_BLOCK", "lines")
     todo.add_item(paths, "Rotate the token")
-    add_lesson(paths, "rules", "Ran mvn on the laptop", "Never run mvn")
-    store.save_config(paths, store.Config(session="lines"))
+    store.config_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    store.config_path(paths).write_text(json.dumps({"session": "lines"}))
     text = review.session_text(paths)
-    assert text.startswith("workgraph hub: 1 step(s) wait for the developer")
-    assert "1 lesson(s) wait for review" in text
+    assert text.startswith("workgraph inbox: 1 item(s) wait for you")
+    assert "workgraph hub:" not in text
+
+
+def test_session_line_folds_rows_of_one_kind_and_queue_into_one_row(
+    paths: HubPaths,
+) -> None:
+    """Three "Secret files too open: <file>" rows took the whole top 3; now
+    they are one row with a count, and the next kinds get the other slots."""
+    cmd = "workgraph agents doctor --watch-modes on"
+    items = [
+        Item("health", "h1", "study-sites: timed-out", DEFECT, 9.0, "h brief h1"),
+        *(
+            Item(
+                "hub-review",
+                f"s{n}",
+                f"Secret files too open: ~/f{n}",
+                DEFECT,
+                5 - n,
+                cmd,
+            )
+            for n in range(3)
+        ),
+        Item("todo", "t1", "Sign in to the VPN", STEP, 1.0, "vpn-up"),
+        Item("todo", "t2", "Rotate the token", STEP, 1.0, "rotate"),
+    ]
+    box = inbox.Inbox(items, [], "s")
+    line = inbox.session_line(box)
+    assert line.startswith("workgraph inbox: 6 item(s) wait for you; top 3: ")
+    assert "1) [defect] study-sites: timed-out (`h brief h1`)" in line
+    assert f"2) [defect] Secret files too open (3 items, first: ~/f0) (`{cmd}`)" in line
+    assert "3) [step] Sign in to the VPN (`vpn-up`)" in line
+    assert "~/f1" not in line and "4)" not in line
+
+
+def test_group_keeps_queues_and_priorities_apart_and_picks_the_command() -> None:
+    a = Item("todo", "1", "Secret files too open: a", DEFECT, 1.0, "x")
+    b = Item("todo", "2", "Secret files too open: b", DEFECT, 1.0, "y")
+    c = Item("hub-review", "3", "Secret files too open: c", DEFECT, 1.0, "x")
+    d = Item("todo", "4", "Secret files too open: d", STEP, 1.0, "x")
+    groups = group([a, c, b, d])
+    assert [[i.id for i in g.items] for g in groups] == [["1", "2"], ["3"], ["4"]]
+    assert groups[0].command == "workgraph agents inbox --source todo"
+    assert groups[1].title == c.title and groups[1].command == "x"
+
+
+@pytest.mark.parametrize(
+    ("title", "want"),
+    [
+        ("Secret files too open: ~/a", "Secret files too open"),
+        ("[skills] description too long", "[skills]"),
+        ("Developer step number 1", "Developer step number 1"),
+        ("  study-sites:  timed-out: x", "study-sites"),
+    ],
+)
+def test_kind_is_the_tag_or_the_text_before_the_first_colon(
+    title: str, want: str
+) -> None:
+    assert kind(title) == want
 
 
 # ---- CLI --------------------------------------------------------------------------
@@ -452,7 +530,7 @@ def test_cli_config_archive_and_restore(
     paths: HubPaths, capsys: pytest.CaptureFixture[str]
 ) -> None:
     todo.add_item(paths, "Rotate the token")
-    cfg = _args(inbox_command="config", archive_after="0", session=None)
+    cfg = _args(inbox_command="config", archive_after="0")
     assert inbox_cli.cmd_inbox(cfg, paths) == 0
     assert "archive after: off" in capsys.readouterr().out
     store.save_config(paths, store.Config(archive_after_days=1))

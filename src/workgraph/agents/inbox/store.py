@@ -2,8 +2,8 @@
 """The inbox's own files under ``~/.agents/inbox`` (ADR-0109).
 
 - ``config.json``: ``archive_after_days`` (0 = off, the default; only the
-  developer sets it) and ``session`` (``inbox``: one session-start line;
-  ``lines``: the old per-queue lines, kept for one release).
+  developer sets it). A ``session`` key from before 0.185 (the old per-queue
+  session lines, ADR-0109 point 8) is ignored and dropped at the next save.
 - ``archive.json``: items the archive policy moved out of the inbox. A queue's
   own store is never touched; restoring sets ``restored_at`` and the entry
   stays, so nothing is ever deleted.
@@ -23,7 +23,6 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.inbox.model import Item
 from workgraph.state import write_text_atomic
 
-SESSION_MODES = ("inbox", "lines", "full")
 DIGEST_EVERY_DAYS = 7
 
 
@@ -48,13 +47,10 @@ def _write(path: Path, data: dict[str, Any]) -> None:
 @dataclass
 class Config:
     archive_after_days: int = 0  # 0 = off
-    session: str = "inbox"
 
     def validate(self) -> None:
         if self.archive_after_days < 0:
             raise ValueError("archive_after_days: 0 (off) or more days")
-        if self.session not in SESSION_MODES:
-            raise ValueError(f"session: one of {', '.join(SESSION_MODES)}")
 
 
 def config_path(paths: HubPaths) -> Path:
@@ -64,10 +60,7 @@ def config_path(paths: HubPaths) -> Path:
 def load_config(paths: HubPaths) -> Config:
     raw = _read(config_path(paths))
     try:
-        cfg = Config(
-            archive_after_days=int(raw.get("archive_after_days") or 0),
-            session=str(raw.get("session") or "inbox"),
-        )
+        cfg = Config(archive_after_days=int(raw.get("archive_after_days") or 0))
         cfg.validate()
     except (TypeError, ValueError):
         return Config()  # a broken config keeps today's defaults
@@ -76,10 +69,7 @@ def load_config(paths: HubPaths) -> Config:
 
 def save_config(paths: HubPaths, cfg: Config) -> None:
     cfg.validate()
-    _write(
-        config_path(paths),
-        {"archive_after_days": cfg.archive_after_days, "session": cfg.session},
-    )
+    _write(config_path(paths), {"archive_after_days": cfg.archive_after_days})
 
 
 # ---- archive ----------------------------------------------------------------------

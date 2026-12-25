@@ -110,7 +110,7 @@
 | `workgraph agents inbox` | Everything that waits for you, in one prioritised list (read-only) |
 | `workgraph agents inbox archive` | Items the archive policy moved out of the inbox |
 | `workgraph agents inbox restore` | Bring archived items back into the inbox |
-| `workgraph agents inbox config` | Archive age and session-start output |
+| `workgraph agents inbox config` | Archive age |
 | `workgraph agents inbox digest` | Write ~/.agents/pending/inbox-weekly.md now |
 | `workgraph agents gate` | MCP gate: shared budget, breaker and audit trail |
 | `workgraph agents gate status` | Policy, buckets, running calls, breakers |
@@ -1910,16 +1910,15 @@ workgraph agents inbox restore [keys ...] [--all]
 
 #### workgraph agents inbox config
 
-Archive age and session-start output
+Archive age
 
 ```text
-workgraph agents inbox config [--archive-after DAYS|off] [--session SESSION]
+workgraph agents inbox config [--archive-after DAYS|off]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `--archive-after DAYS\|off` | Archive items this many days old (off = never, the default) |
-| `--session SESSION` | Session start: one inbox line, or the old per-queue lines Choices: `inbox`, `lines`, `full`. |
 
 #### workgraph agents inbox digest
 
