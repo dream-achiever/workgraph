@@ -1,0 +1,40 @@
+Member-only story
+
+AI
+
+Artificial Intelligence
+
+Data Science
+
+Python
+
+Machine Learning
+
+# Building a Trillion-Parameter LLM Cluster for 100,000 Users
+
+## Planning memory, layouts and racks from what one request costs
+
+Fareed Khan
+
+33 min read
+·Nov 18, 2026
+
+--
+
+12
+
+Listen
+
+Share
+Read this story for free: link
+At the GPU cloud company where I work, we host many billion-parameter models and scale each one to thousands of concurrent users by adding copies. But new architectures like Kimi K3 have reached trillions of parameters, and their sparsity is a problem too. Each token wakes only 16 of a layer’s 896 experts, yet every expert must stay in GPU memory. When we were deploying Kimi K3 on our GPUs, we needed careful consideration of everything from the bytes of one weight to capacity planning, routing and load testing for 100,000 streams on GB300 NVL72 racks:
+The experts dealt out over one rack’s GPUs (Created by Fareed Khan)
+
+In this blog, I am going to explain every single concept deeply and in a beginner-friendly way. Each idea starts from the basics, so you can see where the experts live and what a request leaves in GPU memory. Before writing any serving code, I asked the planner for one chat’s bill:
+#### OUTPUT ####
+one chat request: 2,048 prompt tokens, 1,536 cached, 1,000 out
+ KDA state, fixed size 449.4 MB
+ MLA latent at 3,048 tokens 42.1 MB
+ read and written every decode step 940.9 MB
+ prefill of 512 new tokens 0.067 GPU-s
+ handoff…

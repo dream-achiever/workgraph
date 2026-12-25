@@ -194,6 +194,10 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     swapped = siteindex_alive.apply(paths, swapped, pinned_only=True)
     # a product/AI company's own website: only its engineering posts
     swapped = company_posts.restrict(swapped, mine)[0]
+    # discovered sites you cut to their post section (``study site triage``)
+    from workgraph.agents.study.siteindex import triage
+
+    swapped = triage.restrict(swapped, triage.kept_paths(paths))
     # Glassdoor, AmbitionBox, LeetCode Discuss: interview experiences only
     swapped = interview.apply(swapped)
     gone = {h for h, v in siteindex_alive.load(paths).items()

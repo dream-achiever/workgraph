@@ -58,8 +58,8 @@ def _site_for(site: dict[str, Any], rule: dict[str, Any]) -> dict[str, Any]:
 def with_roots(con: sqlite3.Connection, site: dict[str, Any]) -> dict[str, Any]:
     """``site`` with its evidence post roots, for a company site cut to its
     posts; the same dict otherwise."""
-    if not site.get("company_posts"):
-        return site
+    if not site.get("company_posts") or site.get("triaged"):
+        return site  # a triaged site keeps the roots you chose
     from workgraph.agents.study.siteindex import company_posts
 
     roots = company_posts.roots_in(con, site["host"])

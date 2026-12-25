@@ -130,11 +130,36 @@ def title_why(title: str, video: bool = False) -> str:
     return f"promotional title ({m.group(0).strip().lower()})"
 
 
+# A paid preview: the page says it is for members (Medium's "Member-only
+# story" header) and holds far fewer words than its own reading time says
+# (aiadvances.org: "33 min read", 230 words; 63 of 91 pages, 2026-12-25). A
+# full member post read with your session keeps its words and stays.
+_MEMBER = re.compile(r"^\s*member-only\s+story\b", re.I | re.M)
+_READ_TIME = re.compile(r"\b(\d{1,3})\s+min\s+read\b", re.I)
+WORDS_PER_MIN = 200
+PREVIEW_SHARE = 0.5  # under half the words the reading time promises
+MEMBER_HEAD = 400  # the header sits at the top of the page text
+
+
+def preview_why(text: str) -> str:
+    """A members-only page of which only a preview was read; "" otherwise."""
+    body = text or ""
+    if not _MEMBER.search(body[:MEMBER_HEAD]):
+        return ""
+    m = _READ_TIME.search(body[:1500])
+    short = (
+        len(body.split()) < PREVIEW_SHARE * int(m.group(1)) * WORDS_PER_MIN
+        if m
+        else len(body) < TEASER_CHARS
+    )
+    return "paid content: a members-only preview" if short else ""
+
+
 def paid_why(text: str) -> str:
     body = text or ""
     if len(body) < TEASER_CHARS and _PAYWALL.search(body):
         return "paid content: only a teaser is public"
-    return ""
+    return preview_why(body)
 
 
 def why(url: str, title: str = "", text: str | None = None, video: bool = False) -> str:

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.187.0] - 2026-12-25
+
+- feat(siteindex): review discovered sites before reading them and keep members-only previews out of the index
+
 ## [0.186.2] - 2026-12-25
 
 - fix(siteindex): nothing-found state, evidence post roots with re-scope, bounded sign-in scan, pinned host moves

@@ -3,7 +3,8 @@
 
 News sites, ethical-hacking companies and blogs, government sites, package
 and download repositories (Maven, npm, PyPI, ...) and service-based
-companies do not teach software/AI engineering for a product-company
+companies, bug trackers and affiliate or redirect links do not teach
+software/AI engineering for a product-company
 interview. A bookmark, a seed pack, an approved discovered source or a
 company-blog swap never puts them in the index, and the next index run drops
 pages already indexed (``siteindex_discard.leftovers``).
@@ -40,9 +41,47 @@ NEWS_NAMES: frozenset[str] = frozenset(
         "dnaindia", "zeenews", "outlookindia", "deccanherald", "theprint",
         "thequint", "tribuneindia", "telegraphindia", "yourstory", "inc42",
         "entrackr", "medianama", "thebetterindia",
+        # tech trade press and tech-culture news (2026-12-25: 404media.co,
+        # anandtech.com, computerworld.com came in as discovered sources)
+        "404media", "anandtech", "computerworld", "infoworld", "networkworld",
+        "csoonline", "tomshardware", "pcmag", "pcworld", "macrumors",
+        "9to5mac", "9to5google", "neowin", "bleepingcomputer", "darkreading",
+        "securityweek", "sdtimes", "theinquirer", "techspot",
+        "digitaltrends", "slashgear", "androidauthority", "vice",
     }
 )  # fmt: skip
 NEWS_DOMAINS: frozenset[str] = frozenset({"ft.com", "scroll.in"})
+
+# affiliate networks and link shorteners: a link through them is an ad or a
+# hop to another site, never a page to read (coursera.pxf.io, 2026-12-25)
+REDIRECT_DOMAINS: frozenset[str] = frozenset(
+    {
+        # impact.com, CJ, Rakuten, Awin, ShareASale, Partnerize, Skimlinks ...
+        "pxf.io", "sjv.io", "7eer.net", "evyy.net", "ojrq.net", "anrdoezrs.net",
+        "jdoqocy.com", "tkqlhce.com", "dpbolvw.net", "kqzyfj.com",
+        "linksynergy.com", "awin1.com", "shareasale.com", "avantlink.com",
+        "prf.hn", "skimresources.com", "go2cloud.org", "partnerlinks.io",
+        "pntra.com", "pjtra.com", "pjatr.com", "lduhtrp.net",
+        # link shorteners
+        "bit.ly", "tinyurl.com", "t.co", "ow.ly", "buff.ly", "lnkd.in",
+        "goo.gl", "rb.gy", "cutt.ly", "shorturl.at", "is.gd", "rebrand.ly",
+        "dub.sh", "amzn.to", "tiny.cc", "bl.ink",
+    }
+)  # fmt: skip
+# click and tracking servers of any company (click.example.com)
+REDIRECT_PREFIX = re.compile(r"^(clicks?|track(ing)?|trk|redirect|email\.mg)\.")
+
+# bug and issue trackers: threads of one bug, not a lesson
+# (bugzilla.mozilla.org, bugs.openjdk.org, 2026-12-25)
+TRACKER_HOSTS: frozenset[str] = frozenset(
+    {
+        "issuetracker.google.com", "crbug.com", "youtrack.jetbrains.com",
+        "developercommunity.visualstudio.com", "feedbackassistant.apple.com",
+    }
+)  # fmt: skip
+TRACKER_PREFIX = re.compile(
+    r"^(bugzilla|bugs|bugreport|issues|issuetracker|youtrack|jira)\."
+)
 
 HACKING_NAMES: frozenset[str] = frozenset(
     {
@@ -109,6 +148,8 @@ WHY: dict[str, str] = {
     "repository": "package or download repository",
     "service": "service company",
     "not_web": "not a website (an address, file server or link farm)",
+    "redirect": "affiliate or redirect link",
+    "tracker": "bug tracker",
 }
 
 
@@ -120,6 +161,14 @@ def kind(host: str) -> str:
     if "." not in host:
         return ""
     name, domain = registrable(host), registrable_domain(host)
+    if (
+        domain in REDIRECT_DOMAINS
+        or host in REDIRECT_DOMAINS
+        or REDIRECT_PREFIX.match(host)
+    ):
+        return "redirect"
+    if host in TRACKER_HOSTS or TRACKER_PREFIX.match(host):
+        return "tracker"
     if name in NEWS_NAMES or domain in NEWS_DOMAINS or host.startswith("news."):
         return "news"
     if name in HACKING_NAMES or HACKING_WORDS.search(host):

@@ -43,6 +43,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study.commands import cli_site_rescope
 
     cli_site_rescope.add_parser(sub)
+    from workgraph.agents.study.commands import cli_site_triage
+
+    cli_site_triage.add_parser(sub)
     from workgraph.agents.study.commands import cli_site_doctor
 
     cli_site_doctor.add_parser(sub)
@@ -289,6 +292,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             "render": _render,
             "retry": _retry,
             "rescope": _rescope,
+            "triage": _triage,
             "doctor": _doctor,
             "heal": _heal,
             "watch": _watch,
@@ -353,6 +357,12 @@ def _rescope(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     from workgraph.agents.study.commands import cli_site_rescope
 
     return cli_site_rescope.run(args, paths, cfg)
+
+
+def _triage(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study.commands import cli_site_triage
+
+    return cli_site_triage.run(args, paths, cfg)
 
 
 def _doctor(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
