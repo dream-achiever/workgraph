@@ -1,0 +1,39 @@
+src/workgraph/agents/health/feature_events.py
+  s_e55d358a14fd2d::t_b40fe9ac53df7b 25,325,327,343,346,357,376-383,389-403
+  s_e55d358a14fd2d::t_41244f1f8bfa79 351-354,356
+  s_e55d358a14fd2d::t_9ecec1b18c7782 384-388,404-408
+  s_e55d358a14fd2d::t_2a8d7dbdfb1e21 338-339,341-342,344-345,370
+  s_e55d358a14fd2d::t_e60bd35fdce7c0 347-350,355
+  s_e55d358a14fd2d::t_569412e2636f5e 409-411
+src/workgraph/agents/health/providers.py
+  s_e55d358a14fd2d::t_9ecec1b18c7782 28,268,272-275,290
+  s_e55d358a14fd2d::t_e60bd35fdce7c0 270
+src/workgraph/agents/health/issues.py
+  s_e55d358a14fd2d::t_835b044599a12b 32,74-81,83-98
+  s_e55d358a14fd2d::t_5508a89f4e7dd4 82
+  s_e55d358a14fd2d::t_d4e7f50a102582 99-100
+tests/test_agents_health_issue_types.py
+  s_e55d358a14fd2d::t_f92a4e2f6f86e9 342-355,357,363-368,372-399,402-419,423-436,438,440-441,445-457
+  s_e55d358a14fd2d::t_cea42f2af0dbbc 356,358-362
+  s_e55d358a14fd2d::t_a7c0bd381cdcf7 369-371
+  s_e55d358a14fd2d::t_2a8d7dbdfb1e21 458-472,478
+  s_e55d358a14fd2d::t_e60bd35fdce7c0 242-244,420-422,442-444,473-477
+  s_e55d358a14fd2d::t_9eb00749d6cc59 437,439
+  s_e55d358a14fd2d::t_0e41e27a0d97a5 400-401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c915807c804270fa173182f431e7aa5f6b6debc5",
+  "prompts": {},
+  "sessions": {
+    "s_e55d358a14fd2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82a1a22b-5243-468e-87f4-e076e79dd7cb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
