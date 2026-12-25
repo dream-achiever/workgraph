@@ -28,9 +28,10 @@ def add_parsers(s: Any) -> None:
         "concept, one at a time, with hints instead of answers",
     )
     t.add_argument(
-        "concept", nargs="?", default="",
+        "concept", nargs="?", default=argparse.SUPPRESS,
         help="a concept you have a pack for (default: today's pack)",
     )  # fmt: skip
+    t.add_argument("--concept", default="", help="same as CONCEPT")
     t.add_argument(
         "--stages", type=int, default=len(tutor.STAGES),
         help=f"stages to walk (1-{len(tutor.STAGES)}, default all)",

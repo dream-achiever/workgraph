@@ -16,7 +16,10 @@ def add_parser(sub: Any) -> None:
         "alive",
         help="Visit every website: leave out dead ones, follow ones that moved",
     )
-    al.add_argument("host", nargs="?", default="", help="only hosts containing this")
+    al.add_argument(
+        "host", nargs="?", default=argparse.SUPPRESS, help="only hosts containing this"
+    )
+    al.add_argument("--host", default="", help="same as HOST")
     al.add_argument("--workers", type=int, default=24, help="sites checked at once")
     al.add_argument("--limit", type=int, default=0, help="only the first N sites")
     al.add_argument(

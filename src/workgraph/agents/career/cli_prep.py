@@ -66,7 +66,13 @@ def add_parsers(sub: Any) -> None:
     ol.add_argument("--json", action="store_true")
     os_.add_parser("compare", help="Year-1 cash, annualised total, what to say")
     rh = os_.add_parser("rehearse", help="Practise the recruiter call, line by line")
-    rh.add_argument("company", nargs="?", help="the offer to rehearse (default: best)")
+    rh.add_argument(
+        "company",
+        nargs="?",
+        default=argparse.SUPPRESS,
+        help="the offer to rehearse (default: best)",
+    )
+    rh.add_argument("--company", default=None, help="same as COMPANY")
 
     r = sub.add_parser(
         "research", help="One page per company: why them, likely questions, stories"

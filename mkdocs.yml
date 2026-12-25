@@ -50,6 +50,7 @@ nav:
   - Getting started: getting-started.md
   - Agent hub guide: agent-hub.md
   - Guard rule pack: guard-pack.md
+  - Command reference: reference/cli.md
   - Contributing: contributing.md
   - Security: security.md
   - Architecture:

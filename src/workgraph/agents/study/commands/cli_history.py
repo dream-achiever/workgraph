@@ -86,13 +86,31 @@ def add_parsers(s: Any) -> None:
     jd.add_argument("--url", default="", help="posting URL (default: the target's)")
     jd.add_argument("--apply", action="store_true", help="add its rounds")
     pl = ts.add_parser("plan", help="Day-by-day plan up to the interview")
-    pl.add_argument("company", nargs="?", help="default: the active target")
+    pl.add_argument(
+        "company",
+        nargs="?",
+        default=argparse.SUPPRESS,
+        help="default: the active target",
+    )
+    pl.add_argument("--company", default=None, help="same as COMPANY")
     pl.add_argument("--days", type=int, default=14)
     gt = ts.add_parser("gate", help="Go / no-go a week before the interview")
-    gt.add_argument("company", nargs="?", help="default: the active target")
+    gt.add_argument(
+        "company",
+        nargs="?",
+        default=argparse.SUPPRESS,
+        help="default: the active target",
+    )
+    gt.add_argument("--company", default=None, help="same as COMPANY")
 
     r = s.add_parser("readiness", help="Per interview round: ready, close or gap")
-    r.add_argument("company", nargs="?", help="that target's rounds (default: active)")
+    r.add_argument(
+        "company",
+        nargs="?",
+        default=argparse.SUPPRESS,
+        help="that target's rounds (default: active)",
+    )
+    r.add_argument("--company", default=None, help="same as COMPANY")
     r.add_argument("--rounds", default="", help="comma list instead of a target's")
     r.add_argument("--json", action="store_true")
     s.add_parser("practice", help="The one graded answer to give today (weakest round)")

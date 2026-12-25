@@ -26,7 +26,10 @@ def add_precommit_parser(asub: Any) -> None:
         ("status", "Hook, scanner, name rules and baseline size"),
     ):
         cmd = sub.add_parser(name, help=text)
-        cmd.add_argument("repo", nargs="?", default=".")
+        cmd.add_argument(
+            "repo", nargs="?", default=argparse.SUPPRESS, help="the repo (default: .)"
+        )
+        cmd.add_argument("--repo", default=".", help="same as REPO")
         cmd.add_argument("--json", action="store_true")
 
 

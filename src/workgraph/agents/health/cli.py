@@ -51,7 +51,10 @@ def add_health_parser(asub: Any) -> None:
         help="Every feature's state and its exact issues (read-only); "
         "FEATURE for one feature in full",
     )
-    st.add_argument("feature", nargs="?", default="")
+    st.add_argument(
+        "feature", nargs="?", default=argparse.SUPPRESS, help="one feature in full"
+    )
+    st.add_argument("--feature", default="", help="same as FEATURE")
     st.add_argument("--days", type=int, default=14)
     st.add_argument("--limit", type=int, default=20, help="issues listed")
     st.add_argument("--json", action="store_true")
@@ -65,7 +68,8 @@ def add_health_parser(asub: Any) -> None:
         help="Every feature and nested sub-feature from the feature log: "
         "runs, failures, p95 time, last error with file:line (read-only)",
     )
-    ft.add_argument("feature", nargs="?", default="", help="path prefix")
+    ft.add_argument("feature", nargs="?", default=argparse.SUPPRESS, help="path prefix")
+    ft.add_argument("--feature", default="", help="same as FEATURE")
     ft.add_argument("--days", type=int, default=7)
     ft.add_argument("--failures", action="store_true", help="list each failure instead")
     ft.add_argument("--json", action="store_true")

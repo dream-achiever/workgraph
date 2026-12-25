@@ -53,8 +53,11 @@ def add_parsers(s: Any) -> None:
 
     cli_site_goal.add_parser(sub)
     ix = sub.add_parser("index", help="Read the next pages of the next sites now")
-    ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
-    ix.add_argument("--sites", type=int, default=3)
+    ix.add_argument(
+        "host", nargs="?", default=argparse.SUPPRESS, help="only hosts containing this"
+    )
+    ix.add_argument("--host", default="", help="same as HOST")
+    ix.add_argument("--sites", "--max-sites", type=int, default=3, help="sites to read")
     ix.add_argument("--pages", type=int, default=40, help="pages per site")
     ix.add_argument("--minutes", type=float, default=10.0)
     ix.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
@@ -77,8 +80,12 @@ def add_parsers(s: Any) -> None:
         "status", help="Every index: progress, pages, queue, sign-in, graph size"
     )
     st.add_argument(
-        "host", nargs="?", default="", help="only sites whose name contains this"
+        "host",
+        nargs="?",
+        default=argparse.SUPPRESS,
+        help="only sites whose name contains this",
     )
+    st.add_argument("--host", default="", help="same as HOST")
     st.add_argument(
         "--blogs",
         action="store_true",

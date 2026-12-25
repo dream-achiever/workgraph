@@ -1,0 +1,15 @@
+{
+ "_why": "command lines in this repo that never parsed: plans for commands not built, module paths, prose. May only shrink (tests/test_cli_replay.py).",
+ "lines": [
+  "agents brief --summarise-with run",
+  "agents career mock coding --role x --minutes x",
+  "agents health fixed x --note ''\"'\"'x' '(verified'",
+  "agents models pause --for 2h",
+  "agents office drop x",
+  "agents split-doc x --by h2 --max-lines x --apply",
+  "mcp init",
+  "mcp serve",
+  "repos discover",
+  "repos environment accept --confirm"
+ ]
+}

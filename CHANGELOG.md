@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.0] - 2026-12-25
+
+- feat(cli): generate the command reference, lint the command tree against a shrinking baseline, replay known command lines, and accept --feature/--host/--company/--repo/--concept/--max-sites aliases
+
 ## [0.183.3] - 2026-12-25
 
 - refactor(guard): move company server suites into a user rule pack and keep src free of company names

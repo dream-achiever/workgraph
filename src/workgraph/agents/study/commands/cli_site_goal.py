@@ -56,7 +56,10 @@ def add_parser(sub: Any) -> None:
     c.add_argument("--goal", default="", help="one goal by name")
     c.add_argument("--json", action="store_true")
     r = sub.add_parser("rescore", help="Score stored pages again for today's goals")
-    r.add_argument("host", nargs="?", default="")
+    r.add_argument(
+        "host", nargs="?", default=argparse.SUPPRESS, help="only hosts containing this"
+    )
+    r.add_argument("--host", default="", help="same as HOST")
     m = sub.add_parser("mark", help="Mark a page useful or not for a goal")
     m.add_argument("url")
     m.add_argument("verdict", choices=["useful", "not-useful", "clear"])

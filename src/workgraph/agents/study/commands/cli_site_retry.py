@@ -16,7 +16,10 @@ def add_parser(sub: Any) -> None:
     rt = sub.add_parser(
         "retry", help="Queue every failed page again now (then: study site index)"
     )
-    rt.add_argument("host", nargs="?", default="", help="only hosts containing this")
+    rt.add_argument(
+        "host", nargs="?", default=argparse.SUPPRESS, help="only hosts containing this"
+    )
+    rt.add_argument("--host", default="", help="same as HOST")
 
 
 def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
