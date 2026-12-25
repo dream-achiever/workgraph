@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.186.1] - 2026-12-25
+
+- fix(siteindex): read company blog posts that live outside the blog's listing path
+
 ## [0.186.0] - 2026-12-25
 
 - feat(inbox): fold same-kind rows into one counted row in the session line and remove the lines/full session modes

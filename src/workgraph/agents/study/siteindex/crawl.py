@@ -241,6 +241,31 @@ def requeue_forwards(con: Any, day: str) -> int:
     return len(rows)
 
 
+BLOG_ROOTS_META = "blog_roots_reread"  # the listings read again for their posts
+
+
+def requeue_blog_listings(con: Any, site: dict[str, Any], day: str) -> int:
+    """A company blog's listing whose posts live outside its path
+    (``company_blogs.post_roots``) is read again once, so the posts it lists
+    are offered now that they are in scope: uber.com read its listing on
+    2026-12-13 and none of its 765 posts. Again only when the roots change.
+    Returns pages queued."""
+    from workgraph.agents.study.siteindex import refresh
+    from workgraph.agents.study.siteindex.company_blogs import post_roots
+
+    roots = {
+        norm_url(u): list(post_roots(u))
+        for u in site.get("seeds") or []
+        if post_roots(u)
+    }
+    if not roots or store.get_meta(con, BLOG_ROOTS_META, {}) == roots:
+        return 0
+    for u in roots:
+        store.enqueue(con, u, 0, 3.0, refresh.VIA)
+    store.set_meta(con, BLOG_ROOTS_META, roots)
+    return len(roots)
+
+
 # readers that ask the site's own data (API, GraphQL, raw files): their
 # "short" means the page has nothing (a company with no LeetCode interview
 # posts, a repository with a one-line README), not a failed read
@@ -407,6 +432,8 @@ def crawl(
             got["queued"] += leetcode.requeue_misread(con, today.isoformat())
             # pages that only forward, stored as "short" before it was known
             got["queued"] += requeue_forwards(con, today.isoformat())
+            # company blog listings whose posts were out of scope until now
+            got["queued"] += requeue_blog_listings(con, site, today.isoformat())
             unl = goal_unlimited and fr is not None
             got["queued"] += outage.retry_blocked(con, today, unl)
             got["queued"] += outage.retry_failed(con, today, unl)

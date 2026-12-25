@@ -23,6 +23,7 @@ from workgraph.agents.study.learnsites import sites
 from workgraph.agents.study.siteindex import bookmark_rank as bmrank
 from workgraph.agents.study.siteindex import companies, pdf, store
 from workgraph.agents.study.siteindex import interview_exp as interview
+from workgraph.agents.study.siteindex.company_blogs import post_roots, under
 from workgraph.agents.study.siteindex.extract import Extract, extract, norm_url
 
 Log = Callable[[str], None]
@@ -256,6 +257,8 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     return any(
         path.startswith(urllib.parse.urlsplit(s).path.rstrip("/") + "/")
         or norm_url(s) == url
+        # a company blog's listing whose posts live elsewhere on the site
+        or under(path, post_roots(s))
         for s in site.get("seeds") or []
     )
 

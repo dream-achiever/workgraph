@@ -10,6 +10,7 @@ at scale, incidents, AI engineering), so a big blog costs little.
 
 from __future__ import annotations
 
+import re
 import urllib.parse
 
 # brand -> (its own domains, engineering blog URL). Checked live 2026-11-28;
@@ -131,6 +132,62 @@ BLOGS: dict[str, tuple[tuple[str, ...], str]] = {
 
 # consulting and banks: their blogs are not product engineering at scale
 NOT_PRODUCT = frozenset({"thoughtworks", "goldmansachs", "ibm"})
+
+# A blog URL above that is a listing page whose posts live outside its path
+# (checked live 2026-12-25): uber.com/blog/engineering/ lists 765 posts at
+# /blog/<slug>/, openai.com/news/engineering/ at /index/<slug>/. The page-by-
+# page scope (``seed._in_scope``) took only pages under the listing's path,
+# so each of these blogs read its listing and nothing else ("100%", 0 posts).
+# Key: host (no www) + path (no trailing slash) of the BLOGS URL.
+POST_ROOTS: dict[str, tuple[str, ...]] = {
+    "anthropic.com/engineering": ("/research/",),
+    "cockroachlabs.com/blog/engineering": ("/blog/",),
+    "discord.com/category/engineering": ("/blog/",),
+    "figma.com/blog/engineering": ("/blog/",),
+    "openai.com/news/engineering": ("/index/",),
+    "uber.com/blog/engineering": ("/blog/",),
+}
+# a path segment that makes the rest of the path a listing of posts
+# (stripe.dev/blog/topic/engineering lists /blog/<slug>)
+_LISTING = frozenset(
+    {"tag", "tags", "tagged", "category", "categories", "topic", "topics", "landing"}
+)
+# a locale before the post root: uber.com/en-IN/blog/<slug>/ and, as its
+# listing links them, uber.com/in/en/blog/<slug>/ (country, then language)
+_LOCALE = re.compile(r"^(?:/[a-z]{2}(?:[-_][a-z]{2,4})?){1,2}(?=/)", re.I)
+
+
+def _key(url: str) -> str:
+    p = urllib.parse.urlsplit(url)
+    return p.netloc.lower().removeprefix("www.") + p.path.rstrip("/")
+
+
+_BLOG_KEYS = frozenset(_key(url) for _, url in BLOGS.values())
+
+
+def post_roots(url: str) -> tuple[str, ...]:
+    """The paths where the posts of a known company blog live when its blog
+    URL (``url``) is a listing page: ``POST_ROOTS``, else the path before a
+    listing segment (``/blog/topic/engineering`` -> ``/blog/``). () for any
+    other URL (a bookmark, a blog whose posts sit under its own path)."""
+    k = _key(url)
+    if k in POST_ROOTS:
+        return POST_ROOTS[k]
+    if k not in _BLOG_KEYS:
+        return ()
+    segs = [s for s in urllib.parse.urlsplit(url).path.split("/") if s]
+    for i, s in enumerate(segs):
+        if s.lower() in _LISTING:
+            return ("/" + "".join(f"{x}/" for x in segs[:i]),)
+    return ()
+
+
+def under(path: str, roots: tuple[str, ...]) -> bool:
+    """``path`` sits under one of ``roots``, with or without a locale first."""
+    if not roots:
+        return False
+    bare = _LOCALE.sub("", path, count=1)
+    return any(path.startswith(r) or bare.startswith(r) for r in roots)
 
 
 def product_blogs() -> list[tuple[str, bool]]:
