@@ -32,7 +32,6 @@ or a repo goes away.
 from __future__ import annotations
 
 import fnmatch
-import glob
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,6 +46,7 @@ from workgraph.agents.mcp_clients import (
     mcp_specs,
     read_client,
 )
+from workgraph.agents.scope_paths import exclude, inside, repo_dirs
 from workgraph.mcp_init import _looks_like_jsonc
 
 
@@ -124,15 +124,7 @@ def written_files(paths: HubPaths) -> set[str]:
 
 
 def repos(scope: Scope, home: Path) -> list[Path]:
-    out: list[Path] = []
-    for pattern in scope.projects:
-        if pattern == "~" or pattern.startswith("~/"):
-            pattern = str(home) + pattern[1:]
-        for hit in sorted(glob.glob(pattern)):
-            p = Path(hit)
-            if p.is_dir() and (p / ".git").exists() and p not in out:
-                out.append(p)
-    return out
+    return repo_dirs(scope.projects, home)
 
 
 def _tracked(ctx: SyncContext, repo: Path, rel: str) -> bool:
@@ -333,27 +325,5 @@ def _project_file(
     return True
 
 
-def _inside(repo: Path, rel: str) -> bool:
-    """No part of ``repo/rel`` is a symlink, so a write stays in the repo
-    (a cloned repo could link ``.vscode`` to any file on the laptop)."""
-    cur = repo
-    for part in Path(rel).parts:
-        cur = cur / part
-        if cur.is_symlink():
-            return False
-    return True
-
-
-def _exclude(ctx: SyncContext, repo: Path, rel: str) -> None:
-    """Keep the generated file out of ``git status`` (local only, not shared)."""
-    out = ctx.run(["git", "-C", str(repo), "rev-parse", "--git-path", "info/exclude"])
-    if out.returncode or not out.stdout.strip():
-        return
-    path = Path(out.stdout.strip())
-    path = path if path.is_absolute() else repo / path
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    line = "/" + rel
-    if line not in text.splitlines():
-        ctx.write_text(
-            path, text + ("" if not text or text.endswith("\n") else "\n") + line + "\n"
-        )
+_inside = inside
+_exclude = exclude

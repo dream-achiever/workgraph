@@ -58,11 +58,24 @@ def sync_skills(ctx: SyncContext) -> None:
     if not ctx.dry_run:
         central.mkdir(parents=True, exist_ok=True)
     _repark(ctx)
+    from workgraph.agents import skill_scopes
+    from workgraph.agents.client_table import load_clients
+
+    skill_scopes.sync_global(ctx)
+    defs = load_clients(ctx.paths)
     for rel, client in skill_links(ctx.paths):
         if not ctx.manages(client):
             continue
         link = ctx.paths.home / rel
-        if _points_to(link, central):
+        target = skill_scopes.link_target(ctx.paths, defs[client].project_skills)
+        if _points_to(link, target):
+            continue
+        if target != central and link.is_symlink():
+            ctx.change(f"skills: {ctx.paths.display(link)} -> scoped global view")
+            ctx.log(f"{'skills':10} {ctx.paths.display(link)} -> skills-global")
+            if not ctx.dry_run:
+                link.unlink()
+                link.symlink_to(target)
             continue
         if link.is_file():
             ctx.warn(f"{ctx.paths.display(link)} is a file, not a folder; left alone")
@@ -92,7 +105,8 @@ def sync_skills(ctx: SyncContext) -> None:
             link.parent.mkdir(parents=True, exist_ok=True)
             if link.is_symlink():
                 link.unlink()
-            link.symlink_to(central)
+            link.symlink_to(target)
+    skill_scopes.sync_projects(ctx)
 
 
 def _repark(ctx: SyncContext) -> None:

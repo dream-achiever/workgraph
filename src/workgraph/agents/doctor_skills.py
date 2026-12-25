@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents import skill_scopes
 from workgraph.agents.assets import MARK_START, skill_links
 from workgraph.agents.capabilities import CAP_START, fold_value
 from workgraph.agents.clientset import load_enabled
@@ -141,7 +142,7 @@ def check_skills(paths: HubPaths) -> list[Finding]:
             continue  # the developer chose not to manage this client
         link = paths.home / rel
         if link.parent.is_dir() and not (
-            link.is_symlink() and link.resolve() == central.resolve()
+            link.is_symlink() and skill_scopes.is_hub_skills_dir(paths, link)
         ):
             out.append(
                 Finding(

@@ -20,6 +20,9 @@
 #                 session_start). Leave an event out when the format is unverified.
 #                 A client without hooks gets no guard; `agents doctor` says so.
 #   skills        folder the client reads skills from (linked to ~/.agents/skills)
+#   project_skills repo folder it reads project skills from; set only when the client does not
+#                 also read ~/.agents/skills itself, so ~/.agents/skill-scopes.json can hide
+#                 a repo-only skill from its global list (skill_scopes.py)
 #   instructions  how ~/.agents/AGENTS.md reaches it:
 #                   kind  import (managed block holding "@<AGENTS.md>") | block (managed
 #                         block holding the text) | link (symlink) | cursor-rule |
@@ -53,6 +56,7 @@ installed = ".claude"
 mcp = { path = ".claude.json", key = "mcpServers", template = "vscode-like", writer = "claude-cli" }
 hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop", session_start = "SessionStart", pre_compact = "PreCompact" } }
 skills = ".claude/skills"
+project_skills = ".claude/skills"
 instructions = { kind = "import", path = ".claude/CLAUDE.md" }
 quirks = ["MCP servers added or changed load only in new sessions (or after /mcp reconnect)."]
 

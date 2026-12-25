@@ -85,6 +85,8 @@ class ClientDef:
     mcp: McpDef | None = None
     hooks: HookDef | None = None
     skills: str | None = None
+    # repo-relative project skills folder (skill_scopes); None = global only
+    project_skills: str | None = None
     instructions_kind: str | None = None
     instructions_path: str | None = None
     quirks: tuple[str, ...] = ()
@@ -190,6 +192,7 @@ def _parse(name: str, raw: dict[str, Any], where: str) -> ClientDef:
     if not isinstance(quirks, list) or not all(isinstance(q, str) for q in quirks):
         raise ValueError(f"{where}: {name}.quirks must be a list of strings")
     skills = raw.get("skills")
+    project_skills = raw.get("project_skills")
     models = _parse_models(name, raw.get("models"), where)
     return ClientDef(
         name=name,
@@ -197,6 +200,7 @@ def _parse(name: str, raw: dict[str, Any], where: str) -> ClientDef:
         mcp=mcp,
         hooks=hooks,
         skills=skills if isinstance(skills, str) else None,
+        project_skills=project_skills if isinstance(project_skills, str) else None,
         instructions_kind=kind,
         instructions_path=path,
         quirks=tuple(quirks),

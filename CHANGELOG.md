@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.185.0] - 2026-12-25
+
+- feat(agents): skill scopes list repo-only skills only in their repos
+
 ## [0.184.6] - 2026-12-25
 
 - fix(tests): run the real LaunchAgent tests alone after the parallel pytest run, so macOS no longer starves their daemons past the start-up wait

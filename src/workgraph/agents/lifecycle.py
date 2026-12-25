@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents import skill_scopes
 from workgraph.agents.assets import _BLOCK_RE, _GENERATED, skill_links
 from workgraph.agents.client_table import load_clients
 from workgraph.agents.clientset import (
@@ -184,7 +185,7 @@ def _remove_skill_links(ctx: SyncContext, client: str, report: UninstallReport) 
         link = ctx.paths.home / rel
         if owner != client or not link.is_symlink():
             continue
-        if link.resolve() == central:
+        if link.resolve() == central or skill_scopes.is_hub_skills_dir(ctx.paths, link):
             _note(
                 ctx, report, f"{client}: unlink skills folder {ctx.paths.display(link)}"
             )
