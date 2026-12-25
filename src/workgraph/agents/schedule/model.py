@@ -282,6 +282,13 @@ def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     _write_json(state_file(paths), state)
 
 
+def failing(job: Job, jstate: dict[str, Any]) -> bool:
+    """A failed job to fix: its last run failed and it is still on. A job you
+    turned off keeps its last run's result, but that old failure is no failed
+    job and no top defect (it led the inbox for 6 days, 2026-12-25)."""
+    return job.enabled and jstate.get("last_status") == "failed"
+
+
 # ---- due logic ----------------------------------------------------------------------
 def _parse(stamp: str | None) -> dt.datetime | None:
     if not stamp:

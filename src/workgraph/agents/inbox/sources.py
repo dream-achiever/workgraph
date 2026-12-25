@@ -238,13 +238,13 @@ def health_items(paths: HubPaths, now: float) -> list[Item]:
 
 
 def job_items(paths: HubPaths, now: float) -> list[Item]:
-    from workgraph.agents.schedule.model import load_jobs, load_state
+    from workgraph.agents.schedule.model import failing, load_jobs, load_state
 
     state, jobs = load_state(paths), load_jobs(paths)
     out = []
     for name in sorted(jobs):
         js = state["jobs"].get(name, {})
-        if js.get("last_status") != "failed":
+        if not failing(jobs[name], js):
             continue
         start = str(js.get("last_start", ""))
         out.append(

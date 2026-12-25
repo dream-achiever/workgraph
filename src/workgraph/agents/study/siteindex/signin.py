@@ -217,9 +217,15 @@ def todo(
     home: Path,
     limit: int = 30,
     is_signed: Callable[[Path, str], bool] | None = None,
+    *,
+    deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> list[dict[str, Any]]:
     """Sites where signing in unlocks the most, best first. Sites you chose
-    to skip or to read from public pages only are left out."""
+    to skip or to read from public pages only are left out. With
+    ``deadline`` (a ``clock`` time) the scan stops there and ranks the sites
+    it reached: each site reads every browser's cookie store, and a scheduled
+    run scanning 2658 sites ran past the 900 s limit (2026-12-25)."""
     is_signed = is_signed or (
         lambda h, host: signed_in(h, host) or storage_signed_in(h, host)
     )
@@ -227,6 +233,8 @@ def todo(
     picked = choices(paths)
     out = []
     for s in sites:
+        if deadline is not None and clock() >= deadline:
+            break
         host = s["host"]
         if picked.get(host) in ("skip", "public"):
             continue

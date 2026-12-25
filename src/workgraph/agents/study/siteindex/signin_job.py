@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 import urllib.parse
 from collections.abc import Callable
 from pathlib import Path
@@ -50,6 +51,7 @@ OPEN_PER_RUN = 3
 OPEN_PER_DAY = 6  # sign-in pages opened for you per day, all sites together
 TODO_MAX = 20  # public sites where signing in may unlock more (signin.todo)
 WAIT_S = 60.0
+START_S = 60.0  # starting the study browser and its Google check, before any site
 Log = Callable[[str], None]
 
 
@@ -132,6 +134,32 @@ def at_work(paths: HubPaths, now: dt.datetime) -> str:
     return ""
 
 
+def _seconds_left() -> float | None:
+    from workgraph.agents.study.siteindex import run
+
+    return run._left()
+
+
+def _stop_margin() -> float:
+    from workgraph.agents.study.siteindex import run
+
+    return float(run.STOP_MARGIN)
+
+
+def _worth_scanning(
+    paths: HubPaths, sites: list[dict[str, Any]], queued: list[str]
+) -> list[dict[str, Any]]:
+    """The candidates ``signin.worth_opening`` can pick: queued, or with an
+    index of their own (where a wall or another account shows)."""
+    known = set(store.hosts(paths))
+    wait = set(queued)
+    return [
+        s
+        for s in sites
+        if s["host"] in wait or store.folder(paths, s["host"]).name in known
+    ]
+
+
 def _run_hidden(
     paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
 ) -> dict[str, Any]:
@@ -205,15 +233,25 @@ def step(
     window_open: Callable[[], bool] = _window_open,
     closer: Callable[[HubPaths], Any] | None = None,
     now: dt.datetime | None = None,
+    seconds_left: Callable[[], float | None] | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """One job run's sign-in work; what it did. After opening a page in the
     study window, ``closer`` (default: the real watcher, unless ``opener`` is
-    a stand-in) closes that browser once you are signed in."""
+    a stand-in) closes that browser once you are signed in.
+
+    Each part checks the scheduler's time left (``seconds_left``, None = typed
+    by hand: no limit): the scan of sites stops in time for one automatic
+    sign-in, automatic sign-in takes only the sites that fit, and pages are
+    opened only while time is left. The scan stopped nowhere before: on
+    2026-12-24/25 it ran past the 900 s limit four times."""
     from workgraph.agents.study.siteindex import autosignin as auto
     from workgraph.agents.study.siteindex import signin as si
 
     if not getattr(cfg, "site_signin_job", False):
         return {}
+    left = (seconds_left or _seconds_left)()
+    end = None if left is None else monotonic() + left - _stop_margin()
     when = now or clock.local()
     if quiet is None:
         quiet = cfg.in_quiet(when)
@@ -233,7 +271,18 @@ def step(
         # unlock more: only with a reason seen in the index (`worth_opening`,
         # as `--open`). Public sites with no wall (fly.io, techiedelight.com,
         # vladmihalcea.com, 2026-12-16) were opened for a sign-in they never need.
-        rows = si.todo(paths, sites, Path.home(), len(sites))
+        # A wall or another account is known only for a site with an index, so
+        # only those and the queued sites are scanned (415 of 2658, 2026-12-25)
+        scan = _worth_scanning(paths, sites, hosts)
+        scan_end = None if end is None else end - START_S - WAIT_S
+        rows = si.todo(
+            paths, scan, Path.home(), len(scan), deadline=scan_end, clock=monotonic
+        )
+        if scan_end is not None and monotonic() >= scan_end:
+            log(
+                "site sign-in: time ran out while checking which sites need a "
+                "sign-in; the rest are checked in the next run"
+            )
         more = [r for r in rows if si.worth_opening(r, hosts)][:TODO_MAX]
         hosts = list(dict.fromkeys([*hosts, *(r["host"] for r in more)]))
     picked = si.choices(paths)
@@ -255,6 +304,16 @@ def step(
         if not auto.no_auto(s["host"], cfg.site_noauto)
         and state.get(s["host"], {}).get("auto") != day
     ][:AUTO_PER_RUN]
+    if want and cfg.site_account and end is not None:
+        fit = max(0, int((end - monotonic() - START_S) // WAIT_S))
+        if fit < len(want):  # the rest stay untried today: the next run has them
+            if not fit:
+                log(
+                    "site sign-in: automatic sign-in waits for the next run: "
+                    f"{max(0.0, end - monotonic()):.0f}s left of this run, it "
+                    f"needs ~{START_S + WAIT_S:.0f}s"
+                )
+            want = want[:fit]
     if want and cfg.site_account:
         run = auto_run or (_run_hidden if away else _run_all_quietly)
         got = run(
@@ -306,6 +365,9 @@ def step(
         return out
     for s in todo:
         if len(out["opened"]) >= OPEN_PER_RUN or opened_today >= OPEN_PER_DAY:
+            break
+        if end is not None and monotonic() >= end:
+            log("site sign-in: pages to open wait for the next run (time is up)")
             break
         h = s["host"]
         if h in done or state.get(h, {}).get("opened") == day:

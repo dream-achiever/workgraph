@@ -42,6 +42,7 @@ from workgraph.agents.schedule.model import (
     HUMAN_REVIEW_EXIT,
     Job,
     due_reason,
+    failing,
     load_jobs,
     load_state,
     save_state,
@@ -769,7 +770,7 @@ def problem_lines(paths: HubPaths) -> list[str]:
     out = []
     for name in sorted(jobs):
         js = state["jobs"].get(name, {})
-        if js.get("last_status") == "failed":
+        if failing(jobs[name], js):
             out.append(
                 f"job {name} failed at {js.get('last_start')} "
                 f"(exit {js.get('last_exit')}) "
@@ -786,6 +787,4 @@ def failed_count(paths: HubPaths) -> int:
         jobs = load_jobs(paths)
     except (OSError, ValueError):
         return 0
-    return sum(
-        1 for n in jobs if state["jobs"].get(n, {}).get("last_status") == "failed"
-    )
+    return sum(1 for n in jobs if failing(jobs[n], state["jobs"].get(n, {})))

@@ -429,7 +429,10 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
         # a job turned off on purpose has not "never run": say it is disabled
         idle = "never ran" if jobs[n].enabled else "disabled"
         line = f"{n}: {js.get('last_status', idle)}"
-        if not jobs[n].enabled and "last_status" in js:
+        if not jobs[n].enabled and js.get("last_status") == "failed":
+            # an old failure of a job turned off is no failed job (2026-12-25)
+            line = f"{n}: disabled (its last run failed)"
+        elif not jobs[n].enabled and "last_status" in js:
             line += " (disabled)"
         if js.get("last_start"):
             line += (

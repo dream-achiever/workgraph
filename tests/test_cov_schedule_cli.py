@@ -257,6 +257,28 @@ def test_status_says_disabled_not_never_ran_for_a_job_turned_off(
     assert "on: never ran" in out and "off: never ran" not in out
 
 
+def test_status_of_a_disabled_job_whose_last_run_failed_leads_with_disabled(
+    paths: HubPaths, launchctl: list[list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It read ``failed (disabled)``: an old failure looked like a failed job."""
+    off = _job("off")
+    off.enabled = False
+    save_jobs(paths, {"off": off})
+    state = load_state(paths)
+    state["jobs"] = {
+        "off": {
+            "last_status": "failed",
+            "last_start": "2026-12-19T11:11",
+            "last_exit": 2,
+        }
+    }
+    save_state(paths, state)
+    assert _cli(paths, "status") == 0
+    out = capsys.readouterr().out
+    assert "off: disabled (its last run failed), last start 2026-12-19T11:11" in out
+    assert "failed (disabled)" not in out
+
+
 def test_status_when_launchctl_is_missing(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.4] - 2026-12-25
+
+- fix(study): bound each part of the sign-in step by the time left, and stop counting a disabled job's old failure as a failed job
+
 ## [0.184.3] - 2026-12-25
 
 - fix(hygiene): drop private project and repo names from src comments and ban them in the company-name test
