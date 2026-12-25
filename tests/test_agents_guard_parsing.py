@@ -268,19 +268,31 @@ def prod_policy(tmp_path: Path) -> dict[str, Any]:
 
 
 DIRECT = [
-    ("psql -h orders-db.internal -c 'select count(*) from orders'", "ask"),
+    (
+        "psql -h orders-db.internal -c 'select count(*) from orders'",
+        "allow",
+    ),  # a proven read (guard_reads)
     ("psql -h orders-db.internal -c 'update orders set x=1'", "deny"),
-    ("psql -h orders-db.internal --set=ON_ERROR_STOP=1 -c 'select 1'", "ask"),
+    ("psql -h orders-db.internal --set=ON_ERROR_STOP=1 -c 'select 1'", "allow"),
     (
         "psql postgres://u@orders-db.internal:5432/app <<'EOF'\nDELETE FROM t;\nEOF",
         "deny",
     ),
-    ("redis-cli -h cache-a.corp get k", "ask"),
+    ("redis-cli -h cache-a.corp get k", "allow"),
     ("redis-cli -h cache-a.corp FLUSHALL", "deny"),
-    ("kafka-console-consumer --bootstrap-server bus1.corp:9092 --topic t", "ask"),
+    (
+        "kafka-console-consumer --bootstrap-server bus1.corp:9092 --topic t",
+        "allow",
+    ),  # no --group: commits no offsets
     ("kafka-console-producer --bootstrap-server bus1.corp:9092 --topic t", "deny"),
     ("kcat -b bus1.corp:9092 -P -t t", "deny"),
-    ("curl https://cache-a.corp/health", "ask"),
+    ("curl https://cache-a.corp/health", "allow"),  # a GET
+    ("psql -h orders-db.internal", "ask"),  # interactive: not proven
+    ("redis-cli -h cache-a.corp", "ask"),
+    (
+        "kafka-console-consumer --bootstrap-server bus1.corp:9092 --topic t --group g",
+        "ask",
+    ),
     ("curl -X POST https://cache-a.corp/admin", "deny"),
     ("mysql -h stage-db.corp -e 'update t set a=1'", "allow"),  # not prod-labelled
     ("psql -h orders-db.internal.example.org -c 'select 1'", "allow"),  # other host

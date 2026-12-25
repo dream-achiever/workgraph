@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.guard_reads import aws_read, db_read_only, http_read, kafka_read
 from workgraph.agents.guard_shell import (
     _base,
     _Cmd,
@@ -87,7 +88,9 @@ SHELL_RULES: tuple[Rule, ...] = (
        r"\b(drop\s+(table|database|schema)|truncate\s+table|delete\s+from\s+\w+\s*(;|\"|'|$))",
        "An agent ran destructive SQL.", "Run it only on a local database, with a WHERE clause.",
        prod_severity=DENY, strict=True),
-    _r("db-client", ALLOW, r"\b(psql|mysql|mongosh?|redis-cli|sqlcmd)\b",
+    # Not inside a longer name: ``fmp-mysql-prod``, ``mysql.connector`` and
+    # ``pymysql`` name a store or a module, they do not run a client.
+    _r("db-client", ALLOW, r"(?<![\w.-])(psql|mysql|mongosh?|redis-cli|sqlcmd)(?![\w.])",
        "An agent opened a database client on a prod target.",
        "Use read-only tooling on non-prod data, or ask the developer.",
        "psql", "mysql", "mongo", "mongosh", "redis-cli", "sqlcmd",
@@ -362,6 +365,16 @@ def _direct_client(cmd: _Cmd, text: str, hosts: list[str]) -> Decision:
             or _DB_WRITE_RE.search(text)
         )
     client = sorted(progs)[0]
+    if (
+        write is None
+        and not (cmd.unresolved or cmd.dynamic_program)
+        and (
+            (progs == {"curl"} and http_read(cmd.text))
+            or db_read_only(cmd.words, cmd.text)
+            or kafka_read(cmd.words)
+        )
+    ):
+        return Decision()  # proven read (guard_reads): prod reads are never stopped
     if write is not None:
         return Decision(
             DENY,
@@ -450,14 +463,18 @@ def aws_operation(words: list[str]) -> tuple[str, str] | None:
     return (found[0], found[1] if len(found) > 1 else "")
 
 
-def aws_access(service: str, op: str) -> str:
-    """``read``, ``secret`` or ``write`` (unknown operations count as writes)."""
+def aws_access(service: str, op: str, words: list[str] | None = None) -> str:
+    """``read``, ``secret`` or ``write`` (unknown operations count as writes).
+
+    With the command's ``words``, an operation that reads only for some
+    arguments (an ``s3 cp`` download, a read-only Athena query) is a read."""
     if (service, op) in _AWS_SECRET_OPS:
         return "secret"
     if (
         (service, op) in _AWS_READ_OPS
         or op in ("", "help")
         or op.startswith(_AWS_READ_PREFIX)
+        or (words is not None and aws_read(service, op, words))
     ):
         return "read"
     return "write"
@@ -470,7 +487,7 @@ def _aws_cli(cmd: _Cmd, prod: bool) -> Decision:
     if found is None:
         return Decision()
     service, op = found
-    access = aws_access(service, op)
+    access = aws_access(service, op, cmd.words)
     # Prod only: non-prod aws commands keep their earlier handling (cloud-mutate),
     # so this rule changes nothing outside prod.
     if access == "read" or not prod:

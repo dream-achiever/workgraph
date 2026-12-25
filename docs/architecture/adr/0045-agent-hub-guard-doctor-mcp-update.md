@@ -110,7 +110,14 @@ already established, and it is limited as above.
   any other program (SQL into `psql`) it stays attached. Program rules
   (`kube-mutate`, `git-push`, ...) fire only for a command that runs that
   program. Prod words are judged per command plus variable assignments. Text
-  the splitter cannot read falls back to whole-text matching. Each decision
+  the splitter cannot read falls back to whole-text matching. A `case` (its
+  branch bodies run; subject and patterns are data, a `$(...)` in a pattern
+  runs) and a compound command piped on (`( ... ) | x`, `{ ...; } | x`,
+  `done | x`, `fi | x`: every command's output goes to `x`) are split; a case
+  or a piped subshell also keeps whole-text matching as a floor, since it fell
+  back before (2026-12-25). Code in another language given to a local runner
+  is matched as whole text without trying to split it, and a string literal
+  from that code that does not split is not reported. Each decision
   carries `matched` (short text), shown in the hook reason and in
   `audit.jsonl`, redacted. New rule `direct-client`: `psql`, `mysql`, `mongosh`,
   `mongo`, `redis-cli`, Kafka console tools, `kcat` and `curl` pointed at a host
@@ -118,6 +125,55 @@ already established, and it is limited as above.
   on an obvious write. `agents/path_check.shadowed_commands()` finds user PATH
   executables that hide a system command (wired into doctor separately).
   Tests: `tests/test_agents_guard_parsing.py`.
+- **A careful prod read is never stopped (2026-12-25).** `agents/guard_reads.py`
+  proves that a command only reads, and then `kube-mutate`, `http-mutate`,
+  `cloud-mutate`, `db-client`, `direct-client` and `aws-cli` do not fire. Reads
+  it proves: a `kubectl`/`helm`/`oc` read subcommand after known global flags
+  (`set` in `-o custom-columns=SET:...` is data). A `curl` GET, `-G`, or a POST
+  whose every http(s) URL ends in a read-only query API (`/_search`, `/_count`,
+  Prometheus/Loki `/query`, Grafana `/api/ds/query`). `aws logs start-query`,
+  an `s3 cp`/`sync` from `s3://` to a local path, and an Athena query whose SQL
+  only reads. `mysql -e` and `psql -c` with read-only SQL (allow-listed
+  options and built-in functions only),
+  `redis-cli` read commands and scan modes, `mongosh --eval` with allow-listed
+  calls, `kcat -C`/`-L`, and a console consumer with no `--group`. Every proof
+  fails closed: an unknown option, a comment or escape in SQL, a computed call
+  in JavaScript, statements in a file or on stdin, an interactive client, or a
+  word spliced in from a function or array is not proven, and the rule
+  decides as before. In whole-text fallback a match is cut at the next `;`,
+  `&` or `|`, and only that command is judged, so a write after a read still
+  fires. `db-client` no longer matches a client name inside a longer name
+  (`fmp-mysql-prod`, `mysql.connector`). A Telecontext `call_tool` with prod
+  arguments stays denied, and its fix now names `call_readonly_tool`, which
+  the server checks is read-only. The exact FMP prod MCP allow-lists are
+  unchanged: they mirror the read-only proxy. Tests:
+  `tests/test_agents_guard_prod_reads.py`.
+- **Words in data are not commands (2026-12-25).** Replaying a week of stopped
+  calls from session transcripts showed most prod-word stops were text, not
+  actions. Four changes: (1) interpreter words (`python`, `node`, `make`, ...)
+  are looked for in the commands that run, not the raw text, so "python" in a
+  heredoc written to a file, an `echo` argument or a commit message no longer
+  forces whole-text matching. (2) Python code from a heredoc or `-c` that
+  provably cannot start a process is taken out for program rules
+  (`db-client`, `kube-mutate`, `aws-cli`, `git-push`, ...): a script that
+  edits a doc naming `mysql` runs no client. The proof is an allow-list over
+  the syntax tree (`agents/guard_pycode.py`): it must parse, import only
+  listed modules (`os`/`sys` only with read-type attributes such as
+  `os.path`, `sys.argv`), name no dynamic-lookup builtin (`exec`, `eval`,
+  `getattr`, `vars`, `__import__`, ...) and touch no dunder or spawn-type
+  attribute. Perl, Ruby and Node code always stays in view. Text rules
+  (`sql-destructive`) still read it. Nothing is taken
+  out when the code expands `$(...)`, its output is piped to anything but a
+  text tool, or the line runs or sources a file. (3) A function definition
+  must be a whole word: `r.text()` in JavaScript given to `$B js` made every
+  `$B` an unexpanded function. (4) curl's `-D` (dump headers) is not read as
+  `-d` after lowering. A variable set on the line to an interpreter or a
+  rule's program (`G=python3`, `K="kubectl --context prod"`) keeps whole-text
+  matching, with the value also put back in place of `$K`. Replay: 122 →
+  50 `db-client`, 17 → 4 `shell-unresolved`, 11 → 8 `http-mutate` stops;
+  each call that became allowed was checked by hand and was a read or text,
+  none a write, and none became stricter. Tests:
+  `tests/test_agents_guard_inert_code.py`.
 - **The guard is a mistake-catcher, not a security boundary.** It matches
   command text. A prod host with no prod word or connection label, an obfuscated
   command (base64, a script file that calls kubectl), or an MCP

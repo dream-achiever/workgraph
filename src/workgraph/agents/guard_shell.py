@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# ruff: noqa: E501  (regex rule tables read better unwrapped)
+
 """Shell parsing for the guard: a small lexer, command splitting through wrappers,
 subshells and scripts, and the analysed commands a shell line runs.
 
@@ -9,20 +9,22 @@ names back, so its old names keep working."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-
-class ShellParseError(ValueError):
-    """The command is not plain enough to split; callers fall back to whole text."""
-
-
-_SUB = "$(...)"  # placeholder for a substitution inside a word (its body is split separately)
-
+from workgraph.agents.guard_lexer import _ARRAY_RE as _ARRAY_RE
+from workgraph.agents.guard_lexer import _CLOSERS as _CLOSERS
+from workgraph.agents.guard_lexer import _FUNC_NAME_RE as _FUNC_NAME_RE
+from workgraph.agents.guard_lexer import _KEYWORDS as _KEYWORDS
+from workgraph.agents.guard_lexer import _OPENERS as _OPENERS
+from workgraph.agents.guard_lexer import _REDIR_RE as _REDIR_RE
+from workgraph.agents.guard_lexer import _SUB as _SUB
+from workgraph.agents.guard_lexer import _WORD_END as _WORD_END
+from workgraph.agents.guard_lexer import ShellParseError as ShellParseError
+from workgraph.agents.guard_lexer import _expansions as _expansions
+from workgraph.agents.guard_lexer import _Lexer as _Lexer
+from workgraph.agents.guard_lexer import _Seg as _Seg
 
 _MAX_DEPTH = 8
-
-
-_REDIR_RE = re.compile(r"<<<|<<-|<<|<>|<&|>>|>&|>\||<|>")
 
 
 _ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
@@ -34,15 +36,13 @@ _NEEDS_QUOTE_RE = re.compile(r"[\s;&|<>()'\"\\#`]")
 _SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "fish"})
 
 
-_KEYWORDS = frozenset(
-    {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done", "while", "until"}
+# A function or array definition: a whole word, not ``r.text()`` or ``a=(`` in
+# JavaScript or Python quoted as an argument (``$B js "fetch(u).then(r=>r.text())"``
+# made every ``$B`` an unexpanded function word, 2026-12-25). A quote may
+# precede it: ``bash -c 'f() { ...; }; f x'`` still counts.
+_DEFINES_RE = re.compile(
+    r"(?:^|(?<=[\s;&|('\"]))(?:[A-Za-z_][\w.:-]*\(\)|[A-Za-z_]\w*\+?=\()"
 )
-
-
-# ``name()`` before a function body; ``name=`` / ``name+=`` before an array list
-_FUNC_NAME_RE = re.compile(r"[A-Za-z_][\w.:-]*\Z")
-_ARRAY_RE = re.compile(r"[A-Za-z_]\w*\+?=\Z")
-_DEFINES_RE = re.compile(r"[A-Za-z_][\w.:-]*\(\)|[A-Za-z_]\w*\+?=\(")
 _FUNC_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_][\w.:-]*)\(\)")
 _ARRAY_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_]\w*)\+?=\(")
 # "$@", "$*", "$1", "${12}", "${@:1}", "${1:-x}", "${1#x}" ...; an array read:
@@ -212,279 +212,6 @@ _SHELL_VALUE_OPTS = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"
 
 
 @dataclass
-class _Seg:
-    """One simple command as the lexer saw it."""
-
-    words: list[str] = field(default_factory=list)
-    redirs: list[tuple[str, str]] = field(default_factory=list)
-    stdin: list[str] = field(default_factory=list)  # heredoc bodies and here-strings
-    subs: list[str] = field(default_factory=list)  # $(...), `...`, <(...) bodies
-    piped: bool = False  # stdout goes to the next segment
-
-    def empty(self) -> bool:
-        return not (self.words or self.redirs or self.stdin or self.subs)
-
-
-class _Lexer:
-    """A small POSIX-shell lexer: quotes, escapes, operators, substitutions, heredocs."""
-
-    def __init__(self, text: str, start: int = 0) -> None:
-        self.s = text
-        self.i = start
-
-    def parse(self, in_sub: bool = False) -> list[_Seg]:
-        s, n = self.s, len(self.s)
-        segs: list[_Seg] = []
-        cur = _Seg()
-        word: list[str] = []
-        started = quoted = False
-        target: str | None = None  # redirection operator waiting for its word
-        pending: list[tuple[str, bool, bool, _Seg]] = (
-            []
-        )  # delimiter, strip tabs, quoted, owner
-        depth = 0
-
-        def finish_word() -> None:
-            nonlocal word, started, quoted, target
-            if not started:
-                return
-            text = "".join(word)
-            if target is None:
-                cur.words.append(text)
-            elif target in ("<<", "<<-"):
-                pending.append((text, target == "<<-", quoted, cur))
-            elif target == "<<<":
-                cur.stdin.append(text)
-            else:
-                cur.redirs.append((target, text))
-            word, started, quoted, target = [], False, False, None
-
-        def end_seg(piped: bool = False) -> None:
-            nonlocal cur
-            finish_word()
-            if target is not None:
-                raise ShellParseError("redirection without a target")
-            if cur.empty():
-                if piped:
-                    raise ShellParseError("empty pipeline stage")
-                return
-            cur.piped = piped
-            segs.append(cur)
-            cur = _Seg()
-
-        while self.i < n:
-            c = s[self.i]
-            nxt = s[self.i + 1] if self.i + 1 < n else ""
-            if c == "\\":
-                if nxt != "\n":
-                    word.append(nxt)
-                    started = True
-                self.i += 2
-            elif c == "$" and nxt == "'":  # $'...': backslash escapes inside
-                word.append(self._ansi_c())
-                started = quoted = True
-            elif c == "'":
-                j = s.find("'", self.i + 1)
-                if j < 0:
-                    raise ShellParseError("unterminated single quote")
-                word.append(s[self.i + 1 : j])
-                started = quoted = True
-                self.i = j + 1
-            elif c == '"':
-                self.i += 1
-                word.append(self._dquote(cur.subs))
-                started = quoted = True
-            elif c == "`":
-                cur.subs.append(self._backtick())
-                word.append(_SUB)
-                started = True
-            elif c == "$" and nxt == "(":
-                cur.subs.append(self._paren(self.i + 2))
-                word.append(_SUB)
-                started = True
-            elif c == "$" and nxt == "{":
-                j = s.find("}", self.i)
-                if j < 0:
-                    raise ShellParseError("unterminated ${")
-                word.append(s[self.i : j + 1])
-                started = True
-                self.i = j + 1
-            elif c in "<>" and nxt == "(":  # process substitution
-                cur.subs.append(self._paren(self.i + 2))
-                word.append(_SUB)
-                started = True
-            elif c == "#" and not started:
-                j = s.find("\n", self.i)
-                self.i = n if j < 0 else j
-            elif c in " \t\r":
-                finish_word()
-                self.i += 1
-            elif c == "\n":
-                end_seg()
-                self.i += 1
-                if pending:
-                    self._heredocs(pending)
-                    pending.clear()
-            elif c == ";":
-                if nxt == ";":
-                    raise ShellParseError("case statement")
-                end_seg()
-                self.i += 1
-            elif c == "&":
-                if nxt == ">":
-                    finish_word()
-                    if target is not None:
-                        raise ShellParseError("double redirection")
-                    target = "&>>" if s.startswith("&>>", self.i) else "&>"
-                    self.i += len(target)
-                else:
-                    end_seg()
-                    self.i += 2 if nxt == "&" else 1
-            elif c == "|":
-                end_seg(piped=nxt != "|")
-                self.i += 2 if nxt in "|&" and nxt else 1
-            elif c == "(":
-                text = "".join(word)
-                if started and not quoted and nxt == ")" and _FUNC_NAME_RE.match(text):
-                    # ``name() { body; }``: the body's commands are read as
-                    # commands; the name is not one (zsh ``W() {...}``)
-                    word, started = [], False
-                    self.i += 2
-                    continue
-                if started and not (not quoted and _ARRAY_RE.match(text)):
-                    raise ShellParseError("function or array syntax")
-                # ``name=(a b)``: the assignment stays a word; the list is read
-                # like a subshell, so a command kept in an array is still checked
-                end_seg()
-                depth += 1
-                self.i += 1
-            elif c == ")":
-                end_seg()
-                self.i += 1
-                if depth:
-                    depth -= 1
-                elif in_sub:
-                    if pending:
-                        raise ShellParseError("heredoc not closed")
-                    return segs
-                else:
-                    raise ShellParseError("unbalanced )")
-            elif c in "<>":
-                if started and not quoted and word and "".join(word).isdigit():
-                    word, started = [], False  # a file-descriptor prefix: 2>
-                else:
-                    finish_word()
-                if target is not None:
-                    raise ShellParseError("double redirection")
-                match = _REDIR_RE.match(s, self.i)
-                assert match is not None
-                target = match.group(0)
-                self.i = match.end()
-            else:
-                word.append(c)
-                started = True
-                self.i += 1
-        end_seg()
-        if in_sub or depth or pending:
-            raise ShellParseError("unterminated substitution, subshell or heredoc")
-        return segs
-
-    def _dquote(self, subs: list[str]) -> str:
-        s, n = self.s, len(self.s)
-        out: list[str] = []
-        while self.i < n:
-            c = s[self.i]
-            if c == '"':
-                self.i += 1
-                return "".join(out)
-            if c == "\\" and self.i + 1 < n and s[self.i + 1] in '$`"\\\n':
-                if s[self.i + 1] != "\n":
-                    out.append(s[self.i + 1])
-                self.i += 2
-            elif c == "`":
-                subs.append(self._backtick())
-                out.append(_SUB)
-            elif s.startswith("$(", self.i):
-                subs.append(self._paren(self.i + 2))
-                out.append(_SUB)
-            else:
-                out.append(c)
-                self.i += 1
-        raise ShellParseError("unterminated double quote")
-
-    def _ansi_c(self) -> str:
-        """``$'...'`` from its ``$``: the text, a backslash keeps the next character."""
-        s, j, out = self.s, self.i + 2, []
-        while j < len(s):
-            if s[j] == "\\" and j + 1 < len(s):
-                out.append(s[j : j + 2])
-                j += 2
-            elif s[j] == "'":
-                self.i = j + 1
-                return "".join(out)
-            else:
-                out.append(s[j])
-                j += 1
-        raise ShellParseError("unterminated $' quote")
-
-    def _backtick(self) -> str:
-        s, j, out = self.s, self.i + 1, []
-        while j < len(s):
-            if s[j] == "\\" and j + 1 < len(s):
-                out.append(s[j + 1] if s[j + 1] in "`\\$" else s[j : j + 2])
-                j += 2
-            elif s[j] == "`":
-                self.i = j + 1
-                return "".join(out)
-            else:
-                out.append(s[j])
-                j += 1
-        raise ShellParseError("unterminated backtick")
-
-    def _paren(self, start: int) -> str:
-        inner = _Lexer(self.s, start)
-        inner.parse(in_sub=True)
-        self.i = inner.i
-        return self.s[start : inner.i - 1]
-
-    def _heredocs(self, pending: list[tuple[str, bool, bool, _Seg]]) -> None:
-        s, n = self.s, len(self.s)
-        for delim, strip, quoted, owner in pending:
-            lines: list[str] = []
-            while True:
-                if self.i >= n:
-                    raise ShellParseError("heredoc not closed")
-                j = s.find("\n", self.i)
-                end = n if j < 0 else j
-                line = s[self.i : end]
-                self.i = n if j < 0 else j + 1
-                if strip:
-                    line = line.lstrip("\t")
-                if line == delim:
-                    break
-                lines.append(line)
-            body = "\n".join(lines)
-            owner.stdin.append(body)
-            if not quoted:  # <<EOF (unquoted) still runs $(...) and `...`
-                owner.subs.extend(_expansions(body))
-
-
-def _expansions(text: str) -> list[str]:
-    """Bodies of ``$(...)`` and backtick substitutions in expanding text."""
-    lx, out = _Lexer(text), []
-    while lx.i < len(text):
-        if text[lx.i] == "\\":
-            lx.i += 2
-        elif text[lx.i] == "`":
-            out.append(lx._backtick())
-        elif text.startswith("$(", lx.i):
-            out.append(lx._paren(lx.i + 2))
-        else:
-            lx.i += 1
-    return out
-
-
-@dataclass
 class _Cmd:
     """A command that will run: its words with data removed, and its text."""
 
@@ -493,9 +220,18 @@ class _Cmd:
     context: str = ""  # wrappers and outer commands (sudo, ssh host, bash -c)
     unresolved: bool = False  # function/array text left a ``$`` word unexpanded
     dynamic_program: bool = False  # ...and that word is the command word itself
+    # Whole-text fallback only: the text with interpreter code that cannot
+    # start a process taken out. Program rules match this (see inert_code).
+    program_text: str | None = None
 
     def runs_any(self, programs: frozenset[str]) -> bool:
         return any(_base(w) in programs for w in self.words)
+
+    def programs_view(self) -> _Cmd:
+        """The command as program rules see it: inert code taken out."""
+        if self.program_text is None:
+            return self
+        return _Cmd(self.program_text.split(), self.program_text, self.context)
 
 
 def _base(word: str) -> str:
@@ -616,16 +352,28 @@ def _drop_messages(words: list[str]) -> list[str]:
 
 
 def _analyse(
-    text: str, context: str, depth: int, out: list[_Cmd], assigns: list[str]
+    text: str,
+    context: str,
+    depth: int,
+    out: list[_Cmd],
+    assigns: list[str],
+    whole: list[bool] | None = None,
 ) -> None:
+    """Append the commands ``text`` runs to ``out``; ``whole`` gets True when a
+    part needs the whole-text floor (see :attr:`_Lexer.whole`)."""
     if depth > _MAX_DEPTH:
         raise ShellParseError("nested too deep")
 
     def again(script: str, ctx: str) -> None:
-        _analyse(script, ctx.strip(), depth + 1, out, assigns)
+        _analyse(script, ctx.strip(), depth + 1, out, assigns, whole)
 
     carry: list[str] = []  # data piped from the previous stage
-    for seg in _Lexer(text).parse():
+    feed: list[str] = []  # output of a compound command piped on as a whole
+    lexer = _Lexer(text)
+    segs = lexer.parse()
+    if lexer.whole and whole is not None:
+        whole.append(True)
+    for seg in segs:
         for sub in seg.subs:
             again(sub, context)
         stdin, carry = carry + seg.stdin, []
@@ -680,8 +428,10 @@ def _analyse(
             output = stdin + output
         else:
             extra = stdin  # SQL into psql, a manifest into kubectl apply -f -
+        if seg.feeds:
+            feed += output
         if seg.piped:
-            carry = output
+            carry, feed = (feed if seg.feeds else output), []
         if words or seg.redirs:
             parts = [_join(shown), *extra]
             parts += [f"{op} {_q(dest)}" for op, dest in seg.redirs]
@@ -718,6 +468,198 @@ def _unmodelled(command: str) -> bool:
     if _UNMODELLED_RE.search(command):
         return True
     return bool(_WRITES_RE.search(command) and _RUNS_FILE_RE.search(command))
+
+
+# _UNMODELLED_RE's shapes, judged on the commands that run (data removed)
+# instead of the raw text: "python" in a heredoc written to a file, an echo
+# argument or a commit message no longer sends a line to whole-text matching.
+_SUB_IN_PARAM_RE = re.compile(r"\$\{[^}]*(?:\$\(|`)")
+_INTERPRETER_WORD_RE = re.compile(
+    r"python[0-9.]*|node|perl|ruby|awk|gawk|mawk|osascript|make|php|lua|deno"
+    r"|bun|npx|xargs",
+    re.I,
+)
+
+
+# Programs the shell rules are about (guard_rules.SHELL_RULES programs, kept in
+# step by a test). A variable set to one of them (``K="kubectl --context x"``)
+# hides it behind ``$K``: such a line is matched as whole text.
+_RULE_PROGRAMS = frozenset(
+    [
+        "rm",
+        "git",
+        "psql",
+        "mysql",
+        "mongo",
+        "mongosh",
+        "redis-cli",
+        "sqlcmd",
+        "kubectl",
+        "helm",
+        "oc",
+        "aws",
+        "az",
+        "gcloud",
+        "terraform",
+        "curl",
+        "docker",
+        "gh",
+        "mvn",
+        "npm",
+        "pnpm",
+        "twine",
+        "yarn",
+    ]
+)
+
+
+def _names_program(word: str) -> bool:
+    """An assigned value names an interpreter or a rule's program."""
+    value = word.split("=", 1)[1] if "=" in word else word
+    return any(
+        _INTERPRETER_WORD_RE.fullmatch(_base(p)) or _base(p) in _RULE_PROGRAMS
+        for p in value.split()
+    )
+
+
+def _unmodelled_after(cmds: list[_Cmd], assigns: list[str]) -> bool:
+    """A parsed command runs code the splitter cannot see: an interpreter or
+    an indirect executor among its words or wrappers, ``source``/``.`` as the
+    program, a variable set to an interpreter or a rule's program, or a file
+    it may have written run as a program."""
+    if any(_names_program(a) for a in assigns):
+        return True
+    for cmd in cmds:
+        words = [*cmd.context.split(), *cmd.words]
+        if any(_INTERPRETER_WORD_RE.fullmatch(_base(w)) for w in words):
+            return True
+        if cmd.words and cmd.words[0] in ("source", "."):
+            return True
+        declares = cmd.words and cmd.words[0] in ("export", "local", "declare")
+        if declares and any(_names_program(w) for w in cmd.words[1:] if "=" in w):
+            return True
+    texts = " ; ".join(c.text for c in cmds)
+    return bool(_WRITES_RE.search(texts) and _RUNS_FILE_RE.search(texts))
+
+
+# Anything in interpreter code that can start a process, load code by name or
+# run text as code. Generous on purpose: a match keeps the code in view.
+_SPAWN_RE = re.compile(
+    r"subprocess|\bos\s*\.\s*(?:system|popen|exec|spawn|posix_spawn|fork)"
+    r"|\bfrom\s+os\s+import\b|\bpty\b|pexpect|plumbum|\bsh\s*\.|ctypes|cffi"
+    r"|create_subprocess|child_process|\bexecSync|\bspawnSync|\bexecFile"
+    r"|\b(?:system|exec|eval|popen|Popen)\s*\(|\b(?:require|import)\("
+    # an attribute that spawns, called or not (f = o.system; f(...)), any os
+    # alias, and every way to reach a name by string
+    r"|\.\s*(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*)\b"
+    r"|\bimport\s+[^\n;]*\bos\s+as\b|\bgetattr\b|\bvars\s*\(|__dict__"
+    r"|\bsys\s*\.\s*modules\b|__builtins__|\bglobals\s*\(|\blocals\s*\("
+    r"|__import__|importlib|runpy|\bshell\s*=",
+)
+# {interpreter: options that give the code inline}; the code may also come on
+# stdin (a heredoc) when no script or module is named.
+_INLINE_CODE: dict[str, frozenset[str]] = {
+    "python": frozenset({"-c"}),
+    "node": frozenset({"-e", "--eval", "-p", "--print"}),
+    "perl": frozenset({"-e", "-E"}),
+    "ruby": frozenset({"-e"}),
+}
+_PY_FLAGS_RE = re.compile(r"-[bBdEhiIOqsSuvVxPR]+$")
+_INTERP_RE = re.compile(r"(python)[0-9.]*|(node|perl|ruby)")
+# A line that runs a file or sources one: written code may run, keep it all.
+_RUNS_ANY_FILE_RE = re.compile(
+    _RUNS_FILE_RE.pattern + r"|(?:^|[\s;&|(])(?:source|\.)\s+\S|\bxargs\b|\beval\b",
+    re.I,
+)
+
+
+def _spawns(lang: str, code: str) -> bool:
+    """Whether the code may start a process. Only Python is judged, by an
+    allow-list over its syntax tree (guard_pycode); the regex is a cheap first
+    look. Perl, Ruby and Node have too many ways (backticks, pipes in open,
+    dynamic require), so their code always stays in view."""
+    if lang != "python" or _SPAWN_RE.search(code):
+        return True
+    from workgraph.agents.guard_pycode import may_spawn  # lazy: hook hot path
+
+    return may_spawn(code)
+
+
+def _interpreter_code(
+    words: list[str], stdin: list[str]
+) -> tuple[str, list[str]] | None:
+    """``(language, code)`` an interpreter command runs, or None when it may
+    run more (a script file, a module, an unknown option)."""
+    m = _INTERP_RE.fullmatch(_base(words[0])) if words else None
+    if m is None:
+        return None
+    lang = m.group(1) or m.group(2)
+    inline, i = _INLINE_CODE[lang], 1
+    while i < len(words):
+        w = words[i]
+        if w in inline:
+            return (lang, [words[i + 1]]) if i + 1 < len(words) else None
+        if w == "-":
+            break
+        if lang == "python" and w in ("-W", "-X"):
+            i += 2
+            continue
+        if lang == "python" and _PY_FLAGS_RE.match(w):
+            i += 1
+            continue
+        return None  # a script, a module (-m) or an option not known here
+    return lang, list(stdin)
+
+
+def _output_is_data(segs: list[_Seg], k: int) -> bool:
+    """Segment ``k``'s output goes nowhere or only through text programs
+    (``| tail -5``), never into a shell or another program that may run it."""
+    while segs[k].piped:
+        k += 1
+        if k >= len(segs) or not segs[k].words:
+            return False
+        if _base(segs[k].words[0]) not in _DATA_PROGRAMS:
+            return False
+    return True
+
+
+def inert_code(command: str) -> str | None:
+    """``command`` with interpreter code that cannot start a process taken out,
+    or None when nothing can be taken out safely.
+
+    A Python heredoc that edits a Markdown file naming ``mysql`` or ``kubectl
+    delete`` runs neither, so program rules (db-client, kube-mutate, git-push,
+    ...) do not match it. Rules on text (sql-destructive) still see the whole
+    command. Fails closed: code that can spawn, load code by name or expand
+    ``$(...)``, code whose output is piped on, a line that runs or sources a
+    file, or code that is not found verbatim keep everything in view."""
+    try:
+        segs = _Lexer(command).parse()
+    except (ShellParseError, IndexError, ValueError):
+        return None
+    out, taken = command, False
+    for k, seg in enumerate(segs):
+        words = list(seg.words)
+        while words and _ASSIGN_RE.match(words[0]):
+            words.pop(0)
+        _, words = _unwrap(words, [])
+        found = _interpreter_code(words, seg.stdin)
+        # seg.subs: an unquoted heredoc or a word expands $(...): the shell runs it
+        if found is None or seg.subs or seg.feeds or not _output_is_data(segs, k):
+            continue
+        lang, bodies = found
+        if any(_spawns(lang, b) for b in bodies):
+            continue
+        for body in bodies:
+            if not body.strip():
+                continue
+            if out.count(body) != 1:
+                return None
+            out, taken = out.replace(body, " ", 1), True
+    # What is left is shell: a line that runs or sources a file keeps it all.
+    if not taken or _RUNS_ANY_FILE_RE.search(out):
+        return None
+    return " ".join(out.split())
 
 
 def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
@@ -772,27 +714,69 @@ def _unresolved(words: list[str]) -> bool:
     return any("$" in w.replace(_SUB, "") for w in words)
 
 
-def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:
-    """``(commands, variable assignments, fell back to whole text)``."""
+def _split(command: str, mode: str = "shell") -> tuple[list[_Cmd], list[str], bool]:
+    """``(commands, variable assignments, fell back to whole text)``.
+
+    ``mode`` says what the text is. ``shell``: a command line; text that cannot
+    be split is reported (a shape to teach the parser). ``literal``: a string
+    from other code, maybe a command, often not; not reported. ``code``: a
+    program in another language: never split, always the whole text."""
     out: list[_Cmd] = []
     assigns: list[str] = []
-    if _unmodelled(command):
-        text = " ".join(command.split())
-        return [_Cmd(text.split(), text)], [], True
-    try:
-        _analyse(command, "", 0, out, assigns)
-        if _DEFINES_RE.search(command) and any(
-            "$" in w or "`" in w for c in out for w in c.words
-        ):
-            # a function or array can run a command its text only names as
-            # data (``f() { "$@"; }; f prog args``): match the whole text, as
-            # before these shapes were parsed
-            text = " ".join(command.split())
-            return [_Cmd(text.split(), text), *_expanded(command, out)], [], True
-        return out, assigns, False
-    except Exception:  # unreadable shell: match the whole text, as before B1
-        from workgraph import report  # lazy: the guard's hot path stays light
 
-        report.exception("guard", "_split", handled=report.Handled.HOOK_MUST_NOT_BLOCK)
+    def whole() -> tuple[list[_Cmd], list[str], bool]:
+        text = " ".join(command.split())
+        program = inert_code(command) if mode == "shell" else None
+        cmds = [_Cmd(text.split(), text, program_text=program)]
+        # K="kubectl --context prod"; $K delete pod x: also match the line with
+        # the program put back in (extra matches only)
+        named = [*assigns, *(w for c in out for w in c.words[1:] if "=" in w)]
+        values = {
+            a.split("=", 1)[0].rstrip("+"): a.split("=", 1)[1]
+            for a in named
+            if _ASSIGN_RE.match(a) and _names_program(a)
+        }
+        put_back = text
+        for name, value in values.items():
+            ref = re.compile(r"\$\{?" + re.escape(name) + r"\}?(?![\w])")
+            put_back = ref.sub(value.replace("\\", "\\\\"), put_back)
+        if put_back != text:
+            cmds.append(_Cmd(put_back.split(), put_back))
+        return cmds, [], True
+
+    if mode == "code" or _SUB_IN_PARAM_RE.search(command):
+        return whole()
+    # Interpreter words were looked for in the raw text before 2026-12-25; now
+    # in the commands that run, so "python" in data no longer falls back. A
+    # line that fell back then and cannot be parsed now still falls back,
+    # without a report.
+    raw_unmodelled = _unmodelled(command)
+    try:
+        floor: list[bool] = []
+        _analyse(command, "", 0, out, assigns, floor)
+        if _unmodelled_after(out, assigns):
+            return whole()
+        defines = bool(_DEFINES_RE.search(command)) and any(
+            "$" in w or "`" in w for c in out for w in c.words
+        )
+        if not (floor or defines):
+            return out, assigns, False
+        # A function or array can run a command its text only names as data
+        # (``f() { "$@"; }; f prog args``); a case or a piped subshell fell back
+        # before it was parsed. Either way the rules match the whole text, as
+        # before these shapes were parsed; a case or piped subshell also keeps
+        # its parsed pieces (piped data included), which only adds matches.
+        text = " ".join(command.split())
+        extra = (out if floor else []) + (_expanded(command, out) if defines else [])
+        return [_Cmd(text.split(), text), *extra], [] if defines else assigns, True
+    except Exception as exc:  # unreadable shell: match the whole text, as before B1
+        if raw_unmodelled and isinstance(exc, ShellParseError):
+            return whole()
+        if mode == "shell" or not isinstance(exc, ShellParseError):
+            from workgraph import report  # lazy: the guard's hot path stays light
+
+            report.exception(
+                "guard", "_split", handled=report.Handled.HOOK_MUST_NOT_BLOCK
+            )
         text = " ".join(command.split())
         return [_Cmd(text.split(), text)], [], True

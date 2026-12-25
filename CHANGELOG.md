@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.183.2] - 2026-12-25
+
+- fix(guard): never stop careful prod reads for words that only appear in data
+
 ## [0.183.1] - 2026-12-25
 
 - fix(schedule): say that evolve and career jobs wait for model hours and free memory when added

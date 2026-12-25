@@ -41,6 +41,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.guard_reads import unproven_match
 from workgraph.agents.guard_rules import _AWS_READ_OPS as _AWS_READ_OPS
 from workgraph.agents.guard_rules import _AWS_READ_PREFIX as _AWS_READ_PREFIX
 from workgraph.agents.guard_rules import _AWS_SECRET_OPS as _AWS_SECRET_OPS
@@ -232,8 +233,31 @@ def _inherited_prod(prod_re: re.Pattern[str]) -> bool:
 _GUARDED_PROGRAMS = _DIRECT_CLIENTS.union(*(r.programs for r in SHELL_RULES))
 
 
-def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
-    cmds, assigns, whole_text = _split(command)
+# curl's own upper-case short options that lower case would turn into a write:
+# -D (dump headers) is not -d (send data). Inside a curl command only.
+_CURL_SPAN_RE = re.compile(r"(?<![\w.-])curl(?![\w.-])[^;&|]*")
+_CURL_DUMP_RE = re.compile(r"(?<=\s)-D(?=\s|$)")
+
+
+def _curl_case(text: str) -> str:
+    """``text`` with curl's ``-D`` written ``--dump-header``, which lowers safely."""
+    if "-D" not in text:
+        return text
+    return _CURL_SPAN_RE.sub(
+        lambda m: _CURL_DUMP_RE.sub("--dump-header", m.group(0)), text
+    )
+
+
+def _aws_is_read(words: list[str]) -> bool:
+    """An ``aws`` command whose operation reads (guard_reads' cloud-mutate proof)."""
+    found = aws_operation(words)
+    return found is not None and aws_access(*found, words=words) == "read"
+
+
+def classify_shell(
+    command: str, policy: dict[str, Any], mode: str = "shell"
+) -> Decision:
+    cmds, assigns, whole_text = _split(command, mode)
     prod_re = _prod_re(policy)
     env = " ".join(assigns).lower()
     hosts = [str(h).lower() for h in policy.get("_prod_hosts") or []]
@@ -246,10 +270,34 @@ def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
         prod = prod_anywhere or bool(
             prod_re.search(text) or prod_re.search(f"{cmd.context} {env}".lower())
         )
+        # Program rules need the program to run: interpreter code that cannot
+        # start a process (a Python heredoc editing a doc that names mysql) is
+        # taken out for them. Rules on text still see everything.
+        pcmd = cmd.programs_view()
+        raws = {False: _curl_case(cmd.text), True: _curl_case(pcmd.text)}
+        lows = {k: " ".join(v.lower().split()) for k, v in raws.items()}
         for rule in SHELL_RULES:
             if rule.programs and not whole_text and not cmd.runs_any(rule.programs):
                 continue
-            found = rule.pattern.search(text)
+            view = bool(rule.programs)
+            subject, raw = lows[view], raws[view]
+            words = pcmd.words if view else cmd.words
+            # a match that is a proven read (kubectl get, curl -G, mysql -e
+            # 'SELECT ...') does not fire: prod reads are never stopped. Words
+            # spliced in from a function or array are a guess: never a proof.
+            found = (
+                rule.pattern.search(subject)
+                if cmd.unresolved or cmd.dynamic_program
+                else unproven_match(
+                    rule.id,
+                    rule.pattern,
+                    subject,
+                    raw,
+                    words,
+                    whole_text,
+                    _aws_is_read,
+                )
+            )
             if not found:
                 continue
             sev = rule.prod_severity if (prod and rule.prod_severity) else rule.severity
@@ -279,8 +327,8 @@ def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
                     _short(cmd.text),
                 )
             )
-        best.raise_to(_direct_client(cmd, text, hosts))
-        best.raise_to(_aws_cli(cmd, prod or _inherited_prod(prod_re)))
+        best.raise_to(_direct_client(pcmd, lows[True], hosts))
+        best.raise_to(_aws_cli(pcmd, prod or _inherited_prod(prod_re)))
     for pat in policy.get("extra_deny", []):
         try:
             if re.search(pat, command, re.I):
@@ -329,14 +377,16 @@ def classify_code(args: dict[str, Any], policy: dict[str, Any]) -> tuple[Decisio
         decision.raise_to(
             Decision(ASK, "local-runner", "local runner: code the guard cannot read")
         )
+    shell = lang in ("shell", "bash", "sh", "zsh")
     for text in pieces:
-        decision.raise_to(classify_shell(text, policy))
-        if lang not in ("shell", "bash", "sh", "zsh"):
+        # code in another language is not a command line: whole text, unsplit
+        decision.raise_to(classify_shell(text, policy, "shell" if shell else "code"))
+        if not shell:
             for m in _STRINGS.finditer(text):
                 # an empty "" has group(1) == "" and group(2) None; `or` gave
                 # None, the guard crashed and failed open (2026-12-12)
                 lit = m.group(1) if m.group(1) is not None else m.group(2)
-                decision.raise_to(classify_shell(lit or "", policy))
+                decision.raise_to(classify_shell(lit or "", policy, "literal"))
     return decision, _redact(" ; ".join(pieces))[:80]
 
 
@@ -470,7 +520,12 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
                 "mcp-prod-mutation",
                 f"mcp-prod-mutation: {found[1]} on {where}",
                 "An agent called a mutating tool of a production MCP server.",
-                "Use read tools; give the developer the exact change instead.",
+                (
+                    "For a read, call call_readonly_tool with the same tool_name"
+                    " (the server checks it is read-only)."
+                    if parts[-1].lower() == "call_tool"
+                    else "Use read tools; give the developer the exact change instead."
+                ),
                 strict=True,
             )
         label = name

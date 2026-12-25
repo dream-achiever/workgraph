@@ -1088,7 +1088,8 @@ def _decide(tool: str, policy: dict[str, Any] | None = None, **tool_input: Any) 
         ("aws s3 rm s3://b --recursive", "allow"),
         ("aws ec2 terminate-instances --profile prod", "deny"),
         ("terraform apply", "ask"),
-        ("psql -h db.prod.internal -c 'select 1'", "ask"),
+        ("psql -h db.prod.internal -c 'select 1'", "allow"),  # a proven read
+        ("psql -h db.prod.internal", "ask"),  # an interactive session
         ("psql -h localhost -c 'select 1'", "allow"),
         ("psql -h db.prod -c 'drop table users'", "deny"),
         ("psql -h localhost -c 'drop table t'", "ask"),

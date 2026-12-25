@@ -114,8 +114,16 @@ def test_expansions_skip_escaped_substitutions() -> None:
         ("if true; then ls; fi", ["true", "ls"]),
         ("ls 2>&1 | cat", ["ls >& 1", "cat"]),
         ("echo hi | bash", ["echo", "hi", "bash"]),
-        # unreadable text falls back to the whole command
+        # a case is parsed (its branch bodies come out) and, as when it fell
+        # back, the whole text is still matched first
         ("case x in a) ;; esac", ["case x in a) ;; esac"]),
+        ("case $x in k) ls -l;; esac", ["case $x in k) ls -l;; esac", "ls -l"]),
+        # a substitution in a case pattern runs: it is checked as a command
+        (
+            "case x in $(rm -rf x)) ;; esac",
+            ["case x in $(rm -rf x)) ;; esac", "rm -rf x"],
+        ),
+        # unreadable text falls back to the whole command
         ("echo 'oops", ["echo 'oops"]),
     ],
 )
