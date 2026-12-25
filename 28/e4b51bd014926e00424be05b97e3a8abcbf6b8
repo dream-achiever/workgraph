@@ -1,0 +1,47 @@
+docs/architecture/adr/README.md
+  s_f1de1418e32bfe::t_82ba707873c8e9 162
+mkdocs.yml
+  s_f1de1418e32bfe::t_82ba707873c8e9 236
+tests/test_agents_improve_metrics.py
+  s_37c91125c54dac::t_83176367ff5b55 275-279,283-289,291-328,332-341,343-351
+  s_f1de1418e32bfe::t_9a44927ce3d928 280-282,342
+  s_37c91125c54dac::t_96b7aaa928b9d9 329-331
+  s_f1de1418e32bfe::t_ab89b1187122c4 290
+docs/architecture/adr/0113-closed-loop-scorecard-tiers-and-calibrated-judges.md
+  s_f1de1418e32bfe::t_0ad02eb74f61ff 1-97
+src/workgraph/agents/evolve/report.py
+  s_f1de1418e32bfe::t_8f46a231af8a78 6,16-51,160-163,165-166,169-171,173-178
+tests/test_agents_evolve.py
+  s_37c91125c54dac::t_b8dc0c5606738e 803-842
+  s_f1de1418e32bfe::t_0a6e12a201c0d3 798-802,843-849
+src/workgraph/agents/career/feature.toml
+  s_37c91125c54dac::t_e538bb35f114f4 8,13
+src/workgraph/agents/hub/metrics.py
+  s_37c91125c54dac::t_4be8558299dc48 15-16,28-35,62,87-88,94-98,138-139,282,308-309,340-342,348-349,358-361,375-376
+src/workgraph/agents/improve/cli_metrics.py
+  s_37c91125c54dac::t_efa5882b307397 75-76,143-147,161-162,164,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "28e4b51bd014926e00424be05b97e3a8abcbf6b8",
+  "prompts": {},
+  "sessions": {
+    "s_37c91125c54dac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57dc7c3b-9e66-4561-9661-c2a496be0114",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f1de1418e32bfe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d898cba4-4e20-4251-bb15-2741c616d190",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
