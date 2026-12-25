@@ -183,15 +183,23 @@ BLOCKED_SHARE = 0.9  # failures that are bot blocks: the site refuses us
 
 
 def why_stuck(
-    row: dict[str, Any], day: str, choice: str = "", alive_state: str = ""
+    row: dict[str, Any],
+    day: str,
+    choice: str = "",
+    alive_state: str = "",
+    read: bool = True,
 ) -> str:
     """Why a stuck site's failures do not heal, from what is known without a
     fetch: left out by the alive check, your sign-in choice, retries waiting
     for the site's next run, or a bot block (feed and Internet Archive are
     the only routes). Else ``NEEDS_FIX``. Before, every stuck site read
-    "needs a code fix" (19 on 2026-12-25), the waiting and refusing ones too."""
+    "needs a code fix" (19 on 2026-12-25), the waiting and refusing ones too.
+    ``read`` False: the indexer no longer reads the site (semaphore.io, an
+    old address of a bookmark read under its own name)."""
     from workgraph.agents.study.siteindex import alive
 
+    if not read:  # moved, unbookmarked: its queue never drains
+        return "no longer read (not among the sites to index): nothing to fix"
     if alive_state in alive.GONE:
         return f"left out of the index: the alive check found it {alive_state}"
     if choice == "signin":
@@ -615,7 +623,9 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     if not stuck_hosts:
         lines.append("None: every site's failures are healing or waiting a retry.")
     pushed = state.get("pushed_today") or {}
-    chosen, seen_alive = _choices_alive(paths) if stuck_hosts else ({}, {})
+    chosen, seen_alive, reads = (
+        _choices_alive(paths) if stuck_hosts else ({}, {}, set())
+    )
     for h in stuck_hosts:
         causes = ", ".join(f"{k} {v}" for k, v in (now[h].get("causes") or {}).items())
         act = (
@@ -626,6 +636,7 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
                 day,
                 chosen.get(h, ""),
                 str((seen_alive.get(h) or {}).get("state") or ""),
+                read=not reads or h in reads,
             )
         )
         lines.append(f"- {h}: {_fixable(now[h])} failed ({causes}); {act}")
@@ -678,20 +689,19 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
 
 def _choices_alive(
     paths: HubPaths,
-) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
-    """Your sign-in choices and the alive check's verdicts (read only); empty
-    when a file cannot be read, so the report still comes out."""
-    from workgraph.agents.study.siteindex import alive, signin
+) -> tuple[dict[str, str], dict[str, dict[str, Any]], set[str]]:
+    """Your sign-in choices, the alive check's verdicts and the hosts the
+    indexer reads (``crawl.candidates``, as ``site status`` uses), read only;
+    an empty set when the list cannot be built (every site counts as read)."""
+    from workgraph import report as wg_report
+    from workgraph.agents.study.siteindex import alive, crawl, signin
 
     try:
-        chosen = signin.choices(paths)
-    except (OSError, ValueError):
-        chosen = {}
-    try:
-        seen = alive.load(paths)
-    except (OSError, ValueError):
-        seen = {}
-    return chosen, seen
+        reads = {str(x["host"]) for x in crawl.candidates(paths)}
+    except Exception:  # the report still comes out, as before
+        wg_report.exception("study-sites", "doctor: sites to index")
+        reads = set()
+    return signin.choices(paths), alive.load(paths), reads
 
 
 def _daily_lines(paths: HubPaths) -> list[str]:

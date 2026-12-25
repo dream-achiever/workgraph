@@ -175,7 +175,8 @@ def test_the_crawl_settles_a_chart_page_as_empty(tmp_path: Path) -> None:
 
 # ------------------------------------------------------- doctor's reasons
 def _row(**kw: object) -> dict[str, object]:
-    return {"causes": {"short": 3}, "retrying": 0, "last": "2026-12-25"} | kw
+    base = {"causes": {"short": 3}, "retrying": 0, "last": "2026-12-25"}
+    return base | {"ok": 1, "healed": 0, "fixable": 3} | kw
 
 
 def test_an_unexplained_stuck_site_still_needs_a_code_fix() -> None:
@@ -204,3 +205,30 @@ def test_sign_in_choice_and_alive_verdict_are_named() -> None:
 def test_old_snapshots_without_a_last_run_keep_the_old_line() -> None:
     row = {"causes": {"short": 2}, "retrying": 2}
     assert doctor.why_stuck(row, "2026-12-25") == doctor.NEEDS_FIX
+
+
+def test_a_site_no_longer_read_is_named_first() -> None:
+    row = _row(causes={"blocked": 8}, retrying=8, last="2026-12-11")
+    why = doctor.why_stuck(row, "2026-12-25", read=False)
+    assert why.startswith("no longer read")
+
+
+def test_the_report_names_each_stuck_sites_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    day = "2026-12-25"
+    rows = {
+        "old.example.io": _row(
+            causes={"blocked": 8}, retrying=8, last="2026-12-11", fixable=8
+        ),
+        "docs.example.org": _row(),
+    }
+    doctor._write(doctor.folder(paths) / "days" / f"{day}.json", rows)
+    monkeypatch.setattr(
+        doctor, "_choices_alive", lambda p: ({}, {}, {"docs.example.org"})
+    )
+    monkeypatch.setattr(doctor, "_daily_lines", lambda p: [])
+    out = doctor.report(paths, {"day": day, "stuck": sorted(rows)}).read_text()
+    assert "- old.example.io: 8 failed (blocked 8); no longer read" in out
+    assert f"- docs.example.org: 3 failed (short 3); {doctor.NEEDS_FIX}" in out
