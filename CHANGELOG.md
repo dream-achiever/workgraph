@@ -12,6 +12,13 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.187.1] - 2026-12-25
+
+- fix(siteindex): stop false "another account" sign-ins, back off failing sites and share one site list between the job and signin --auto
+- fix(siteindex): stop false "another account" sign-ins, back off failing sites and share one site list between the job and signin --auto
+- fix(siteindex): settle Sphinx source files, page-by-page forwards, chart pages and parked landers, and give each stuck site a reason
+- fix(siteindex): satisfy ruff and black so the pre-push gate passes
+
 ## [0.187.0] - 2026-12-25
 
 - feat(siteindex): review discovered sites before reading them and keep members-only previews out of the index

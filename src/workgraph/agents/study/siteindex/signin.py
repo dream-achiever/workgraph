@@ -302,9 +302,7 @@ def todo(
                     else (
                         f"{walls} pages behind sign-in"
                         if walls
-                        else "course or problem site"
-                        if courses
-                        else "many bookmarks"
+                        else "course or problem site" if courses else "many bookmarks"
                     )
                 ),
             }

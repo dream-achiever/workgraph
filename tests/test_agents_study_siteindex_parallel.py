@@ -10,6 +10,7 @@ Real threads and a fake web with a fixed answer time; no network.
 
 from __future__ import annotations
 
+import itertools
 import threading
 import time
 from pathlib import Path
@@ -121,7 +122,7 @@ def test_parallel_reads_the_same_pages_with_waits_overlapping(
     assert len({c[3] for c in web.calls}) == 3  # one thread per site
     for h in HOSTS:  # each site's requests stay a pause apart, start to start
         starts = sorted(c[1] for c in web.calls if c[0] == h)
-        assert all(b - a >= PAUSE - 0.01 for a, b in zip(starts, starts[1:]))
+        assert all(b - a >= PAUSE - 0.01 for a, b in itertools.pairwise(starts))
 
 
 def test_one_lane_is_one_site_after_the_other_as_before(
