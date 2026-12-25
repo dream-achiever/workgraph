@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
 
@@ -124,7 +123,7 @@ def read(c: Any) -> None:
                     "signin",
                     {"signed": bool(signed), "day": today.isoformat()},
                 )
-        left = max(0.1, (deadline - time.monotonic()) / 60)
+        left = max(0.1, (deadline - R._now()) / 60)
         if s.get("slot") and not slot_used:
             slot_used = True  # the sites after it get the rest
             left = min(left, R.NEW_SLOT_S / 60)
@@ -189,7 +188,7 @@ def read(c: Any) -> None:
                     log("site index: still offline; the next run goes on from here")
                 else:
                     log("site index: the internet is back; going on")
-                    job["left"] = max(0.1, (deadline - time.monotonic()) / 60)
+                    job["left"] = max(0.1, (deadline - R._now()) / 60)
                     return True
         close_between()
         run_goal.after_site(paths, s["host"], goals, gctx, log)
@@ -255,9 +254,9 @@ def read(c: Any) -> None:
                     wait_one()  # a lane is free before the checks below
                 if out.get("stopped") == "offline":
                     break
-                if started() >= max_sites or time.monotonic() >= deadline:
+                if started() >= max_sites or R._now() >= deadline:
                     break
-                if started() and deadline - time.monotonic() < R.MIN_SITE_S:
+                if started() and deadline - R._now() < R.MIN_SITE_S:
                     log(
                         f"site index: under {R.MIN_SITE_S:.0f} s left; "
                         "the next run goes on"

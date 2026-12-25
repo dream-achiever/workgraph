@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.187.3] - 2026-12-25
+
+- fix(siteindex): read the run clock and keep the planner name through run.py after the site-loop split
+
 ## [0.187.2] - 2026-12-25
 
 - fix(siteindex): skip a link urllib refuses instead of failing the whole page

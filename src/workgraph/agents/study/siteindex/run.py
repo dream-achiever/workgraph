@@ -28,6 +28,7 @@ from workgraph.agents.study.feeds import Fetch
 from workgraph.agents.study.learnsites import sites  # noqa: F401 (tests patch it)
 from workgraph.agents.study.siteindex import (
     crawl,
+    planner,  # noqa: F401 (a public name of the old siteindex_run path)
     practice,
     run_goal,
     signin,
@@ -418,6 +419,11 @@ def run(
         with budget.timed(paths, "list"):
             siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
+
+
+def _now() -> float:
+    """The run's clock (``time`` read at call time: tests replace it)."""
+    return time.monotonic()
 
 
 def _fetch(url: str, private: dict[str, str] | None = None) -> bytes:
