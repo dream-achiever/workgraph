@@ -1,0 +1,19 @@
+docs/architecture/ARCHITECTURE.md
+  s_2145b711dd60b5::t_5b89e1e12be693 233,236,238,240,257,261,267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d5bf537f84e89987767ab0daaaee9fe43f76f13",
+  "prompts": {},
+  "sessions": {
+    "s_2145b711dd60b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdbc6093-862e-44b4-826e-40b96e964a3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
