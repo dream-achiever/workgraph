@@ -233,3 +233,15 @@ def test_a_newer_write_into_the_view_replaces_the_stored_copy(hub: HubPaths) -> 
     assert len(archived) == 1
     assert "description: x" in (archived[0] / "SKILL.md").read_text()
     assert any("replaces the stored copy" in w for w in ctx.warnings)
+
+
+def test_a_broken_scopes_file_is_set_aside(hub: HubPaths) -> None:
+    """ADR-0102: skill-scopes.json is read with state.read_json: a broken file
+    means no scopes (as before) and is kept as ``.corrupt-<time>``."""
+    p = ss.config_path(hub)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('{"scopes": [', encoding="utf-8")
+    assert ss.load(hub) == []
+    assert not p.exists()
+    [kept] = p.parent.glob("skill-scopes.json.corrupt-*")
+    assert kept.read_text(encoding="utf-8") == '{"scopes": ['

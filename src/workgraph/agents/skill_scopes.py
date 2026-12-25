@@ -40,6 +40,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.scope_paths import exclude, inside, repo_dirs
+from workgraph.state import read_json
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,8 +77,8 @@ def global_dir(paths: HubPaths) -> Path:
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = read_json(path, default={})
+    except OSError:
         return {}
     return data if isinstance(data, dict) else {}
 

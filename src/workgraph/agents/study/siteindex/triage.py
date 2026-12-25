@@ -37,7 +37,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex import store
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 NAME = "triage.json"
 REPORT = "triage.md"
@@ -57,8 +57,8 @@ def load(paths: HubPaths) -> dict[str, Any]:
     """``{"manual": {host: {decision, why, roots}}, "paths": {host: [root]},
     "applied": {day: {"skip": [...], "paths": [...]}}}``."""
     try:
-        data = json.loads(path_of(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = read_json(path_of(paths), default={})
+    except OSError:
         data = {}
     if not isinstance(data, dict):
         data = {}

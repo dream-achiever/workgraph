@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``study site triage [--apply | --undo DAY | --drop HOST WHY | --path HOST
-ROOT | --keep HOST | --forget HOST] [--json]``: review every discovered
+"""``study site triage [--apply | --undo DAY | --drop HOST WHY | --path-only
+HOST ROOT | --keep-host HOST | --forget HOST] [--json]``: review every discovered
 website (``siteindex.triage``) before it is read. Without ``--apply`` it is a
 dry run: it writes ``siteindex/triage.md`` and changes nothing else."""
 
@@ -27,12 +27,15 @@ def add_parser(sub: Any) -> None:
         "--drop", nargs=2, metavar=("HOST", "WHY"), help="your decision: drop"
     )
     tr.add_argument(
-        "--path",
+        "--path-only",
+        dest="path",
         nargs="+",
         metavar="HOST ROOT",
         help="your decision: keep only ROOT(s)",
     )
-    tr.add_argument("--keep", metavar="HOST", help="your decision: keep")
+    tr.add_argument(
+        "--keep-host", dest="keep", metavar="HOST", help="your decision: keep"
+    )
     tr.add_argument("--forget", metavar="HOST", help="remove your decision")
     tr.add_argument("--json", action="store_true", help="the decisions as JSON")
 
@@ -52,7 +55,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         triage.set_manual(paths, args.drop[0], "drop", args.drop[1])
     if args.path:
         if len(args.path) < 2:
-            print("--path HOST ROOT [ROOT ...]")
+            print("--path-only HOST ROOT [ROOT ...]")
             return 2
         triage.set_manual(paths, args.path[0], "path", "your choice", args.path[1:])
     if args.keep:

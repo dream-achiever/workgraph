@@ -4,7 +4,7 @@
      edit the code, then: uv run python scripts/cli_reference.py --write
      tests/test_cli_reference.py fails when this page is out of date. -->
 
-`workgraph` has 583 commands (513 that run something, the rest group them). Every command also takes `-h`/`--help`.
+`workgraph` has 584 commands (514 that run something, the rest group them). Every command also takes `-h`/`--help`.
 
 | Command | What it does |
 | --- | --- |
@@ -238,6 +238,7 @@
 | `workgraph agents study site render` | Read JavaScript course pages (Udemy, Coursera, ...) in the study browser |
 | `workgraph agents study site retry` | Queue every failed page again now (then: study site index) |
 | `workgraph agents study site rescope` | Queue out-of-scope pages a changed scope rule now takes in (then: study site index HOST) |
+| `workgraph agents study site triage` | Review discovered websites (keep / drop / keep path only) before they are read; a dry run unless --apply |
 | `workgraph agents study site doctor` | Daily site doctor now: failures that do not heal, junk and off-goal pages out of search, report |
 | `workgraph agents study site heal` | Repair the site index from the last day of its job runs (killed runs, page families a server always fails) |
 | `workgraph agents study site watch` | Site index log, audit and alerts by hour, day, week, month, year |
@@ -2859,7 +2860,7 @@ Show or change settings
 Also spelled: `settings`.
 
 ```text
-workgraph agents study config [--roles ROLES] [--quiet-from QUIET_FROM] [--quiet-to QUIET_TO] [--prepare PREPARE] [--prepare-days PREPARE_DAYS] [--quiet-days QUIET_DAYS] [--quiet-off today|YYYY-MM-DD|clear] [--questions QUESTIONS] [--budget-minutes BUDGET_MINUTES] [--rotate-minutes ROTATE_MINUTES] [--refs REFS] [--sites-catalog SITES_CATALOG] [--sites-auto SITES_AUTO] [--site-pages-per-day N] [--bookmarks BOOKMARKS] [--revise-rounds REVISE_ROUNDS] [--writer WRITER] [--reviewer REVIEWER] [--judge JUDGE] [--embedder EMBEDDER] [--auto-eval AUTO_EVAL] [--notify NOTIFY] [--lock-notify LOCK_NOTIFY] [--review-cards REVIEW_CARDS] [--prefer-weak PREFER_WEAK] [--best-concept BEST_CONCEPT] [--auto-improve AUTO_IMPROVE] [--reviewers REVIEWERS] [--priority-roles PRIORITY_ROLES] [--fresh-days FRESH_DAYS] [--news-topics NEWS_TOPICS] [--primer PRIMER] [--goal-only GOAL_ONLY] [--talks-auto TALKS_AUTO] [--talks-channels TALKS_CHANNELS] [--talks-unsubscribe TALKS_UNSUBSCRIBE] [--talks-strict TALKS_STRICT] [--talks-catalog TALKS_CATALOG] [--site-sources-auto SITE_SOURCES_AUTO] [--site-keep-awake SITE_KEEP_AWAKE] [--site-doctor SITE_DOCTOR] [--on-battery MODEL_ON_BATTERY] [--srs-scheduler SRS_SCHEDULER] [--ladder LADDER] [--basics-every BASICS_EVERY] [--fixes-auto FIXES_AUTO] [--reader-dirs READER_DIRS] [--kb-rerank KB_RERANK] [--kb-rerank-url KB_RERANK_URL]
+workgraph agents study config [--roles ROLES] [--quiet-from QUIET_FROM] [--quiet-to QUIET_TO] [--prepare PREPARE] [--prepare-days PREPARE_DAYS] [--quiet-days QUIET_DAYS] [--quiet-off today|YYYY-MM-DD|clear] [--questions QUESTIONS] [--budget-minutes BUDGET_MINUTES] [--rotate-minutes ROTATE_MINUTES] [--refs REFS] [--sites-catalog SITES_CATALOG] [--sites-auto SITES_AUTO] [--site-pages-per-day N] [--site-parallel-sites N] [--bookmarks BOOKMARKS] [--revise-rounds REVISE_ROUNDS] [--writer WRITER] [--reviewer REVIEWER] [--judge JUDGE] [--embedder EMBEDDER] [--auto-eval AUTO_EVAL] [--notify NOTIFY] [--lock-notify LOCK_NOTIFY] [--review-cards REVIEW_CARDS] [--prefer-weak PREFER_WEAK] [--best-concept BEST_CONCEPT] [--auto-improve AUTO_IMPROVE] [--reviewers REVIEWERS] [--priority-roles PRIORITY_ROLES] [--fresh-days FRESH_DAYS] [--news-topics NEWS_TOPICS] [--primer PRIMER] [--goal-only GOAL_ONLY] [--talks-auto TALKS_AUTO] [--talks-channels TALKS_CHANNELS] [--talks-unsubscribe TALKS_UNSUBSCRIBE] [--talks-strict TALKS_STRICT] [--talks-catalog TALKS_CATALOG] [--site-sources-auto SITE_SOURCES_AUTO] [--site-keep-awake SITE_KEEP_AWAKE] [--site-doctor SITE_DOCTOR] [--on-battery MODEL_ON_BATTERY] [--srs-scheduler SRS_SCHEDULER] [--ladder LADDER] [--basics-every BASICS_EVERY] [--fixes-auto FIXES_AUTO] [--reader-dirs READER_DIRS] [--kb-rerank KB_RERANK] [--kb-rerank-url KB_RERANK_URL]
 ```
 
 | Argument | Meaning |
@@ -2878,6 +2879,7 @@ workgraph agents study config [--roles ROLES] [--quiet-from QUIET_FROM] [--quiet
 | `--sites-catalog SITES_CATALOG` | read the built-in learning-site catalog (and sites it links to) for each concept; only public pages, a few per concept Choices: `on`, `off`. |
 | `--sites-auto SITES_AUTO` | find learning sites in your browser bookmarks each week and repair or retire broken and unused ones on their own Choices: `on`, `off`. |
 | `--site-pages-per-day N` | pages the website index reads per day (default 2000); 0 = no daily limit: it reads around the clock while you are online |
+| `--site-parallel-sites N` | sites one index run reads at the same time (default 3, 1-6; 1 = one after the other); one site never gets more requests |
 | `--bookmarks BOOKMARKS` | read the study pages you bookmarked (and their sites' sections) every day and make problems, cards and a reading path from them Choices: `on`, `off`. |
 | `--revise-rounds REVISE_ROUNDS` | revisions per answer while writing a pack (default 2, 0-5) |
 | `--writer WRITER` |  |
@@ -3425,10 +3427,10 @@ workgraph agents study bookmarks fit [--limit LIMIT] [--show SHOW] [--json]
 Your bookmarked websites indexed like a repo: offerings, courses, questions, cheatsheets, search, sign-in
 
 ```text
-workgraph agents study site {candidates,alive,review,advise,render,retry,rescope,doctor,heal,watch,goal,why,coverage,rescore,mark,grid,route,sources,eval,weekly,dedup,audit,index,status,offers,explore,path,explain,signin,account,profile,today,week,problems,cards,incidents,done}
+workgraph agents study site {candidates,alive,review,advise,render,retry,rescope,triage,doctor,heal,watch,goal,why,coverage,rescore,mark,grid,route,sources,eval,weekly,dedup,audit,index,status,offers,explore,path,explain,signin,account,profile,today,week,problems,cards,incidents,done}
 ```
 
-Subcommands: `candidates`, `alive`, `review`, `advise`, `render`, `retry`, `rescope`, `doctor`, `heal`, `watch`, `goal`, `why`, `coverage`, `rescore`, `mark`, `grid`, `route`, `sources`, `eval`, `weekly`, `dedup`, `audit`, `index`, `status`, `offers`, `explore`, `path`, `explain`, `signin`, `account`, `profile`, `today`, `week`, `problems`, `cards`, `incidents`, `done`.
+Subcommands: `candidates`, `alive`, `review`, `advise`, `render`, `retry`, `rescope`, `triage`, `doctor`, `heal`, `watch`, `goal`, `why`, `coverage`, `rescore`, `mark`, `grid`, `route`, `sources`, `eval`, `weekly`, `dedup`, `audit`, `index`, `status`, `offers`, `explore`, `path`, `explain`, `signin`, `account`, `profile`, `today`, `week`, `problems`, `cards`, `incidents`, `done`.
 
 ##### workgraph agents study site candidates
 
@@ -3535,6 +3537,24 @@ workgraph agents study site rescope [host] [--host HOST] [--show] [--undo DAY]
 | `--host HOST` | same as HOST |
 | `--show` | the saved rule and moves |
 | `--undo DAY` | put that day's pages back out of scope |
+
+##### workgraph agents study site triage
+
+Review discovered websites (keep / drop / keep path only) before they are read; a dry run unless --apply
+
+```text
+workgraph agents study site triage [--apply] [--undo DAY] [--drop HOST WHY] [--path-only HOST ROOT] [--keep-host HOST] [--forget HOST] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--apply` | make the decisions real |
+| `--undo DAY` | revert that day's apply |
+| `--drop HOST WHY` | your decision: drop |
+| `--path-only HOST ROOT` | your decision: keep only ROOT(s) |
+| `--keep-host HOST` | your decision: keep |
+| `--forget HOST` | remove your decision |
+| `--json` | the decisions as JSON |
 
 ##### workgraph agents study site doctor
 

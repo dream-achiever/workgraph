@@ -198,3 +198,37 @@ def test_apply_and_undo(hub: HubPaths) -> None:
 def test_candidates_unchanged_without_a_triage_file(hub: HubPaths) -> None:
     assert triage.kept_paths(hub) == {}
     assert triage.load(hub) == {"manual": {}, "paths": {}, "applied": {}}
+
+
+def test_a_broken_triage_file_is_set_aside_not_dropped(hub: HubPaths) -> None:
+    """ADR-0102: triage.json is read with state.read_json, so a broken file
+    is kept as ``triage.json.corrupt-<time>`` (your keep/drop/path decisions
+    stay recoverable) instead of being read as empty and overwritten."""
+    p = triage.path_of(hub)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('{"manual": {"clay.com": ', encoding="utf-8")
+    assert triage.load(hub) == {"manual": {}, "paths": {}, "applied": {}}
+    assert not p.exists()
+    [kept] = p.parent.glob("triage.json.corrupt-*")
+    assert kept.read_text(encoding="utf-8").startswith('{"manual"')
+
+
+@pytest.mark.parametrize(
+    ("argv", "dest", "want"),
+    [
+        (["--keep-host", "a.com"], "keep", "a.com"),
+        (["--keep", "a.com"], "keep", "a.com"),  # today's spelling still works
+        (["--path-only", "a.com", "/blog/"], "path", ["a.com", "/blog/"]),
+        (["--path", "a.com", "/blog/"], "path", ["a.com", "/blog/"]),
+    ],
+)
+def test_triage_decision_flags_keep_their_old_spellings(
+    argv: list[str], dest: str, want: object
+) -> None:
+    """--keep/--path clashed with ``backup prune --keep N`` and ``worktree pin
+    --path`` (CLI lint flag-meaning); the new names keep the old ones as
+    argparse prefixes, so nothing typed today breaks."""
+    from workgraph.__main__ import build_parser
+
+    ns = build_parser().parse_args(["agents", "study", "site", "triage", *argv])
+    assert getattr(ns, dest) == want
