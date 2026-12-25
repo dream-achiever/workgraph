@@ -1,0 +1,31 @@
+src/workgraph/agents/schedule/stepcheck.py
+  s_02496a06f98846::t_eeea9a761364d3 52-60
+  s_02496a06f98846::t_114e7ba46b14ce 534,536-538
+  s_02496a06f98846::t_6ee4e15e2f5e62 600-605,609
+  s_02496a06f98846::t_32e7988c060d95 567-570
+  s_02496a06f98846::t_cde4018eac53f5 722,726-729,734-739
+tests/test_schedule_stepcheck.py
+  s_02496a06f98846::t_7d87416a8873cf 398-459
+docs/architecture/adr/0112-job-step-imports-and-memory-gate.md
+  s_02496a06f98846::t_8926d30510fcbf 41-43
+src/workgraph/agents/schedule/cli.py
+  s_02496a06f98846::t_51532ce19936ee 239-241
+  s_02496a06f98846::t_c0ff8ba4eb8beb 256-257,261-263,265-266,269
+  s_02496a06f98846::t_87ce3baab998e2 238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "42af24709b3117c08531bd768f7eda016d3e7205",
+  "prompts": {},
+  "sessions": {
+    "s_02496a06f98846": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa35430-c3df-4df6-b226-7061042455cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
