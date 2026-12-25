@@ -1,0 +1,69 @@
+tests/test_agents_guard_lazy_call.py
+  s_79db0abe68b610::t_abc59c779928ba 11-13,36,38
+tests/test_agents_guard_prod_readonly.py
+  s_79db0abe68b610::t_abc59c779928ba 11-14,119
+pyproject.toml
+  s_79db0abe68b610::t_a95a83fc505b99 172
+src/workgraph/agents/guard_pack.py
+  s_79db0abe68b610::t_587c1944801747 1-147,151-174,178-248,253-260,262-291,297-302,308-311,313-318
+  s_79db0abe68b610::t_80b1d0f01ff83c 249-252,261
+  s_79db0abe68b610::t_70e667021c9360 148-150,175-177,292-296
+  s_79db0abe68b610::t_4259ac5e61b7eb 303-307,312
+src/workgraph/agents/feedback.py
+  s_79db0abe68b610::t_70e667021c9360 180
+  s_79db0abe68b610::t_58d1271f234de9 64,181-182,197
+docs/architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
+  s_79db0abe68b610::t_a348a41f43f5ea 177-191
+docs/guard-pack.md
+  s_79db0abe68b610::t_5c0e795dea274c 1-76
+src/workgraph/agents/sync.py
+  s_79db0abe68b610::t_4259ac5e61b7eb 146
+  s_79db0abe68b610::t_6f5ffbc3a8c200 21
+src/workgraph/agents/guard.py
+  s_79db0abe68b610::t_486f70b61e73af 478,486-490
+mkdocs.yml
+  s_79db0abe68b610::t_f2747562821710 52
+docs/examples/guard-pack.example.json
+  s_79db0abe68b610::t_8471137840f04c 1-18
+src/workgraph/agents/guard_rules.py
+  s_79db0abe68b610::t_70e667021c9360 23-25
+  s_79db0abe68b610::t_739fc8713e6cf3 18-22,26,44,100,141-145,172,426
+tests/test_agents_guard_pack.py
+  s_79db0abe68b610::t_728b5bff56b277 252-257
+  s_79db0abe68b610::t_4259ac5e61b7eb 223-224,228-229,234-235,240-241,243-244
+  s_79db0abe68b610::t_80b1d0f01ff83c 58-62,193,249-250
+  s_79db0abe68b610::t_a659340fe0a457 1-56,64-192,194-207,209-222,225-227,230-233,237-239,242,245-248,251,258-282
+  s_79db0abe68b610::t_f847b098dbb531 57,63
+  s_79db0abe68b610::t_88240287a28644 208,236
+tests/test_no_company_names.py
+  s_79db0abe68b610::t_58f7978bd90cc4 1-6,10-79
+  s_79db0abe68b610::t_dc56688fe32044 7-9
+src/workgraph/agents/career/presence/model.py
+  s_79db0abe68b610::t_7b782094153162 137
+src/workgraph/agents/career/presence/settings.py
+  s_79db0abe68b610::t_246afe21cfa260 36
+src/workgraph/agents/health/status.py
+  s_79db0abe68b610::t_15a3ce191d8adb 329
+src/workgraph/agents/mcp_lazy.py
+  s_79db0abe68b610::t_f95b4def035be3 14,444,462,500,532
+src/workgraph/agents/mcp_scopes.py
+  s_79db0abe68b610::t_1648523fa55684 7-8,87
+src/workgraph/agents/projects.py
+  s_79db0abe68b610::t_4b79ed4780fbf5 617
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d54f62eb7700b50ecd979b80a99f5bb37325ff3",
+  "prompts": {},
+  "sessions": {
+    "s_79db0abe68b610": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0d9294e0-4456-419c-8708-c57195c8b4e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
