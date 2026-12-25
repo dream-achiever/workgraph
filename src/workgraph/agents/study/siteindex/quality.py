@@ -139,7 +139,10 @@ def cites(raw: str, url: str) -> list[tuple[str, str]]:
         m = _HREF.search(attrs)
         if not m:
             continue
-        u = urllib.parse.urljoin(url, _html.unescape(m.group(1).strip()))
+        try:
+            u = urllib.parse.urljoin(url, _html.unescape(m.group(1).strip()))
+        except ValueError:  # a link urllib refuses ("https://[https://x")
+            continue
         if not u.startswith(("http://", "https://")):
             continue
         h = _host(u)

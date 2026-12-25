@@ -39,7 +39,10 @@ def canonical(raw: str, url: str) -> str:
     h = _HREF.search(m.group(0)) if m else None
     if not h:
         return ""
-    c = norm_url(urllib.parse.urljoin(url, html.unescape(h.group(1).strip())))
+    try:
+        c = norm_url(urllib.parse.urljoin(url, html.unescape(h.group(1).strip())))
+    except ValueError:  # a canonical urllib refuses ("https://[https://x")
+        return ""
     me = norm_url(url)
     if c == me or not c.startswith(("http://", "https://")):
         return ""

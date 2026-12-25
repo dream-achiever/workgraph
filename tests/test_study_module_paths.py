@@ -122,8 +122,10 @@ def test_reader_fingerprint_survives_the_move(monkeypatch: pytest.MonkeyPatch) -
     so no goal page is re-read; any other fingerprint passes through."""
     from workgraph.agents.study.siteindex import reader
 
-    [(after, before)] = reader.SAME_READER.items()
+    after = "b7582e54c1b5"  # the move; later same-output edits map there too
+    before = reader.SAME_READER[after]
     assert before == "aa39caad7197"
+    assert set(reader.SAME_READER.values()) == {before}
     for fp, want in ((after, before), ("0123456789ab", "0123456789ab")):
         reader.version.cache_clear()
         monkeypatch.setattr(reader, "fingerprint", lambda _s, fp=fp: fp)

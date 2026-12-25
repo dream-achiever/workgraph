@@ -59,7 +59,12 @@ MODULES = (  # the moved files: an old path's spec is its alias (ADR-0110)
 # move: only its import lines changed. A new fingerprint would re-read every
 # goal page (~17.5k), so the moved code keeps the old one. Any later edit to a
 # MODULES file gives a new fingerprint and starts a re-read as before.
-SAME_READER = {"b7582e54c1b5": "aa39caad7197"}
+SAME_READER = {
+    "b7582e54c1b5": "aa39caad7197",
+    # extract.links skips a link urllib refuses (2026-12-25): such a page
+    # failed whole before, so no stored page's text changes; no re-read
+    "c3a0733a98c3": "aa39caad7197",
+}
 
 
 def _strip_docs(tree: ast.AST) -> ast.AST:

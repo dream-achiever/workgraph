@@ -195,7 +195,12 @@ def _soft_move(raw: str, host: str) -> str:
     for rx in (_META_REFRESH, _JS_MOVE):
         m = rx.search(raw)
         if m:
-            to = urllib.parse.urlsplit(urllib.parse.urljoin(f"https://{host}/", m[1]))
+            try:
+                to = urllib.parse.urlsplit(
+                    urllib.parse.urljoin(f"https://{host}/", m[1])
+                )
+            except ValueError:  # an address urllib refuses: no move
+                continue
             if to.hostname and is_move(host, to.hostname, to.path):
                 return bare(to.hostname)
     return ""

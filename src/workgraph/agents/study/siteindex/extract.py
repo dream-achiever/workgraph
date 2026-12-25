@@ -219,7 +219,7 @@ def doc_base(url: str, raw: str) -> str:
     m = _BASE.search(raw[:200_000])
     if not m:
         return url
-    base = urllib.parse.urljoin(url, _html.unescape(m.group(1).strip()))
+    base = join(url, _html.unescape(m.group(1).strip()))
     if not base.startswith(("http://", "https://")) or host_of(base) != host_of(url):
         return url
     return base
@@ -228,6 +228,15 @@ def doc_base(url: str, raw: str) -> str:
 _SCHEME_SLASH = re.compile(r"^(https?):/*(?=[^/])", re.I)
 _INNER_SCHEME = re.compile(r"https?:/", re.I)
 _BROKEN_SCHEME = re.compile(r"https?:/(?!/)", re.I)
+
+
+def join(base: str, href: str) -> str:
+    """``urljoin``, or "" for a link urllib refuses ("https://[https://x":
+    one such link on together.ai failed the whole page, 2026-12-25)."""
+    try:
+        return urllib.parse.urljoin(base, href)
+    except ValueError:
+        return ""
 
 
 def repair_href(href: str) -> str:
@@ -260,7 +269,7 @@ def links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
             continue
         if href.startswith(("mailto:", "javascript:", "tel:", "#")):
             continue
-        url = norm_url(urllib.parse.urljoin(base, href))
+        url = norm_url(join(base, href))
         if not url.startswith(("http://", "https://")) or not same_site(url, host):
             continue
         if _SKIP_LINK.search(urllib.parse.urlsplit(url).path):
@@ -284,7 +293,7 @@ def tag_links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
         href = repair_href(_html.unescape(m.group(1).strip()))
         if not href:
             continue
-        url = norm_url(urllib.parse.urljoin(base, href))
+        url = norm_url(join(base, href) or "/")
         if same_site(url, host) and _TAG_PATH.search(urllib.parse.urlsplit(url).path):
             out.setdefault(url, plain(inner)[:120])
         if len(out) >= 100:
@@ -472,7 +481,8 @@ def extract(url: str, raw: str) -> Extract:
     ][:MAX_ITEMS]
     m = _REL_NEXT.search(raw[:500_000])
     if m:
-        ex.next_url = norm_url(urllib.parse.urljoin(url, m.group(1) or m.group(2)))
+        nxt = join(url, m.group(1) or m.group(2))
+        ex.next_url = norm_url(nxt) if nxt else ""
     else:
         for u, t in ex.links:
             if re.match(
@@ -497,7 +507,7 @@ def extract(url: str, raw: str) -> Extract:
     ex.videos = list(dict.fromkeys(_IFRAME.findall(raw[:2_000_000])))[:20]
     f = _FEED.search(raw[:300_000])
     if f and (h := _HREF.search(f.group(0))):
-        ex.feed = urllib.parse.urljoin(url, _html.unescape(h.group(1)))
+        ex.feed = join(url, _html.unescape(h.group(1)))
     ex.kind = kind_of(url, ex.title, ex)
     from workgraph.agents.study.siteindex import courses as siteindex_courses
 

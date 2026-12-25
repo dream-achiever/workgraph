@@ -232,3 +232,30 @@ def test_the_report_names_each_stuck_sites_reason(
     out = doctor.report(paths, {"day": day, "stuck": sorted(rows)}).read_text()
     assert "- old.example.io: 8 failed (blocked 8); no longer read" in out
     assert f"- docs.example.org: 3 failed (short 3); {doctor.NEEDS_FIX}" in out
+
+
+# ------------------------------------------------- links urllib refuses
+def test_a_link_urllib_refuses_is_skipped_not_the_whole_page() -> None:
+    url = "https://www.example.ai/blog/coderforge-preview"
+    raw = _page(
+        "CoderForge",
+        f"<p>{LONG}</p><a href='https://[https://hf.example.co/datasets/x'>data</a>"
+        "<a href='/blog/other-post'>other</a>",
+    ).decode()
+    ex = extract(url, raw)  # raised ValueError("Invalid IPv6 URL") before
+    assert len(ex.text) >= 400
+    assert [u for u, _ in ex.links] == ["https://www.example.ai/blog/other-post"]
+
+
+BAD = "https://[https://hf.example.co/x"
+
+
+def test_a_refresh_or_canonical_urllib_refuses_is_ignored() -> None:
+    from workgraph.agents.study.siteindex import dedup
+
+    url = "https://www.example.ai/blog/p"
+    assert (
+        seed.refresh_target(url, f'<meta http-equiv="refresh" content="0;url={BAD}">')
+        == ""
+    )
+    assert dedup.canonical(f'<link rel="canonical" href="{BAD}">', url) == ""

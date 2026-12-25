@@ -459,7 +459,10 @@ def refresh_target(url: str, raw: str) -> str:
     m = _REFRESH.search(head) or _REFRESH_FIRST.search(head) or _QUARTO.search(head)
     if not m:
         return ""
-    target = norm_url(urllib.parse.urljoin(url, m.group(1)))
+    try:
+        target = norm_url(urllib.parse.urljoin(url, m.group(1)))
+    except ValueError:  # an address urllib refuses: not a forward
+        return ""
     return "" if target == url else target
 
 
