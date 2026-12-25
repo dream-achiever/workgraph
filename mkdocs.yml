@@ -233,6 +233,7 @@ nav:
           - "0110 Study sub-packages with a dependency direction and no cycles": architecture/adr/0110-study-sub-packages.md
           - "0111 The website index's page lifecycle is one state machine": architecture/adr/0111-siteindex-page-lifecycle.md
           - "0112 Job steps are checked for missing Python modules; model jobs wait for memory": architecture/adr/0112-job-step-imports-and-memory-gate.md
+          - "0113 Closed-loop improvement: scorecard tiers, not measured is not fine, calibrated judges": architecture/adr/0113-closed-loop-scorecard-tiers-and-calibrated-judges.md
       - Investigations:
           - Index: architecture/investigations/README.md
           - Investigation 001: architecture/investigations/investigation-001-hooks-and-idempotency.md

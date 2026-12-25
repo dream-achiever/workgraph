@@ -272,3 +272,80 @@ def test_cli_metrics_status_and_schedule(
     job = json.loads(run("schedule", "print"))
     assert job["requires"] == ["ac-power", "memory"]
     assert "--models" in job["steps"][0]["argv"]
+
+
+# ---------------------------------------------- tiers and not measured (ADR-0113)
+
+
+def _tiered(
+    values: list[float], tier: str, higher: bool = True
+) -> list[dict[str, Any]]:
+    return [r | {"tier": tier} for r in _rows(values, higher)]
+
+
+def test_tiers_read_from_toml_and_recorded(paths: HubPaths, tmp_path: Path) -> None:
+    root = tmp_path / "pkg"
+    _toml(
+        root / "a",
+        f'feature = "a"\n[[metrics]]\nentry = "{__name__}:good"'
+        '\nlower = ["errors"]\nguardrail = ["errors"]\nobserve = ["later"]\n',
+    )
+    (spec,) = mx.discover(paths, root)
+    assert spec.tier("errors") == "guardrail"
+    assert spec.tier("later") == "observe" and spec.tier("score") == "success"
+    res = mx.run(paths, [spec], now=NOW, with_models=False, version="abc")
+    assert {r["metric"]: r["tier"] for r in res.rows} == {
+        "errors": "guardrail",
+        "score": "success",
+    }
+
+
+def test_guardrail_any_worsening_is_a_regression_without_a_band() -> None:
+    # inside the success band (2 % of the mean): not a success regression ...
+    (t,) = mx.trends(_rows([0.0, 0.0, 0.0, 0.0, 0.005], higher=False))
+    assert not t.regression
+    # ... but a hard rule: one more leak than last run counts, from run two
+    (t,) = mx.trends(_tiered([0.0, 1.0], "guardrail", higher=False))
+    assert t.regression and t.tier == "guardrail"
+    (t,) = mx.trends(_tiered([1.0, 1.0], "guardrail", higher=False))
+    assert not t.regression  # still bad, not worse: the open item stays
+    (t,) = mx.trends(_tiered([2.0, 0.0], "guardrail", higher=False))
+    assert not t.regression
+
+
+def test_observe_tier_never_regresses_and_old_rows_are_success() -> None:
+    (t,) = mx.trends(_tiered([1, 1, 1, 1, 90], "observe", higher=False))
+    assert not t.regression and t.tier == "observe"
+    (t,) = mx.trends(_rows([0.8, 0.8, 0.8, 0.8, 0.5]))
+    assert t.tier == "success" and t.regression  # rows before tiers: unchanged
+    (t,) = mx.trends(_tiered([0.8, 0.8, 0.8, 0.8, 0.5], "bogus"))
+    assert t.tier == "success"
+
+
+def test_a_series_missing_from_its_features_latest_run_is_not_measured() -> None:
+    rows = _rows([0.8, 0.8, 0.8])
+    rows.append(rows[-1] | {"metric": "other", "at": "2026-11-20T18:45:00"})
+    elsewhere = rows[0] | {"feature": "g", "at": "2026-11-30T18:45:00"}
+    got = {(t.feature, t.metric): t for t in mx.trends([*rows, elsewhere])}
+    assert got["f", "m"].stale and not got["f", "other"].stale
+    assert not got["g", "m"].stale  # another feature's later run does not count
+
+
+def test_cli_status_groups_tiers_and_says_not_measured(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.__main__ import build_parser
+    from workgraph.agents.improve import cli
+
+    rows = _tiered([1, 1, 1, 1, 90], "observe", higher=False)
+    rows += [r | {"metric": "leaks"} for r in _tiered([0.0, 1.0], "guardrail", False)]
+    rows += [r | {"metric": "gone", "at": "2026-11-01T18:45:00"} for r in _rows([0.5])]
+    path = mx.metrics_path(paths)
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    args = build_parser().parse_args(["agents", "improve", "status"])
+    assert cli.cmd_improve(args, paths) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("REGRESSION  guardrail") and "leaks" in out[0]
+    assert "NOT MEASURED (was 0.5 at 2026-11-01)" in out[1]
+    assert out[2].startswith("observe") and "REGRESSION" not in out[2]

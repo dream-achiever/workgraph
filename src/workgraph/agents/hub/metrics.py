@@ -12,6 +12,8 @@ walking the package), and the developer adds their own for any repo in
     lower = ["unsourced_share"]   # names where lower is better
     models = false                # true: needs local models (scheduled runs)
     golden = "golden.toml"        # optional fixed samples, next to the toml
+    guardrail = ["leaks"]         # optional: hard rules, any worsening counts
+    observe = ["seconds"]         # optional: speed/cost, shown, never a regression
 
 An ``entry`` is ``fn(ctx: Context) -> {name: number | None}``; a ``run``
 command prints one JSON object of the same shape. ``None`` means "no data
@@ -23,6 +25,14 @@ hash of the golden set. ``status`` compares each metric's last value with the
 band of its previous ``WINDOW`` runs; a drop beyond the noise band is a
 **quality regression**, which opens a work item (as evolve does for a failing
 probe) unless one is already open.
+
+Three tiers, never merged into one score (ADR-0113): ``guardrail`` metrics
+are hard rules, so any worsening against the previous run is a regression
+(no noise band); ``success`` metrics (the default) use the band above;
+``observe`` metrics (speed, size, cost) are shown but never open a work item.
+A series that reported before and has no value in its feature's latest run
+is **not measured** (``stale``): status says so instead of showing its old
+value as if it still held.
 """
 
 from __future__ import annotations
@@ -49,6 +59,7 @@ MIN_HISTORY = 3  # runs needed before a drop can count as a regression
 REL_NOISE = 0.02  # the band is never narrower than 2 % of the mean
 ABS_NOISE = 0.01
 MANIFEST = "feature.toml"
+TIERS = ("guardrail", "success", "observe")  # display order
 
 
 def improve_dir(paths: HubPaths) -> Path:
@@ -73,10 +84,17 @@ class Spec:
     lower: tuple[str, ...] = ()
     models: bool = False
     golden: Path | None = None
+    guardrail: tuple[str, ...] = ()
+    observe: tuple[str, ...] = ()
 
     @property
     def label(self) -> str:
         return self.entry or self.run
+
+    def tier(self, name: str) -> str:
+        if name in self.guardrail:
+            return "guardrail"
+        return "observe" if name in self.observe else "success"
 
 
 @dataclass
@@ -117,6 +135,8 @@ def _specs_from(path: Path) -> list[Spec]:
                 lower=tuple(str(x) for x in raw.get("lower") or []),
                 models=bool(raw.get("models", False)),
                 golden=(path.parent / str(golden)) if golden else None,
+                guardrail=tuple(str(x) for x in raw.get("guardrail") or []),
+                observe=tuple(str(x) for x in raw.get("observe") or []),
             )
         )
     return out
@@ -259,6 +279,7 @@ def run(
                 "metric": name,
                 "value": round(value, 4),
                 "higher": name not in spec.lower,
+                "tier": spec.tier(name),
                 "commit": version,
                 "models": sorted(set(ctx.used_models)),
                 "inputs": {"golden": _sha(spec.golden)} if spec.golden else {},
@@ -284,6 +305,8 @@ class Trend:
     regression: bool
     best: float
     values: list[float]
+    tier: str = "success"
+    stale: bool = False  # no value in its feature's latest run: not measured
 
     def to_json(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -314,11 +337,16 @@ def trends(rows: list[dict[str, Any]], feature: str = "") -> list[Trend]:
         except (KeyError, TypeError, ValueError):
             continue
         series.setdefault((str(r.get("feature")), str(r.get("metric"))), []).append(r)
+    latest: dict[str, str] = {}  # feature -> time of its latest run
+    for (feat, _name), rs in series.items():
+        latest[feat] = max([latest.get(feat, ""), *(str(r.get("at")) for r in rs)])
     out = []
     for (feat, name), rs in sorted(series.items()):
         rs.sort(key=lambda r: str(r.get("at")))
         values = [float(r["value"]) for r in rs]
         higher = bool(rs[-1].get("higher", True))
+        tier = str(rs[-1].get("tier") or "success")
+        tier = tier if tier in TIERS else "success"
         last, prev = values[-1], values[:-1][-WINDOW:]
         mean = band = None
         regression = False
@@ -327,6 +355,10 @@ def trends(rows: list[dict[str, Any]], feature: str = "") -> list[Trend]:
             spread = statistics.pstdev(prev)
             band = max(2 * spread, REL_NOISE * abs(mean), ABS_NOISE)
             regression = last < mean - band if higher else last > mean + band
+        if tier == "guardrail" and prev:  # a hard rule: any worsening counts
+            regression = last < prev[-1] if higher else last > prev[-1]
+        elif tier == "observe":  # shown, escalated elsewhere, never a regression
+            regression = False
         out.append(
             Trend(
                 feat,
@@ -340,6 +372,8 @@ def trends(rows: list[dict[str, Any]], feature: str = "") -> list[Trend]:
                 regression,
                 max(values) if higher else min(values),
                 values[-10:],
+                tier,
+                str(rs[-1].get("at")) < latest[feat],
             )
         )
     return out

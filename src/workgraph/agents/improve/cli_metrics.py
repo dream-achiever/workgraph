@@ -72,6 +72,8 @@ def _metrics(args: argparse.Namespace, paths: HubPaths) -> int:
                 "feature": s.feature,
                 "metric": s.label,
                 "lower": list(s.lower),
+                "guardrail": list(s.guardrail),
+                "observe": list(s.observe),
                 "models": s.models,
                 "golden": str(s.golden or ""),
                 "from": str(s.source),
@@ -138,7 +140,11 @@ def _metrics(args: argparse.Namespace, paths: HubPaths) -> int:
 
 def _status(args: argparse.Namespace, paths: HubPaths) -> int:
     rows = mx.trends(mx.read(paths), args.feature)
-    rows.sort(key=lambda t: (not t.regression, t.feature, t.metric))
+    # regressions first, then the tiers in order: a guardrail is never mixed
+    # into the success numbers, and speed/cost metrics come last (ADR-0113)
+    rows.sort(
+        key=lambda t: (not t.regression, mx.TIERS.index(t.tier), t.feature, t.metric)
+    )
     if args.json:
         print(json.dumps([t.to_json() for t in rows], indent=2))
         return 0
@@ -152,9 +158,12 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
             if t.mean is not None
             else f"needs {mx.MIN_HISTORY + 1} runs"
         )
+        if t.tier == "guardrail":
+            band = f"no worse than last ({t.values[-2] if t.runs > 1 else '-'})"
         flag = "REGRESSION  " if t.regression else ""
+        last = f"NOT MEASURED (was {t.last} at {t.at[:10]})" if t.stale else t.last
         print(
-            f"{flag}{t.feature:16} {t.metric:26} {arrow} last {t.last:<8} "
+            f"{flag}{t.tier:9} {t.feature:16} {t.metric:26} {arrow} last {last:<8} "
             f"band {band:18} best {t.best}  runs {t.runs}"
         )
     return 0

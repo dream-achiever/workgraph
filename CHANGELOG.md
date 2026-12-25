@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.188.0] - 2026-12-25
+
+- feat(improve): add metric tiers, a not-measured status and an uncalibrated-reviewer note (ADR-0113)
+
 ## [0.187.3] - 2026-12-25
 
 - fix(siteindex): read the run clock and keep the planner name through run.py after the site-loop split

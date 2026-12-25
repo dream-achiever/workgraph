@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,42 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve.config import evolve_dir
 from workgraph.agents.evolve.store import TRACKED
 from workgraph.state import write_text_atomic
+
+CALIBRATE_LAST = 8  # kept ideas whose review scores must differ at least once
+DECISION_DAYS = 14  # a proposal older than this is over its decision budget
+
+
+def calibration(ideas: dict[str, Any], last: int = CALIBRATE_LAST) -> str:
+    """A note when the reviewer's value score stopped telling ideas apart.
+
+    A judge that gives every idea the same score is not calibrated: its score
+    is advisory, and ranking by it is a guess (ADR-0113)."""
+    scored: list[tuple[str, str, int]] = []
+    for i in ideas.values():
+        review = i.get("review") if isinstance(i, dict) else None
+        try:
+            value = int((review or {}).get("value") or 0)
+        except (TypeError, ValueError):
+            continue
+        if value:
+            scored.append((str(i.get("created") or ""), str(i.get("id")), value))
+    recent = sorted(scored)[-last:]
+    values = {v for _c, _i, v in recent}
+    if len(recent) < last or len(values) != 1:
+        return ""
+    return (
+        f"The reviewer gave all of the last {len(recent)} kept ideas value "
+        f"{values.pop()}/5, so its score does not tell them apart: treat it as "
+        "advisory (not calibrated) and rank by how often an idea came back "
+        "(seen) and by the facts it cites."
+    )
+
+
+def _age(created: Any, day: str) -> int | None:
+    try:
+        return (dt.date.fromisoformat(day) - dt.date.fromisoformat(str(created))).days
+    except ValueError:
+        return None
 
 
 def reports_dir(paths: HubPaths) -> Path:
@@ -120,11 +157,25 @@ def render(run: dict[str, Any], ideas: dict[str, Any]) -> str:
     waiting = [i for i in ideas.values() if i.get("status") == "proposed"]
     if waiting:
         lines += ["## Waiting for your decision", ""]
+        note = calibration(ideas)
+        if note:
+            lines += [note, ""]
+        over = 0
         for i in sorted(waiting, key=lambda x: (-int(x.get("seen", 1)), x["id"])):
+            age = _age(i.get("created"), str(run.get("day") or ""))
+            over += age is not None and age > DECISION_DAYS
             lines.append(
                 f"- {i['id']} [{i.get('track', 'product')}] "
-                f"(seen {i.get('seen', 1)}x): {i['title']}"
+                f"(seen {i.get('seen', 1)}x"
+                + (f", waiting {age} days" if age is not None else "")
+                + f"): {i['title']}"
             )
+        if over:
+            lines += [
+                "",
+                f"{over} idea(s) waited longer than {DECISION_DAYS} days: accept or "
+                "reject them, or they stay parked and only `seen` grows.",
+            ]
         lines.append("")
     if run["ideas"]["dropped"] or run["ideas"]["duplicates"]:
         lines += ["## Not kept", ""]

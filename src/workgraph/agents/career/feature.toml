@@ -5,10 +5,12 @@ feature = "agents.career"
 [[metrics]]
 entry = "workgraph.agents.career.metrics:brag_metrics"
 lower = ["unsourced_share"]
+guardrail = ["unsourced_share"]  # a number no evidence has: a hard rule (ADR-0113)
 
 [[metrics]]
 entry = "workgraph.agents.career.metrics:debrief_metrics"
 lower = ["bank_leaks"]
+guardrail = ["bank_leaks"]  # a company name leaking into the bank: a hard rule
 
 [[metrics]]
 entry = "workgraph.agents.career.metrics:mock_metrics"
