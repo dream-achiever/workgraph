@@ -11,8 +11,11 @@ ledger (``~/.agents/health/issues.json``) remembers each issue across runs:
                 (``workgraph agents health fixed ID``);
 * ``reopened``  seen again after it was marked fixed: the fix did not hold;
 * ``quiet``     closed by the evidence: a later pass of the same check, ok
-                runs since, or not seen for ``QUIET_DAYS`` days (``closed_by``
-                says which, ``closed_at`` when the evidence is from).
+                runs since (one is enough for a failed run's own issue: the
+                job's next ok run is its pass), the failure being over (a
+                stopped job back), or not seen for ``QUIET_DAYS`` days
+                (``closed_by`` says which, ``closed_at`` when the evidence is
+                from). Only a sighting after that evidence opens it again.
 
 Every issue has a type (:data:`TYPES`), data per issue kind, never a model's
 guess: ``defect`` (workgraph is broken), ``environment`` (the outside world:
@@ -92,6 +95,9 @@ class Found:
     sig: str = ""  # text the id is made from (default: ``text``)
     key: str = ""  # exact id key, not normalised (a fingerprint's hex survives)
     type: str = ""  # defect | environment | decision; "" = by kind (type_of)
+    # from a failed or incomplete run of the job: its next ok run closes it
+    run: bool = False
+    back: dt.datetime | None = None  # the failure is over since (a job back)
     # a grouped issue: which older ledger entries it stands for (quieted)
     replaces: Callable[[Entry], bool] | None = field(
         default=None, compare=False, repr=False
@@ -124,6 +130,7 @@ class Entry:
     type: str = ""  # defect | environment | decision ("" in old ledgers)
     closed_by: str = ""  # why the evidence closed it (state quiet)
     closed_at: str = ""  # when that evidence is from
+    run: bool = False  # a failed run's issue: one ok run after it closes it
 
 
 def ledger_file(paths: HubPaths) -> Path:
@@ -191,6 +198,7 @@ def update(
     -> (step, time) of each passed check, e.g. the release quality gate)
     close an issue of that step at once: the check covers it whole."""
     contained = contained or {}
+    _mark_runs(ledger, found)
     _verify(ledger, found, now, ok_runs or {}, live or set(), passes or {})
     changed: list[Entry] = []
     created: list[Entry] = []
@@ -205,21 +213,31 @@ def update(
             created.append(e)
         is_new_sighting = last > e.last
         e.type = type_of(f.name, f.type)
+        e.run = e.run or f.run
         e.seen = max(e.seen, f.count)
         e.last = max(e.last, last)
         if e.state == "fixed" and last > e.fixed_at:  # seen after the fix
             _move(e, "reopened", now)
             changed.append(e)
-        elif e.state == "quiet" and is_new_sighting:
+        # a sighting older than the evidence that closed it (ok runs after
+        # it) is the same failure, not a new one
+        elif e.state == "quiet" and is_new_sighting and last >= e.closed_at:
             _move(e, "open", now)
             changed.append(e)
         if f.id in contained and e.state in ("open", "reopened"):
             e.fix = contained[f.id]
             _move(e, "contained", now)
+        if f.back is not None and e.state in CLOSABLE:
+            _close(e, now, f"back at {f.back:%m-%d %H:%M}", _stamp(f.back))
     for e in created:  # first seen now, but its check already passed since
         passed = _passed(e, (passes or {}).get(e.feature) or [], e.last)
+        oks = [t for t in _oks(ok_runs or {}, e) if t > e.last]
+        if e.state not in CLOSABLE:
+            continue
         if passed:
             _close(e, now, f"{passed[0]} passed", passed[1])
+        elif e.run and oks:
+            _close(e, now, "1 ok run since", oks[0])
     changed = [e for e in changed if e.state != "quiet"]
     _fold(ledger, found, now)
     _relabel(ledger, found, now)
@@ -259,6 +277,20 @@ def _relabel(ledger: dict[str, Entry], found: list[Found], now: dt.datetime) -> 
             _close(e, now, f"now filed as {f.name} ({f.id})", _stamp(f.last))
 
 
+def _mark_runs(ledger: dict[str, Entry], found: list[Found]) -> None:
+    """Which issues came from failed runs (``Found.run``). An older ledger
+    entry of the same feature and cause name is one too: its text was taken
+    from a run before the flag was kept (a0310b, 2026-12-25)."""
+    runs = {(f.feature, f.name) for f in found if f.run}
+    for e in ledger.values():
+        if (e.feature, e.name) in runs:
+            e.run = True
+
+
+def _oks(ok_runs: dict[str, list[dt.datetime]], e: Entry) -> list[str]:
+    return sorted(_stamp(t) for t in ok_runs.get(e.feature) or [])
+
+
 def _verify(
     ledger: dict[str, Entry],
     found: list[Found],
@@ -275,15 +307,16 @@ def _verify(
         if e.name in live and f is None and e.state in ACTIVE:
             _close(e, now, "gone from the check", _stamp(now))
             continue
-        oks = sorted(_stamp(t) for t in ok_runs.get(e.feature) or [])
+        oks = _oks(ok_runs, e)
         last = max(e.last, _stamp(f.last)) if f else e.last
         passed = _passed(e, passes.get(e.feature) or [], last)
         if e.state in CLOSABLE and last:
             after = [t for t in oks if t > last]
             if passed:
                 _close(e, now, f"{passed[0]} passed", passed[1])
-            elif len(after) >= VERIFY_RUNS:
-                _close(e, now, f"{len(after)} ok runs since", after[VERIFY_RUNS - 1])
+            elif len(after) >= (need := 1 if e.run else VERIFY_RUNS):
+                runs = f"{len(after)} ok run{'s' if len(after) > 1 else ''}"
+                _close(e, now, f"{runs} since", after[need - 1])
         elif e.state == "fixed" and e.fixed_at and not e.note.endswith(VERIFIED):
             after = [t for t in oks if t > e.fixed_at]
             seen_since = f is not None and _stamp(f.last) > e.fixed_at

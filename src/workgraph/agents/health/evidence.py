@@ -49,6 +49,7 @@ class Run:
     remedy: str = ""
     contract: list[dict[str, str]] = field(default_factory=list)  # broken outputs
     gaps: list[str] = field(default_factory=list)  # expected inputs missing
+    log: str = ""  # an incomplete run's log output (its steps kept no tail)
 
     @property
     def finish(self) -> dt.datetime:
@@ -198,6 +199,8 @@ def attach_ends(runs: list[Run], blocks: list[Block]) -> None:
         if r.status == "failed" and not r.tail:
             bad = next((b for b in mine if b.exit), mine[-1])
             r.tail = bad.body[-4000:]
+        if r.status == "incomplete":
+            r.log = "\n".join(b.body for b in mine)[-4000:]
 
 
 def evidence(paths: HubPaths, since: dt.datetime) -> tuple[list[Run], list[Block]]:

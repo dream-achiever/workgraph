@@ -16,6 +16,7 @@ from collections.abc import Iterable
 
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.evidence import Run
+from workgraph.agents.schedule import remedies
 
 # the first word of a deferral (``<kind>: <why>``): a precondition kind of
 # schedule/conditions.py, or a hold the dispatcher records
@@ -46,19 +47,37 @@ def skip_kind(reason: str) -> str:
     return kind if kind in SKIP_REASONS else ""
 
 
+def offline(log: str) -> bool:
+    """The run's own output says the network failed (the built-in ``network``
+    remedies row: DNS, unreachable, timed out)."""
+    return any(
+        row["name"] == "network" and remedies._row_hits(row, log)
+        for row in remedies.BUILTIN
+    )
+
+
 def incomplete(runs: Iterable[Run]) -> list[Cause]:
+    """One cause per broken output. A run whose log shows the network failed
+    is ``environment`` (career-presence 2026-12-25 03:04: a wake with a route
+    but no DNS left the preview stale). ``also``: the grid cell's text for the
+    same output (``checks.daily_job``), so the two are one issue."""
     out = []
     for r in runs:
         if r.status != "incomplete":
             continue
+        net = offline(r.log)
         for b in r.contract:
+            cause = str(b.get("cause") or "output-missing")
             out.append(
                 Cause(
                     r.start.date(),
                     r.start,
                     r.job,
-                    str(b.get("cause") or "output-missing"),
+                    cause,
                     f"{b.get('path')}: {b.get('why')}",
+                    run=True,
+                    type="environment" if net else "",
+                    also=f"{b.get('cause')}: {b.get('path')}",
                 )
             )
     return out

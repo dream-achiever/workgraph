@@ -127,7 +127,10 @@ def test_status_has_a_row_per_job_and_names_the_exact_error(tmp_path: Path) -> N
     assert "mcp.server.experimental.task_scope" in mid.text and mid.count == 1
     assert leads.state == "FAIL"
     table = status.render_table(st)
-    assert mid.id in table and "career-leads" in table
+    assert "career-leads" in table
+    # the 21:50 retry passed: a failed run's issue closes on the next ok run
+    assert st.ledger[mid.id].state == "quiet"
+    assert st.ledger[mid.id].closed_by == "1 ok run since"
     detail = status.render_feature(st, "career-leads")
     assert f"[{mid.id}]" in detail and "error: ModuleNotFoundError" in detail
     assert "fix:   automatic: the runner runs the step again once" in detail

@@ -27,6 +27,14 @@ BLOCK_CAUSES = ("http-429-loop", "false-offline")
 _DEAD = re.compile(r"sites: ([a-z0-9.-]+\.[a-z]{2,}): cannot resolve")
 _429_HOST = re.compile(r"(?:https?://([^/\s:]+)[^\n]*?)?HTTP (?:Error )?429")
 _ERROR_LINE = re.compile(r"\w*(?:Error|Exception)\b[^\n]*|\[timed out after \d+s\]")
+# a line that reports success is never the cause of a failure
+_SAYS_OK = re.compile(r"\b(?:OK|ok|passed|PASSED|no leaks found)\b")
+# a line that says something failed, when no Error/Exception line names it
+_SAYS_FAILED = re.compile(
+    r"\b(?:blocked|fail(?:ed|s|ure)?|FAIL(?:ED)?|denied|refused|fatal|"
+    r"cannot|can't|not found|missing|rejected?)\b",
+    re.I,
+)
 
 
 _STAMP = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\]")
@@ -69,6 +77,9 @@ class Cause:
     name: str  # remedies row name, or "unknown"
     evidence: str
     remedy: str = ""
+    run: bool = False  # from a failed or incomplete run (its next ok run closes it)
+    type: str = ""  # issue type when the evidence decides it (issues.TYPES)
+    also: str = ""  # a grid cell's text that stands for the same failure
 
     @property
     def key(self) -> str:
@@ -81,6 +92,11 @@ def _evidence(tail: str) -> str:
         return str(hits[-1]).strip()[:200]
     # a line with no letter or digit (``` fences, ---) says nothing
     lines = [ln.strip() for ln in tail.splitlines() if any(c.isalnum() for c in ln)]
+    if lines and _SAYS_OK.search(lines[-1]):
+        # a later check passed after the real error (kit-refresh 2026-12-25:
+        # "check_test_inventory: OK" after ggshield's "Commit blocked")
+        not_ok = [ln for ln in lines if not _SAYS_OK.search(ln)]
+        lines = [ln for ln in not_ok if _SAYS_FAILED.search(ln)] or not_ok or lines
     return lines[-1][:200] if lines else "(no output kept)"
 
 
@@ -113,6 +129,7 @@ def failed_runs(paths: HubPaths, runs: list[Run]) -> list[Cause]:
                 name,
                 _evidence(r.tail),
                 found.remedy if found else "",
+                run=True,
             )
         )
     return out
@@ -147,6 +164,7 @@ def timeout_loops(paths: HubPaths, runs: list[Run]) -> list[Cause]:
                 + (f" ({limit.group(1)}s)" if limit else "")
                 + f", {got[0].start:%Y-%m-%d %H:%M} to {last.start:%H:%M}",
                 row.remedy if row else "",
+                run=True,
             )
         )
 

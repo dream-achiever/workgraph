@@ -154,6 +154,7 @@ def _network(reasons: list[str]) -> bool:
     return any(
         d.startswith("network")
         and "no default route" not in d
+        and "no DNS answer" not in d
         and "(it failed for that)" not in d
         for d in reasons
     )

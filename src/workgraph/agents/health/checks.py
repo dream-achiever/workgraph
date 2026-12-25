@@ -41,6 +41,8 @@ class Cell:
     status: str  # pass | fail | skip | pending
     why: str = ""
     notes: list[str] = field(default_factory=list)
+    back: dt.datetime | None = None  # ``why`` is over since (a stopped job back)
+    by_run: bool = False  # the run's own issue covers it (an incomplete run)
 
 
 @dataclass
@@ -232,7 +234,7 @@ def daily_job(ctx: Ctx, day: dt.date, job: str) -> Cell:
     half = [r for r in mine if r.status == "incomplete" and r.contract]
     if half and not good:  # ran, but left a declared output broken (ADR-0104)
         b = half[-1].contract[0]
-        return Cell(job, day, "fail", f"{b.get('cause')}: {b.get('path')}")
+        return Cell(job, day, "fail", f"{b.get('cause')}: {b.get('path')}", by_run=True)
     if good:
         return Cell(job, day, "pass", f"ran at {_hhmm(good[0].start)}")
     fails = _failed_runs(ctx, day, job)
@@ -259,9 +261,11 @@ def scheduler(ctx: Ctx, day: dt.date) -> Cell:
         ctx.runs, ctx.jobs, day, ctx.now, not ctx.office(day), OWN_ROWS
     )
     notes += waits.held_while_online(ctx.runs, ctx.blocks, ctx.jobs, day)
-    notes += liveness.stopped(ctx.runs, ctx.jobs, day)
+    stops = liveness.stops(ctx.runs, ctx.jobs, day)
+    notes += [line for line, _ in stops]
     if notes:
-        return Cell("scheduler", day, "fail", notes[0], notes)
+        back = dict(stops).get(notes[0])  # the first note is a job back now
+        return Cell("scheduler", day, "fail", notes[0], notes, back=back)
     return Cell("scheduler", day, "pass", "no long waits or misses")
 
 

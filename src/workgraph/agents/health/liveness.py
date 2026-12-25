@@ -38,6 +38,7 @@ SILENT_MIN = 180  # minutes with no start at all while awake
 SILENT_EVERY_MAX = 60  # only interval jobs this often make silence a fault
 LOOK_BACK = dt.timedelta(hours=26)
 _SEC = re.compile(r"sec = (\d+)")
+BACK = re.compile(r", back at \d\d-\d\d \d\d:\d\d$")  # stopped(): the job ran again
 
 
 def _watched(job: Job) -> bool:
@@ -103,13 +104,26 @@ def stopped(
     """One line per interval job that stopped running (on ``day`` if given:
     the ticks that prove it started that day; ``open_only``: not running
     again yet)."""
+    return [line for line, _ in stops(runs, jobs, day, open_only)]
+
+
+def stops(
+    runs: list[Run],
+    jobs: dict[str, Job],
+    day: dt.date | None = None,
+    open_only: bool = False,
+) -> list[tuple[str, dt.datetime | None]]:
+    """``stopped`` lines with when the job ran again (None: not yet)."""
     out = []
     for name, job, last, late, nxt in _gaps(runs, jobs, day, open_only):
         back = f", back at {nxt:%m-%d %H:%M}" if nxt else ""
         out.append(
-            f"{name} stopped running (every {job.every_minutes} min): no run "
-            f"after {last.start:%m-%d %H:%M} while {len(late)} other job "
-            f"run(s) started, the last at {late[-1]:%m-%d %H:%M}{back}"
+            (
+                f"{name} stopped running (every {job.every_minutes} min): no run "
+                f"after {last.start:%m-%d %H:%M} while {len(late)} other job "
+                f"run(s) started, the last at {late[-1]:%m-%d %H:%M}{back}",
+                nxt,
+            )
         )
     return out
 

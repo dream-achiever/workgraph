@@ -62,6 +62,34 @@ def _tcp(host: str, port: int) -> str:
     return "unreachable"
 
 
+# public names that always resolve while the internet works
+DNS_NAMES = ("one.one.one.one", "dns.google")
+
+
+def _dns() -> str:
+    """``""`` when any of :data:`DNS_NAMES` resolves within
+    ``CHECK_TIMEOUT_S``, else ``"no DNS answer"``. A wake brings the route up
+    before DNS answers: career-presence ran at 03:04 on 2026-12-25 with a
+    default route and got ``nodename nor servname provided``."""
+    import threading
+
+    got: list[bool] = []
+
+    def ask() -> None:
+        for name in DNS_NAMES:
+            try:
+                socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)
+            except OSError:
+                continue
+            got.append(True)
+            return
+
+    t = threading.Thread(target=ask, daemon=True)
+    t.start()
+    t.join(CHECK_TIMEOUT_S)
+    return "" if got else "no DNS answer"
+
+
 def _power() -> tuple[bool, bool]:
     from workgraph.agents.hub.model_policy import power_state
 
@@ -89,6 +117,8 @@ class Probes:
     power: Callable[[], tuple[bool, bool]] = _power  # (ac, low_power)
     idle: Callable[[], float | None] = _idle
     memory: Callable[[], int | None] = _memory  # bytes free now; None = unknown
+    # "" when names resolve; looked up at call time so tests can stub _dns
+    dns: Callable[[], str] = field(default=lambda: _dns())
 
 
 def _route_networks(table: str) -> list[ipaddress.IPv4Network]:
@@ -121,7 +151,10 @@ def check(req: str, probes: Probes) -> str:
     kind, _, arg = req.partition(":")
     if kind == "network":
         table = probes.routes()
-        return "" if has_default_route(table) or not table else "no default route"
+        if table and not has_default_route(table):
+            return "no default route"
+        # a route is not the internet: right after a wake DNS may not answer
+        return probes.dns() if table else ""
     if kind == "route":
         want = ipaddress.IPv4Network(arg, strict=False)
         for net in _route_networks(probes.routes()):

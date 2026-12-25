@@ -25,9 +25,10 @@ from typing import Any
 from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
+from workgraph.agents.health import liveness
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
-from workgraph.agents.health.issues import Found, normalise
+from workgraph.agents.health.issues import Entry, Found, normalise
 from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
@@ -85,6 +86,7 @@ def from_causes(causes: list[Cause]) -> list[Found]:
     out = []
     for (job, name, _), cs in groups.items():
         cs.sort(key=lambda c: c.at)
+        cells = {c.also for c in cs if c.also}
         out.append(
             Found(
                 job,
@@ -95,17 +97,29 @@ def from_causes(causes: list[Cause]) -> list[Found]:
                 cs[-1].at,
                 f"~/Library/Logs/workgraph/jobs/{cs[-1].job}.log",
                 cs[-1].remedy,
+                type=cs[-1].type,
+                run=any(c.run for c in cs),
+                replaces=_cell_issue(job, cells) if cells else None,
             )
         )
     return out
+
+
+def _cell_issue(job: str, cells: set[str]) -> Callable[[Entry], bool]:
+    """The grid's ``<feature>-missing`` issue for the same broken output: one
+    issue for one cause (career-presence 17ea2c and d9a37d, 2026-12-25)."""
+    return lambda e: (
+        e.feature == job and e.name.endswith("-missing") and e.text in cells
+    )
 
 
 def from_cells(cells: list[Cell]) -> list[Found]:
     """Days whose real result was missing (the health grid's ❌)."""
     groups: dict[tuple[str, str], list[Cell]] = {}
     for c in cells:
-        if c.status == "fail":
-            groups.setdefault((c.feature, normalise(c.why)), []).append(c)
+        # by_run: the run's own issue (contracts.incomplete) says it already
+        if c.status == "fail" and not c.by_run:
+            groups.setdefault((c.feature, normalise(_sig(c.why))), []).append(c)
     out = []
     for (feature, _), cs in groups.items():
         cs.sort(key=lambda c: c.day)
@@ -121,9 +135,25 @@ def from_cells(cells: list[Cell]) -> list[Found]:
                 first,
                 last,
                 f"days {days}; grid: ~/.agents/pending/health.md",
+                sig=_sig(cs[-1].why),
+                back=cs[-1].back,
+                replaces=_same_cell(feature, cs[-1].why),
             )
         )
     return out
+
+
+def _same_cell(feature: str, why: str) -> Callable[[Entry], bool]:
+    """An older issue of the same cell filed with "back at ..." in its id
+    (before ``_sig``; scheduler 2ed5e7, 2026-12-25)."""
+    name, key = f"{feature}-missing", normalise(_sig(why))
+    return lambda e: e.name == name and normalise(_sig(e.text)) == key
+
+
+def _sig(why: str) -> str:
+    """A cell's text without "back at ...": a stopped job that came back is
+    the same issue as while it was stopped (liveness.stopped)."""
+    return liveness.BACK.sub("", why)
 
 
 # ------------------------------------------------------------ deep checks

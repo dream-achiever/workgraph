@@ -27,6 +27,17 @@ def _hub_never_uses_real_home(
 
 
 @pytest.fixture(autouse=True)
+def _schedule_network_check_never_asks_real_dns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A ``requires network`` check resolves public names (conditions._dns);
+    tests say DNS answers unless they inject ``Probes(dns=...)``."""
+    from workgraph.agents.schedule import conditions
+
+    monkeypatch.setattr(conditions, "_dns", lambda: "")
+
+
+@pytest.fixture(autouse=True)
 def _feature_log_in_a_sandbox(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

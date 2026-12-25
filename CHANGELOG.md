@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.1] - 2026-12-25
+
+- fix(health): close issues on a later pass, skip OK lines as causes, close scheduler gaps that are back, merge incomplete-run issues and require DNS for network jobs
+
 ## [0.184.0] - 2026-12-25
 
 - feat(cli): generate the command reference, lint the command tree against a shrinking baseline, replay known command lines, and accept --feature/--host/--company/--repo/--concept/--max-sites aliases
