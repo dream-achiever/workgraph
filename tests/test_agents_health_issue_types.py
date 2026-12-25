@@ -310,3 +310,30 @@ def test_the_renderer_treats_a_site_block_as_an_expected_read_error() -> None:
 
     blocked = ReadError("blocked", "the site showed a bot check")
     assert isinstance(blocked, siteindex_render.PAGE_ERRORS)
+
+
+def test_an_issue_filed_under_an_old_cause_name_is_closed_by_the_new_name() -> None:
+    """2026-12-25: resolution-learning's missing jsonschema was first filed as
+    login-expired (a 401 earlier in the traceback); after the remedies table got
+    missing-python-module the old issue stayed open beside the right one."""
+    text = "ModuleNotFoundError: No module named 'jsonschema'"
+    old = Found("resolution-learning", "login-expired", text, 17, NOW, NOW)
+    led: dict[str, issues.Entry] = {}
+    issues.update(led, [old], NOW)
+    later = NOW + dt.timedelta(hours=1)
+    new = Found("resolution-learning", "missing-python-module", text, 17, NOW, NOW)
+    other = Found("study", "missing-python-module", text, 1, NOW, NOW)
+    issues.update(led, [new, other], later)
+    e = led[old.id]
+    assert e.state == "quiet"
+    assert e.closed_by == f"now filed as missing-python-module ({new.id})"
+    assert led[new.id].state == "open"
+    # another feature's issue with the same text is not touched
+    unrelated = Found("brief", "login-expired", text, 1, NOW, NOW)
+    issues.update(led, [unrelated], later)
+    issues.update(led, [new], later + dt.timedelta(minutes=5))
+    assert led[unrelated.id].state == "open"
+    # seen again under the old name: open again
+    again = Found("resolution-learning", "login-expired", text, 18, later, later)
+    issues.update(led, [again], later + dt.timedelta(hours=1))
+    assert led[old.id].state == "open"

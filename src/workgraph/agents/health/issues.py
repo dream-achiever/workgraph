@@ -222,6 +222,7 @@ def update(
             _close(e, now, f"{passed[0]} passed", passed[1])
     changed = [e for e in changed if e.state != "quiet"]
     _fold(ledger, found, now)
+    _relabel(ledger, found, now)
     quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
     for e in ledger.values():
         if e.state in CLOSABLE and e.last < quiet_before:
@@ -240,6 +241,22 @@ def _fold(ledger: dict[str, Entry], found: list[Found], now: dt.datetime) -> Non
         for e in ledger.values():
             if e.state in CLOSABLE and e.id not in here and f.replaces(e):
                 _close(e, now, f"folded into {f.name}", _stamp(f.last))
+
+
+def _relabel(ledger: dict[str, Entry], found: list[Found], now: dt.datetime) -> None:
+    """A failure this run files under another cause name (the remedies table
+    got a better row) quiets its issue under the old name: same feature, same
+    error text. 2026-12-25: resolution-learning's ``No module named
+    'jsonschema'`` stayed open as login-expired next to missing-python-module.
+    A new sighting under the old name opens it again."""
+    here = {f.id for f in found}
+    now_named = {(f.feature, normalise(f.text[:300])): f for f in found}
+    for e in ledger.values():
+        if e.state not in CLOSABLE or e.id in here:
+            continue
+        f = now_named.get((e.feature, normalise(e.text)))
+        if f is not None and f.name != e.name:
+            _close(e, now, f"now filed as {f.name} ({f.id})", _stamp(f.last))
 
 
 def _verify(

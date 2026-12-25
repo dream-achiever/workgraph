@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.182.2] - 2026-12-25
+
+- fix(health): close an issue left under an old cause name when the same failure is now filed under a new one
+
 ## [0.182.1] - 2026-12-25
 
 - fix(schedule): do not report a job step as broken when uv cannot reach the package index
