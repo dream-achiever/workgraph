@@ -14,12 +14,10 @@ A scheduled run touches ``SITES_PER_TICK`` sites for at most
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import datetime as dt
 import sqlite3
 import time
 from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +25,9 @@ from workgraph import clock, featurelog
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.feeds import Fetch
-from workgraph.agents.study.learnsites import sites
+from workgraph.agents.study.learnsites import sites  # noqa: F401 (tests patch it)
 from workgraph.agents.study.siteindex import (
     crawl,
-    planner,
     practice,
     run_goal,
     signin,
@@ -262,8 +259,6 @@ def run(
     ``site_parallel_sites`` when the run reads the web itself, else 1 = one
     after the other). One thread per site, never two on one site; each
     site's requests stay ``pause`` apart (``siteindex_turns``)."""
-    from workgraph.agents.study.siteindex import outage
-    from workgraph.agents.study.siteindex import turns as siteindex_turns
 
     today = today or clock.today()
     home = home or Path.home()
@@ -352,237 +347,42 @@ def run(
             for site in again:  # filled during the first pass
                 yield site, True
 
-        turns = siteindex_turns.Turns(lanes > 1)
-        if renderer is not None and turns.on:
-            renderer.outside = turns.outside  # browser waits let the lock go
-        pool = ThreadPoolExecutor(lanes, "site") if turns.on else None
-        running: dict[Future[dict[str, Any]], dict[str, Any]] = {}
+        from types import SimpleNamespace
 
-        def started() -> int:
-            return len(out["sites"]) + sum(
-                1 for j in running.values() if j["s"]["host"] not in out["sites"]
-            )
+        from workgraph.agents.study.siteindex import run_sites
 
-        def close_between() -> None:
-            if not running:  # another site may be using the browser
-                between_sites()
-
-        def prepare(s: dict[str, Any], second: bool) -> dict[str, Any] | None:
-            """Everything before a site's crawl (sign-in gate, fetchers); None
-            when the site waits. Runs on the main thread."""
-            nonlocal slot_used
-            if picked.get(s["host"]) == "skip":  # as gate, before any session
-                out["skipped"].append(s["host"])  # read (that may need a browser)
-                return None
-            if (
-                skip_done
-                and not second
-                and not s.get("fresh")  # a new bookmark is read today
-                and _ran_today(paths, s["host"], today.isoformat())
-            ):
-                if goal_unlimited and _more_goal(paths, s["host"], today):
-                    again.append(s)
-                return None
-            signed = s["url"].startswith("https://") and is_signed(home, s["host"])
-            base = get or fetch
-            space = turns.spaced(pause)  # one site's requests, pause apart
-            base = space(base)
-            g = (
-                sites.signed_fetch({"url": s["url"]}, log, base=base, live=live)
-                if signed and get is None
-                else base
-            )
-            if signed and account:
-                with store.connect(paths, s["host"]) as con:
-                    checked = store.get_meta(con, "account")
-                if not checked or checked == "other":  # signed in again?
-                    got = signin.check(paths, s, account, g, log)
-                    log(f"site {s['host']}: account check: {got}")
-            if signin_first:
-                state = signin.gate(
-                    paths, s, bool(signed), base, g, account, today.isoformat()
-                )
-                if state in ("needs", "skip"):
-                    out["waiting" if state == "needs" else "skipped"].append(s["host"])
-                    return None  # signed in first: a site with sign-in waits for you
-                signed = state == "signed"
-                if not signed:
-                    g = base
-            else:
-                with store.connect(paths, s["host"]) as con:
-                    store.set_meta(
-                        con,
-                        "signin",
-                        {"signed": bool(signed), "day": today.isoformat()},
-                    )
-            left = max(0.1, (deadline - time.monotonic()) / 60)
-            if s.get("slot") and not slot_used:
-                slot_used = True  # the sites after it get the rest
-                left = min(left, NEW_SLOT_S / 60)
-            if renderer is not None:
-                g = renderer.wrap(s, g)
-            cond = _conditional(s, g, renderer) if get is None and not signed else None
-            if cond is not None:
-                cond = space(cond)
-            n = planner.pages_for(s, pages)
-            if n != pages:
-                log(
-                    f"site {s['host']}: {n} pages this run "
-                    f"(yield x{s.get('page_factor')})"
-                )
-            return {
-                "s": s,
-                "g": g,
-                "cond": cond,
-                "n": n,
-                "left": left,
-                "signed": signed,
-            }
-
-        def crawl_site(job: dict[str, Any]) -> dict[str, Any]:
-            return crawl.crawl(
-                paths,
-                job["s"],
-                max_pages=job["n"],
-                minutes=job["left"],
-                get=job["g"],
-                signed=bool(job["signed"]),
+        run_sites.read(
+            SimpleNamespace(
+                paths=paths,
+                out=out,
                 log=log,
-                pause=pause,
                 today=today,
+                home=home,
+                is_signed=is_signed,
+                get=get,
+                live=live,
+                account=account,
+                signin_first=signin_first,
+                deadline=deadline,
+                pause=pause,
                 goals=goals,
-                cond=job["cond"],
-                boost=gctx.boost,
-                thin=gctx.thin,
-                sem=gctx.sem,
+                gctx=gctx,
+                use_model=use_model,
+                pages=pages,
+                online=online,
+                max_sites=max_sites,
+                held=held,
+                picked=picked,
+                again=again,
+                order=order,
+                skip_done=skip_done,
                 goal_unlimited=goal_unlimited,
+                renderer=renderer,
+                between_sites=between_sites,
+                lanes=lanes,
+                slot_used=slot_used,
             )
-
-        def worker(job: dict[str, Any]) -> dict[str, Any]:
-            with turns.held():  # lets go only while waiting on the network
-                return crawl_site(job)
-
-        def finish(job: dict[str, Any], got: dict[str, Any]) -> bool:
-            """A site's crawl ended: the steps after it (main thread). True
-            when the internet came back and the site is read again."""
-            s, signed = job["s"], job["signed"]
-            out["sites"][s["host"]] = got
-            if got.get("stopped") != outage.STOPPED:
-                _reached(paths, s, got)
-            else:
-                probe = online or outage.internet_up
-                if probe():  # only this site is unreachable: on to the next
-                    log(f"site {s['host']}: unreachable; the next run tries again")
-                    _mark_unreachable(paths, s, today)
-                else:
-                    log("site index: the internet is down; waiting for it")
-                    with turns.away():
-                        back = outage.wait_online(deadline, probe)
-                    if not back:
-                        out["stopped"] = "offline"
-                        log("site index: still offline; the next run goes on from here")
-                    else:
-                        log("site index: the internet is back; going on")
-                        job["left"] = max(0.1, (deadline - time.monotonic()) / 60)
-                        return True
-            close_between()
-            run_goal.after_site(paths, s["host"], goals, gctx, log)
-            if signed and squeue.after_crawl(
-                paths, s["host"], out["sites"][s["host"]], today.isoformat()
-            ):
-                log(f"site {s['host']}: session expired; now in the sign-in queue")
-            border = out["sites"][s["host"]].pop("border", [])
-            if use_model and border:
-                from workgraph.agents.study.siteindex import score_model as sm
-
-                moved, why = sm.rerank(paths, s["host"], goals, border)
-                log(
-                    f"site {s['host']}: model rated {moved} borderline pages"
-                    + (f" ({why})" if why else "")
-                )
-            with store.connect(paths, s["host"]) as con:  # public first: judge now
-                gate = store.get_meta(con, "signin") or {}
-                store.set_meta(
-                    con, "signin", gate | {"public": signin.public_verdict(con)}
-                )
-                _remember_renders(con, renderer, s["host"], log)
-            return False
-
-        def failed(s: dict[str, Any], exc: OSError) -> None:
-            # one site's failure never stops the run
-            out["sites"].setdefault(s["host"], {})["error"] = _site_error(
-                paths, s, exc, today, log
-            )
-            with contextlib.suppress(Exception):
-                close_between()
-
-        def launch(job: dict[str, Any]) -> None:
-            if pool is None:  # one site after the other, as before
-                try:
-                    again_now = finish(job, crawl_site(job))
-                except OSError as exc:
-                    failed(job["s"], exc)
-                    return
-                if again_now:
-                    launch(job)
-                return
-            ctx = contextvars.copy_context()  # feature spans nest under this run
-            running[pool.submit(ctx.run, worker, job)] = job
-
-        def wait_one() -> None:
-            with turns.away():
-                done, _ = wait(list(running), return_when=FIRST_COMPLETED)
-            for fut in done:
-                job = running.pop(fut)
-                try:
-                    again_now = finish(job, fut.result())
-                except OSError as exc:
-                    failed(job["s"], exc)
-                    continue
-                if again_now:
-                    launch(job)
-
-        try:
-            with turns.held():
-                for s, second in order():
-                    if s["host"] in held:
-                        continue
-                    while pool is not None and len(running) >= lanes:
-                        wait_one()  # a lane is free before the checks below
-                    if out.get("stopped") == "offline":
-                        break
-                    if started() >= max_sites or time.monotonic() >= deadline:
-                        break
-                    if started() and deadline - time.monotonic() < MIN_SITE_S:
-                        log(
-                            f"site index: under {MIN_SITE_S:.0f} s left; "
-                            "the next run goes on"
-                        )
-                        break  # a site started now scores its queue and reads nothing
-                    if (
-                        skip_done
-                        and s.get("fresh")
-                        and _unreachable_today(paths, s, today)
-                    ):
-                        continue  # a new bookmark that failed today: not every run
-                    if skip_done and _resting(paths, s, today):
-                        continue  # unreachable for days: tried again after a rest
-                    if s.get("slot") and slot_used:
-                        continue  # one first pass a run; it keeps its planned place
-                    if s["host"] in {j["s"]["host"] for j in running.values()}:
-                        continue  # never two threads on one site
-                    try:
-                        job = prepare(s, second)
-                    except OSError as exc:
-                        failed(s, exc)
-                        continue
-                    if job is not None:
-                        launch(job)
-                while running:
-                    wait_one()
-        finally:
-            if pool is not None:
-                pool.shutdown(wait=True)
+        )
     from workgraph import featurelog
     from workgraph.agents.study.siteindex import budget
 
@@ -620,27 +420,16 @@ def run(
     return out
 
 
+def _fetch(url: str, private: dict[str, str] | None = None) -> bytes:
+    """The run's own download (``fetch`` read at call time: tests replace
+    it); ``private``: the signed-in headers ``sites.signed_fetch`` adds."""
+    return fetch(url) if private is None else fetch(url, private)
+
+
 def _remember_renders(con: Any, renderer: Any, host: str, log: Log) -> None:
-    """Store this run's render counts for ``host`` in its index (learned
-    render-first sites, ``siteindex_render.remember``); say so once a site
-    becomes one."""
-    take = getattr(renderer, "take", None)
-    if take is None:
-        return
     from workgraph.agents.study.siteindex import render as siteindex_render
 
-    counts = take(host)
-    if not counts:
-        return
-    was = siteindex_render.learned_from(
-        store.get_meta(con, siteindex_render.LEARN_META)
-    )
-    now = siteindex_render.learned_from(siteindex_render.remember(con, counts))
-    if now and not was:
-        log(
-            f"site {host}: its pages are built by JavaScript; "
-            "rendered first from now on"
-        )
+    siteindex_render.store_counts(con, renderer, host, log)
 
 
 def _first_pass_slot(

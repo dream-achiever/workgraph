@@ -185,12 +185,52 @@ def remember(con: Any, counts: dict[str, int]) -> dict[str, int]:
     return got
 
 
+# Shells the crawl reads another way after the download (``crawl``:
+# ``medium.instead_of_shell`` reads a Medium blog's feed, ``roadmapsh`` the
+# roadmap's JSON): such a shell must reach the crawl, never be refused here.
+# Medium custom domains (itnext.io, netflixtechblog.com) are known only by
+# their page, which always loads Medium's own asset hosts.
+_MEDIUM_PAGE = re.compile(rb"cdn-client\.medium\.com|miro\.medium\.com", re.I)
+ROUTE_HOSTS = frozenset({"medium.com", "roadmap.sh"})
+
+
+def own_route(url: str, raw: bytes | str) -> bool:
+    """Does the crawl read ``url``'s shell another way (Medium feed,
+    roadmap.sh JSON)? Then a bot check in the browser does not block it."""
+    host = host_of(url)
+    if any(host == h or host.endswith("." + h) for h in ROUTE_HOSTS):
+        return True
+    data = raw if isinstance(raw, bytes) else raw.encode("utf-8", "replace")
+    return bool(_MEDIUM_PAGE.search(data[:400_000]))
+
+
 def sites_text(raw: bytes | str) -> str:
     """The page text the index would keep from ``raw`` HTML."""
     from workgraph.agents.study.learnsites import sites
 
     text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
     return str(sites.page_text(text)[1])
+
+
+def store_counts(con: Any, renderer: Any, host: str, log: Log) -> None:
+    """Store this run's render counts for ``host`` in its index (learned
+    render-first sites, ``remember``); say so once a site
+    becomes one."""
+    take = getattr(renderer, "take", None)
+    if take is None:
+        return
+    from workgraph.agents.study.siteindex import store
+
+    counts = take(host)
+    if not counts:
+        return
+    was = learned_from(store.get_meta(con, LEARN_META))
+    now = learned_from(remember(con, counts))
+    if now and not was:
+        log(
+            f"site {host}: its pages are built by JavaScript; "
+            "rendered first from now on"
+        )
 
 
 def needs_render(raw: bytes | str) -> bool:
@@ -299,7 +339,8 @@ class Renderer:
             return True
         seen = self.__dict__.setdefault("_learned", {})
         if host not in seen:
-            seen[host] = learned(self.paths, host)
+            paths = getattr(self, "paths", None)
+            seen[host] = paths is not None and learned(paths, host)
         return bool(seen[host])
 
     def take(self, host: str) -> dict[str, int]:
@@ -424,7 +465,7 @@ class Renderer:
             return bytes(_rend(url))
 
         def shell_blocked(url: str, raw: bytes) -> None:
-            if needs_render(raw):
+            if needs_render(raw) and not own_route(url, raw):
                 raise ReadError(
                     "blocked",
                     f"{url}: the browser met a bot check and the download is "

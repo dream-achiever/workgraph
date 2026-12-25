@@ -197,3 +197,34 @@ def test_conditional_get_skips_learned_sites(tmp_path: Path) -> None:
     assert siteindex_run._conditional(SITE, lambda u: b"", r) is None
     other = {"host": "plain.example", "url": "https://plain.example/"}
     assert siteindex_run._conditional(other, lambda u: b"", r) is not None
+
+
+MEDIUM_SHELL = SHELL.replace(
+    "</head>", "<link rel='preconnect' href='https://cdn-client.medium.com'></head>"
+)
+
+
+def test_a_medium_shell_behind_a_bot_check_still_reaches_the_crawl(
+    tmp_path: Path,
+) -> None:
+    """The crawl reads a Medium blog's shell from its feed (``medium``): a
+    custom domain (itnext.io, netflixtechblog.com) read 0 pages a run while
+    the shell was refused here (2026-12-25)."""
+    r, _ = _renderer(tmp_path, BOT)
+    _, base = _downloads(MEDIUM_SHELL)
+    site = {"host": "itnext.io", "url": "https://itnext.io/"}
+    assert r.wrap(site, base)("https://itnext.io/post-1a2b") == MEDIUM_SHELL.encode()
+    assert render.own_route("https://roadmap.sh/backend", SHELL)
+    assert not render.own_route("https://www.educative.io/x", SHELL)
+
+
+def test_the_runs_download_passes_signed_in_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``sites.signed_fetch`` calls ``base(url, headers)``: the run's own
+    download must take them (a TypeError read as network errors, 0 pages)."""
+    seen: list[Any] = []
+    monkeypatch.setattr(siteindex_run, "fetch", lambda *a: seen.append(a) or b"x")
+    assert siteindex_run._fetch("https://a.example/") == b"x"
+    assert siteindex_run._fetch("https://a.example/", {"Cookie": "s=1"}) == b"x"
+    assert seen == [("https://a.example/",), ("https://a.example/", {"Cookie": "s=1"})]

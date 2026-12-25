@@ -316,9 +316,29 @@ def test_a_run_sweeps_orphans_and_closes_the_browser_after_each_site(
     monkeypatch.setattr(
         siteindex_run.crawl, "crawl", lambda *a, **k: events.append("crawl") or {}
     )
-    siteindex_run.run(HubPaths(tmp_path), today=dt.date(2026, 12, 2))
+    # one site after the other (sites read at once close it when none is left
+    # in flight: tests/test_agents_study_siteindex_parallel.py)
+    siteindex_run.run(HubPaths(tmp_path), today=dt.date(2026, 12, 2), parallel=1)
     assert events[0] == "sweep"
     assert events[1:] == ["crawl", "close", "crawl", "close", "close"]
+
+
+def test_sites_read_at_once_close_the_browser_when_none_is_in_flight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+    monkeypatch.setattr(headless, "close_orphan", lambda **k: None)
+    monkeypatch.setattr(headless.OnDemand, "close", lambda self: events.append("close"))
+    sites = [
+        {"host": f"s{i}.dev", "url": f"https://s{i}.dev/", "seeds": []} for i in (1, 2)
+    ]
+    monkeypatch.setattr(siteindex_run.crawl, "candidates", lambda p, **k: sites)
+    monkeypatch.setattr(
+        siteindex_run.crawl, "crawl", lambda *a, **k: events.append("crawl") or {}
+    )
+    siteindex_run.run(HubPaths(tmp_path), today=dt.date(2026, 12, 2), parallel=3)
+    assert events.count("crawl") == 2
+    assert events[-1] == "close"  # closed at the end of the run, always
 
 
 APP = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
