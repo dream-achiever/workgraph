@@ -43,6 +43,8 @@ pytestmark = [
     # The real LaunchAgent label is one per machine: under pytest-xdist keep
     # every test that loads it on one worker (see test_daemon_status.py).
     pytest.mark.xdist_group("launchd"),
+    # run alone by scripts/check.sh, after the parallel run (test_daemon_status.py)
+    pytest.mark.launchd,
 ]
 
 _E2E_DATA_DIRNAME = "workgraph-lifecycle-e2e"

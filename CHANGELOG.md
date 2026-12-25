@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.6] - 2026-12-25
+
+- fix(tests): run the real LaunchAgent tests alone after the parallel pytest run, so macOS no longer starves their daemons past the start-up wait
+
 ## [0.184.5] - 2026-12-25
 
 - fix(health): type a one-off 5xx, 429 or timeout from a job board as environment, and as a defect only after 3 runs in a row

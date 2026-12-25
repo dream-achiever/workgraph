@@ -30,8 +30,13 @@ uv run python3 scripts/check_external_binary_deps.py
 step "import-linter: layers, feature independence, no package cycles (ADR-0105)"
 uv run lint-imports
 uv run python3 scripts/import_contracts.py --check
-step "pytest (parallel: one worker per core; launchd tests share one worker)"
-uv run pytest -n auto --dist loadgroup --cov --cov-report=term-missing
+step "pytest (parallel: one worker per core; real-launchd tests left for the next step)"
+uv run pytest -n auto --dist loadgroup -m "not launchd" --cov --cov-report= --cov-fail-under=0
+# launchd starts these daemons as ProcessType=Background: while every core runs
+# the parallel tests macOS starves them past the tests' waits, so they run
+# alone, adding their coverage; the 90% floor applies to both runs together.
+step "pytest (real LaunchAgent tests, alone)"
+uv run pytest -m launchd --cov --cov-append --cov-report=term-missing
 
 if [ "$QUICK" -eq 0 ]; then
     step "mkdocs (strict)"

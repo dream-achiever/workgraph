@@ -242,19 +242,29 @@ def judge(
             continue
         if 1 <= n <= len(claims) and n not in by_n:
             by_n[n] = r
+    given = set(_GIVEN.findall(evidence))
     out = []
     for n, claim in enumerate(claims, 1):
         r = by_n.get(n) or {}
         verdict = str(r.get("verdict") or "").lower()
+        verdict = verdict if verdict in VERDICTS else "unsupported"
+        cited = _evidence_id(str(r.get("evidence") or ""))
+        why = str(r.get("why") or "").strip()
+        if cited[:1] in ("R", "S", "N") and cited not in given:
+            # no passage has this id: the judge read "S3" as "statement 3"
+            # (2026-12-22 primer: S3..S24 for claims 3..24, one source given),
+            # and the claim counted as source-backed. True from knowledge at
+            # most; a grounding check may still find its real passage.
+            why = f"cited {cited}, which was not given; {why}"
+            cited = "knowledge" if verdict != "unsupported" else "none"
         out.append(
-            {
-                "claim": claim,
-                "verdict": verdict if verdict in VERDICTS else "unsupported",
-                "evidence": _evidence_id(str(r.get("evidence") or "")),
-                "why": str(r.get("why") or "").strip()[:240],
-            }
+            {"claim": claim, "verdict": verdict, "evidence": cited, "why": why[:240]}
         )
     return out
+
+
+# the ids of the passages a judge was given: "[R1] title" / "[S2] title" lines
+_GIVEN = re.compile(r"^\[([RSN]\d{1,2})\]", re.M)
 
 
 def agree(a: list[dict[str, str]], b: list[dict[str, str]]) -> list[dict[str, str]]:

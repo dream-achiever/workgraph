@@ -1,6 +1,6 @@
 [project]
 name = "workgraph"
-version = "0.184.5"
+version = "0.184.6"
 description = "Universal CodeGraph & Graphify synchronization daemon"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -133,6 +133,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = [
   "e2e: per-feature smoke test (ADR-0104): real CLI + schedule runner in a temp HOME",
   "xdist_group(name): run on one pytest-xdist worker (tests sharing the real launchd job)",
+  "launchd: starts a real LaunchAgent; scripts/check.sh runs these after the parallel run, alone",
 ]
 filterwarnings = ["error"]
 

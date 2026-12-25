@@ -129,6 +129,34 @@ If a picture helps, end with ONE diagram block in the flow shape
 
 PRIMER_Q = "The basics behind {concept}, for someone new to it"
 
+# a rewrite from scratch keeps the primer's sections (check.REWRITE)
+PRIMER_SHAPE = """300-450 words, with exactly these sections: "### The problem",
+"### The idea", "### Prerequisites", "### Mental model", "### Glossary" and
+"### Think it through\""""
+
+# With reference passages, the primer is taught from them. Asked only to "cite
+# where a statement rests on a passage", the writer cited nothing in 5 of the
+# 7 primers of 2026-12-15..22 and wrote steps, definitions and reasoning no
+# page states (4 of 47 unconfirmed claims had most of their words in any page
+# of the corpus): the judge then found no source and the gate failed on
+# `grounded` every day. Only "The problem" may make numbers up (claims.premises).
+PRIMER_GROUND = """
+Teach from the reference passages above. In "The idea", "Prerequisites",
+"Mental model", "Glossary" and the reasoning under "Think it through", every
+sentence says what a passage says and ends with that passage's id, like [R2].
+Leave out a point no passage gives; do not fill it in from memory. Only
+"The problem" may use made-up round numbers.
+"""
+
+
+def primer_rules(evidence: str) -> str:
+    """The primer writer's rules on citing, kept for every revision ("" when
+    there are no reference passages)."""
+    from workgraph.agents.study.pack import refs
+
+    return refs.CITE + PRIMER_GROUND if evidence else ""
+
+
 COVERS = """
 Today's questions, answered right after these basics:
 {questions}
@@ -377,7 +405,7 @@ def primer(
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     q = PRIMER_Q.format(concept=pick.concept)
     evidence = refs.block(passages or [])
-    cite = refs.CITE if evidence else ""
+    cite = primer_rules(evidence)
     text = _write(
         chat,
         writer,
@@ -394,7 +422,7 @@ def primer(
         check_answer(
             chat, writer, reviewer, system, q, text, log, context,
             evidence=evidence, evidence_meta=refs.meta(passages or []),
-            claim_evidence=claim_evidence,
+            claim_evidence=claim_evidence, shape=PRIMER_SHAPE, rules=cite,
         )
     )  # fmt: skip
     if out.pop("_keep_draft", True):

@@ -34,7 +34,10 @@ from workgraph.watch import prepare_watch_app
 
 # Some tests here load the real LaunchAgent label; with pytest-xdist they must
 # share one worker with test_daemon_lifecycle_e2e.py or they race over it.
-pytestmark = pytest.mark.xdist_group("launchd")
+# `launchd`: launchd starts these daemons as ProcessType=Background, which
+# macOS starves while every core runs other tests (5 s+ to take the lock, past
+# the waits below), so scripts/check.sh runs them after the parallel run.
+pytestmark = [pytest.mark.xdist_group("launchd"), pytest.mark.launchd]
 
 
 def test_load_daemon_cli_config_ignores_cwd_workgraph_toml(

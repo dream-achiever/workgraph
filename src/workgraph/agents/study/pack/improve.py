@@ -331,11 +331,19 @@ def recheck(
     note = ""
     if check.flagged(q):
         note = str(q["flag"].get("note") or "").strip() or "no details given"
+    evidence = refs.block(ps)
+    # the primer is revised as a primer: its sections and its citing rules
+    shape = (
+        {"shape": gen.PRIMER_SHAPE, "rules": gen.primer_rules(evidence)}
+        if i == PRIMER
+        else {}
+    )
     res = gen.check_answer(
         chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx,
-        evidence=refs.block(ps), evidence_meta=refs.meta(ps), flag_note=note,
+        evidence=evidence, evidence_meta=refs.meta(ps), flag_note=note,
         news_note=news.claim(q),
         claim_evidence=(lambda c: refs.passages(docs, c)) if docs else None,
+        **shape,
     )  # fmt: skip
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))

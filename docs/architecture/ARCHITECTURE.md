@@ -190,7 +190,9 @@ SQLite with a busy wait). Every location below can be moved for tests:
 `scripts/check.sh` runs every gate on the developer's machine (no hosted CI,
 [ADR-0090](./adr/0090-no-paid-services.md)): ruff, black, mypy (strict), the
 persisted-path and external-binary checks, `lint-imports` and
-`import_contracts.py --check`, pytest with a 90% coverage floor, `mkdocs build
+`import_contracts.py --check`, pytest with a 90% coverage floor (in parallel,
+then the `launchd`-marked tests that start a real LaunchAgent alone, because
+macOS starves a `Background` launchd job while every core is busy), `mkdocs build
 --strict` and every pre-commit hook. Tests that keep the structure honest:
 
 | Test | Keeps |

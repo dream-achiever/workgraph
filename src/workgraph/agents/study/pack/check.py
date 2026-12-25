@@ -68,12 +68,17 @@ missing point, and qualify (with the deciding condition) or remove every
 unconfirmed statement. Keep what was right. Keep the diagram block if it was right.
 """
 
+# the shape a rewrite from scratch takes; an answer's by default. The primer
+# passes its own (generate.PRIMER_SHAPE): with this one a rewritten primer
+# came back as an interview answer, its basics gone (2026-12-15, 12-16)
+ANSWER_SHAPE = """300-500 words: a 1-2
+sentence direct answer, then "### How it works", "### Trade-offs", "### Example"
+(numbers you can check) and "### Follow-ups\""""
+
 REWRITE = """Interview question: {q}
 An earlier answer kept failing a fact-check on:
 {errors}
-Write a new model answer from scratch, in Markdown, 300-500 words: a 1-2
-sentence direct answer, then "### How it works", "### Trade-offs", "### Example"
-(numbers you can check) and "### Follow-ups". It must make these points:
+Write a new model answer from scratch, in Markdown, {shape}. It must make these points:
 {points}
 State only what you are sure of; give the deciding condition instead of a
 guess.{evidence}"""
@@ -257,8 +262,15 @@ def check_answer(
     flag_note: str = "",
     news_note: str = "",
     claim_evidence: Callable[[str], list[dict[str, str]]] | None = None,
+    shape: str = ANSWER_SHAPE,
+    rules: str = "",
 ) -> dict[str, Any]:
     """Fact-check ``text`` (writer's raw answer) until correct and complete.
+
+    ``shape``: the sections a rewrite from scratch must have; ``rules``: the
+    writer's instructions that must hold for every version (the primer's
+    "write it from the passages and cite them"), sent again with each
+    revision and rewrite, which otherwise drop them.
 
     ``context`` (dated sources of a fresh concept) and ``evidence``
     (reference passages, ``refs.block``) are shown to every reviewer and the
@@ -424,7 +436,8 @@ def check_answer(
                 REVISE.format(
                     q=q, answer=raw_answer(best_body, best_spec), issues=best.todo()
                 )
-                + evidence,
+                + evidence
+                + rules,
                 1400,
             )
         except MODEL_ERRORS as exc:
@@ -445,7 +458,8 @@ def check_answer(
                     errors="\n".join(f"- {x}" for x in best.errors),
                     points="\n".join(f"- {p}" for p in points or [])
                     or "- (the core points)",
-                    evidence=evidence,
+                    evidence=evidence + rules,
+                    shape=shape,
                 ),
                 1400,
             )
