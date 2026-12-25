@@ -25,28 +25,17 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.notes import kb
-from workgraph.agents.study.siteindex import graph, store
+from workgraph.agents.study.siteindex import graph, lifecycle, store
 
 TIER_ORDER = {"foundation": 0, "intermediate": 1, "expert": 2}
 MAX_PATH = 12
-# page states that are not failures: read, behind a sign-in (the "wall"
-# column), gone, or an outcome that never comes back (duplicate, robots.txt,
-# offscope: a company-site or interview page outside what is read, by design;
-# empty: a site reader found nothing on it; gaveup: failed every retry, 1-38
-# days apart)
+# page states that are not failures: read (indexed), gone, or settled on
+# purpose and never read again (``lifecycle.OUTCOME``, ADR-0111: duplicate,
+# robots.txt, skipped, offscope, empty, gaveup), plus behind a sign-in (shown
+# in its own "wall" column). Derived from the lifecycle so the two agree.
 NOT_FAILED = frozenset(
-    {
-        "ok",
-        "signin",
-        "gone",
-        "duplicate",
-        "robots",
-        "skipped",
-        "offscope",
-        "empty",
-        "gaveup",
-    }
-)
+    s for s, end in lifecycle.OUTCOME.items() if end in ("indexed", "gone", "settled")
+) | {"signin"}
 
 
 # outcomes shown under "not failures" in ``study site status``

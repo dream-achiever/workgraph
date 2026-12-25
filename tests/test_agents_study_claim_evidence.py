@@ -168,3 +168,21 @@ def test_no_scenario_section_means_no_premises() -> None:
     body = "### The idea\nA ring of 100 nodes holds 1,000 keys in all, spread evenly.\n"
     assert hubclaims.premises(body) == set()
     assert hubclaims.facts(hubclaims.split(body), body=body) == hubclaims.split(body)
+
+
+def test_a_reference_list_entry_is_not_judged_as_a_fact() -> None:
+    """2026-12-15 and 12-16 primers ended with a reference list the writer
+    added ("- [R1] Hello Interview - Movie Ticket Booking Low Level Design");
+    each entry was split into a "claim" no passage can state. A sentence that
+    cites a passage at its end is still judged."""
+    body = (
+        "### The idea\n"
+        "A seat hold expires after ten minutes so the seat returns to sale [R2].\n\n"
+        "### References\n"
+        "- [R1] Hello Interview - Movie Ticket Booking Low Level Design\n"
+        "- [R2, R3] Thita - Design Movie Ticket Booking case study pages\n"
+    )
+    got = claims.facts(claims.split(body), body=body)
+    assert got == [
+        "A seat hold expires after ten minutes so the seat returns to sale [R2]."
+    ]

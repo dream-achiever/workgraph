@@ -198,3 +198,43 @@ def test_every_guardian_generation_is_a_grounder_never_a_chat_model() -> None:
 def test_newer_guardian_generation_is_picked_before_a_larger_older_one() -> None:
     names = ["granite3-guardian:8b", "granite4.1-guardian:8b", "granite3-guardian:2b"]
     assert minicheck.pick(names) == "granite4.1-guardian:8b"
+
+
+def test_a_claim_the_judge_cited_wrongly_keeps_the_passage_that_states_it() -> None:
+    """2026-12-21 primer: the checker dropped 15 cited claims and each was
+    dropped without trying the passage found for the claim's own words: 4 of
+    16 stayed sourced. A claim a passage really states keeps that passage;
+    the checker still decides."""
+    chat, calls = _checker({"virtual nodes": True})
+    rows = [
+        {"claim": "Each physical node owns many virtual nodes on the ring.",
+         "verdict": "supported", "evidence": "R1", "why": ""},
+    ]  # fmt: skip
+    out = minicheck.apply(chat, "bespoke-minicheck", rows, EVIDENCE, lambda _m: None)
+    assert (out[0]["verdict"], out[0]["evidence"]) == ("supported", "R2")
+    assert "R2 states this" in out[0]["why"]
+    assert len(calls) == 2  # R1 (cited, refused), then R2
+
+
+def test_the_writers_own_marker_is_tried_when_the_words_barely_match() -> None:
+    """The writer cited [R2] at the sentence; one shared word is too few for a
+    word match, so only the writer's marker leads the checker to R2."""
+    chat, calls = _checker({"evens": True})
+    rows = [
+        {"claim": "Spreading ownership evens things [R2].",
+         "verdict": "supported", "evidence": "R1", "why": ""},
+    ]  # fmt: skip
+    out = minicheck.apply(chat, "bespoke-minicheck", rows, EVIDENCE, lambda _m: None)
+    assert (out[0]["verdict"], out[0]["evidence"]) == ("supported", "R2")
+    assert len(calls) == 2
+
+
+def test_a_claim_no_passage_states_is_still_unconfirmed() -> None:
+    chat, _ = _checker({})
+    rows = [
+        {"claim": "Consistent hashing nodes were invented on a ring in 1997.",
+         "verdict": "supported", "evidence": "R1", "why": ""},
+    ]  # fmt: skip
+    out = minicheck.apply(chat, "bespoke-minicheck", rows, EVIDENCE, lambda _m: None)
+    assert out[0]["verdict"] == "unsupported"
+    assert "R1 does not state this" in out[0]["why"]

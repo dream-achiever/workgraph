@@ -36,7 +36,6 @@ NEW = "<new>"  # pseudo-state: no row yet for this address
 OUTCOME: dict[str, str] = {
     "ok": "indexed",
     "short": "short",  # too little text (a stub, a wall, a placeholder)
-    "empty": "short",  # nothing there: a guessed path, an empty API answer
     "scripts": "short",  # built by scripts, no readable text
     "blocked": "blocked",  # 403/429/451 or a bot-check page
     "signin": "blocked",  # a sign-in wall (401/402)
@@ -50,6 +49,10 @@ OUTCOME: dict[str, str] = {
     "offscope": "settled",  # job, product or off-goal interview page
     "skipped": "settled",  # a reader's index/list page, not read
     "gaveup": "settled",  # failed every retry and no goal wants it
+    # nothing there: a guessed path, an empty API answer, an empty reader
+    # result. No retry schedule reads it again, so it is settled, not short
+    # (query.NOT_FAILED: an outcome, not a failure)
+    "empty": "settled",
 }
 STATES: frozenset[str] = frozenset(OUTCOME)
 OUTCOMES = ("indexed", "short", "blocked", "gone", "passing", "settled")

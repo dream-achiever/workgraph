@@ -131,6 +131,11 @@ _PREMISE = re.compile(
 
 def _not_fact(claim: str) -> bool:
     text = _plain(claim)
+    # a reference-list entry the writer added ("[R1] Hello Interview - Movie
+    # Ticket Booking ..."): a title, not a statement; it was judged as a claim
+    # in the 2026-12-15 and 12-16 primers. A sentence citing at its end stays.
+    if _CITE.match(text):
+        return True
     end = _CITE.sub("", text).rstrip(" *_")
     # a question, or a lead-in to a list ("A typical pattern is:"): no page
     # states a lead-in, and it kept the 2026-12-19 primer from being

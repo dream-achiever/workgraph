@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.2] - 2026-12-25
+
+- fix(study): keep a primer claim's source when the judge cited the wrong passage, show study failing while the newest pack fails its gate, and settle empty site pages
+
 ## [0.184.1] - 2026-12-25
 
 - fix(health): close issues on a later pass, skip OK lines as causes, close scheduler gaps that are back, merge incomplete-run issues and require DNS for network jobs

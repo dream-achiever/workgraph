@@ -21,7 +21,10 @@ answers it per claim:
 ``apply`` runs after the judge:
 
 - a ``supported`` claim that cites a passage the checker does not confirm
-  becomes ``unsupported`` (shown as unconfirmed; the writer is asked to fix it);
+  keeps another passage the checker does confirm (the writer's own marker at
+  the sentence first, then passages sharing its words: the judge often cites
+  one passage for every claim); with none it becomes ``unsupported`` (shown
+  as unconfirmed; the writer is asked to fix it);
 - an ``unsupported`` claim, or one supported only from "knowledge", that one of
   the passages does state becomes ``supported`` with that passage's id;
 - a ``contradicted`` claim is never touched (the judge found an error).
@@ -110,6 +113,25 @@ def _ranked(claim: str, docs: dict[str, str]) -> list[str]:
     return [pid for score, pid in scored if score >= 2][:CANDIDATES]
 
 
+_MARK = re.compile(r"\[((?:[RS]\d{1,2}(?:,\s*)?)+)\]")
+
+
+def _others(claim: str, docs: dict[str, str], cited: str) -> list[str]:
+    """Passages to try when ``cited`` does not state ``claim``: the ones the
+    writer cited at the sentence first, then those sharing its words."""
+    marked = [
+        pid
+        for m in _MARK.finditer(claim)
+        for pid in re.split(r",\s*", m.group(1))
+        if pid in docs
+    ]
+    out: list[str] = []
+    for pid in [*marked, *_ranked(claim, docs)]:
+        if pid != cited and pid not in out:
+            out.append(pid)
+    return out
+
+
 def supports(chat: Chat, model: str, claim: str, doc: str) -> bool | None:
     """True/False from the checker; None when it gave no usable reply."""
     try:
@@ -161,7 +183,7 @@ def apply(
     docs = passages(evidence)
     if not model or not docs or not rows:
         return rows
-    calls = dropped = added = 0
+    calls = dropped = added = moved = 0
     out: list[dict[str, str]] = []
     for row in rows:
         row = dict(row)
@@ -170,11 +192,29 @@ def apply(
             calls += 1
             ok = supports(chat, model, row["claim"], docs[cited])
             if ok is False:
-                row.update(
-                    verdict="unsupported",
-                    why=f"{cited} does not state this (grounding check)",
-                )
-                dropped += 1
+                # the judge's pick may be the wrong passage (2026-12-21 primer:
+                # 15 citations dropped, none tried elsewhere): try the writer's
+                # own marker and the passages sharing the claim's words first
+                found = ""
+                for pid in _others(row["claim"], docs, cited):
+                    if calls >= MAX_CALLS:
+                        break
+                    calls += 1
+                    if supports(chat, model, row["claim"], docs[pid]):
+                        found = pid
+                        break
+                if found:  # only a passage the checker confirmed
+                    row.update(
+                        evidence=found,
+                        why=f"{found} states this, not {cited} (grounding check)",
+                    )
+                    moved += 1
+                else:
+                    row.update(
+                        verdict="unsupported",
+                        why=f"{cited} does not state this (grounding check)",
+                    )
+                    dropped += 1
         elif verdict == "unsupported" or (verdict == "supported" and cited not in docs):
             for pid in _ranked(row["claim"], docs):
                 if calls >= MAX_CALLS:
@@ -189,9 +229,10 @@ def apply(
                     added += 1
                     break
         out.append(row)
-    if dropped or added:
+    if dropped or added or moved:
         log(
             f"  grounding check ({model}): {dropped} citation(s) not in the source, "
             f"{added} claim(s) found in a source"
+            + (f", {moved} cited to the passage that states it" if moved else "")
         )
     return out

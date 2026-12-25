@@ -596,6 +596,7 @@ Reference passages (authoritative sources; cite them by id where you use them):
 
 CITE = (
     "\nWhere a statement rests on a reference passage, cite it inline like [R1]. "
+    "Put the id at the end of the sentence it backs; add no reference list. "
     "Never cite a passage that does not say it; never invent a source.\n"
 )
 

@@ -150,7 +150,7 @@ def test_retry_waits_follow_the_schedule() -> None:
 def test_outcome_and_state_of_a_stored_status() -> None:
     assert lifecycle.state_of("ok") == "ok"
     assert lifecycle.outcome_of("signin") == "blocked"
-    assert lifecycle.outcome_of("empty") == "short"
+    assert lifecycle.outcome_of("empty") == "settled"
     assert lifecycle.state_of("nonsense") is None
     assert lifecycle.state_of(None) is None
 
@@ -438,3 +438,19 @@ def test_fixtures_hold_no_personal_data() -> None:
         assert set(ip.findall(text)) <= {"192.0.2.1"}, p.name
         assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text), p.name
         assert "utm_" not in text and "sessionid" not in text.lower(), p.name
+
+
+def test_not_failed_pages_are_exactly_the_settled_indexed_and_gone_states() -> None:
+    """ADR-0111 and ``study site status`` agree on which pages are failures:
+    a state is "not failed" when its outcome is indexed, gone or settled, plus
+    ``signin`` (shown in its own "wall" column). 2026-12-25: ``empty`` was
+    outcome ``short`` in the lifecycle but "not failed" in query.py; no retry
+    schedule ever reads an empty page again, so it is settled."""
+    from workgraph.agents.study.siteindex.query import NOT_FAILED
+
+    for state in lifecycle.STATES:
+        ends = lifecycle.outcome_of(state) in ("indexed", "gone", "settled")
+        assert (state in NOT_FAILED) == (ends or state == "signin"), state
+    retried = {s for r in lifecycle.RETRIES.values() for s in r.states}
+    assert "empty" not in retried
+    assert lifecycle.outcome_of("empty") == "settled"

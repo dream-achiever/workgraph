@@ -597,6 +597,37 @@ def board_gone_event(e: dict[str, Any]) -> bool:
     )
 
 
+def pack_gate(paths: HubPaths, _since: dt.date) -> list[Found]:
+    """The newest daily pack fails its gate (``study gate``). Seen now, every
+    time it is checked: ok study ticks that write no pack (a work-from-home
+    day) never close it, only a newest pack that passes does. 2026-12-25: the
+    12-22 pack failed "grounded" and the row still read ``study ok``."""
+    gate = feature_hooks.load("study.gate")
+    rows, _ = gate.report(paths.agents_dir / "study" / "packs", days=1)
+    if not rows or rows[-1]["ok"]:
+        return []
+    row = rows[-1]
+    bad = [f"{r.check}: {r.detail}" if r.detail else r.check
+           for r in row["results"] if not r.ok]  # fmt: skip
+    now = clock.local()
+    return [
+        Found(
+            "study",
+            "pack-gate-failing",
+            f"newest pack {row['pack']} fails the gate: " + "; ".join(bad),
+            1,
+            now,
+            now,
+            "workgraph agents study gate",
+            "The newest daily pack is not correct, source-backed or on goal "
+            "(skill study-daily-pack-first). `workgraph agents study gate` "
+            "names each failed check; `workgraph agents study improve "
+            "--failed` re-checks the answers in model hours.",
+            sig="newest pack fails the gate",
+        )
+    ]
+
+
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     site_pages,
     talks,
@@ -604,6 +635,7 @@ DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     dead_boards,
     feature_log,
     grounder,
+    pack_gate,
     never_ran,
     step_imports,
 ]

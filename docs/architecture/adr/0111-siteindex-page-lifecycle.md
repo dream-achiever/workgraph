@@ -22,9 +22,13 @@ checked against anything. Live health issues kept showing pages stuck `short` or
 
 1. **One module, `study/siteindex/lifecycle.py`, holds the lifecycle as data.**
    - `OUTCOME`: each stored status is a state, and each state belongs to one outcome:
-     `indexed` (ok), `short` (short, empty, scripts), `blocked` (blocked, signin,
+     `indexed` (ok), `short` (short, scripts), `blocked` (blocked, signin,
      premium), `gone` (gone), `passing` (network, tls, video: retried) or `settled`
-     (robots, duplicate, offscope, skipped, gaveup: not read again on purpose). The
+     (robots, duplicate, offscope, skipped, gaveup, empty: not read again on purpose;
+     `empty` was `short` until 2026-12-25, but no retry schedule reads it again).
+     `siteindex/query.NOT_FAILED` (what `study site status` and the daily site counts
+     call "not a failure") is derived from this table: indexed, gone and settled
+     states, plus `signin` in its own "wall" column. The
      stored value is still the state, so every existing record loads unchanged.
    - `MOVES`: each named move lists the states it leaves and enters and its writer
      (`read`, `read_failed`, `empty`, `robots`, `duplicate`, `drop`, `guess_shell`,
@@ -55,7 +59,7 @@ checked against anything. Live health issues kept showing pages stuck `short` or
 
 Kept as they are, named in the table:
 
-- **Settled states** (`robots`, `duplicate`, `offscope`, `skipped`, `gaveup`) are
+- **Settled states** (`robots`, `duplicate`, `offscope`, `skipped`, `gaveup`, `empty`) are
   neither short, blocked, gone nor indexed: they are pages not read again on purpose.
 - **An indexed page can fall back** (`ok` -> `gone`, `signin`, `short` ... by
   `read_failed`): the text stays in the row, the page leaves search.
