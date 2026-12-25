@@ -225,7 +225,8 @@ def test_status_with_last_run_failing_probes_and_ideas(
         {"id": "I-3", "title": "c", "status": "done"},
     )
     assert _cli(paths, "schedule", "install") == 0
-    capsys.readouterr()
+    added = capsys.readouterr().out
+    assert "local models: in model hours, once enough memory is free" in added
     assert _cli(paths, "status") == 0
     out = capsys.readouterr().out
     assert "scheduled: yes" in out

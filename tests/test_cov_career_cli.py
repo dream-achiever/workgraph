@@ -404,7 +404,9 @@ def test_schedule_print_install_remove(paths: HubPaths, capsys: Any) -> None:
     assert job["steps"][0]["argv"][-1] == "collect" or "collect" in json.dumps(job)
 
     assert _run(paths, "schedule", "install") == 0
-    assert "added job career: daily at 19:00" in capsys.readouterr().out
+    added = capsys.readouterr().out
+    assert "added job career: daily at 19:00" in added
+    assert "local models: in model hours, once enough memory is free" in added
     assert "career" in load_jobs(paths)
 
     assert _run(paths, "schedule", "remove") == 0

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.183.1] - 2026-12-25
+
+- fix(schedule): say that evolve and career jobs wait for model hours and free memory when added
+
 ## [0.183.0] - 2026-12-25
 
 - feat(schedule): name the running job when schedule run is refused, add --wait, and accept add/uninstall in feature schedule commands

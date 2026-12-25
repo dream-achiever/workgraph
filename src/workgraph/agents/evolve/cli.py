@@ -367,5 +367,6 @@ def _schedule(
     save_jobs(paths, jobs)
     print(
         f"added job {JOB}: daily at {cfg.at} (or the next wake/login), on mains power"
+        "; local models: in model hours, once enough memory is free"
     )
     return 0
