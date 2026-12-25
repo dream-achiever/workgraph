@@ -49,6 +49,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Agent hub guide: agent-hub.md
+  - Guard rule pack: guard-pack.md
   - Contributing: contributing.md
   - Security: security.md
   - Architecture:

@@ -4,8 +4,8 @@
 ``~/.agents/mcp-scopes.json`` names servers (fnmatch patterns) and the
 projects (path globs, ``~`` = home) where they load::
 
-    {"scopes": [{"servers": ["fmp-*"],
-                 "projects": ["~/Desktop/Campaign Project/*"]}]}
+    {"scopes": [{"servers": ["acme-*"],
+                 "projects": ["~/work/acme/*"]}]}
 
 Every enabled MCP server adds its tool names to each agent session, so a
 large family of servers used in one group of repos costs tokens in every
@@ -84,7 +84,7 @@ def load(paths: HubPaths) -> list[Scope]:
     return out
 
 
-# Lazy servers (``"lazy": ["fmp-*"]`` in the same file): no client starts them at
+# Lazy servers (``"lazy": ["acme-*"]`` in the same file): no client starts them at
 # launch. The gateway server below (mcp_lazy.py) starts one on its first call and
 # stops it when idle. Nothing changes until the registry has the gateway, so a
 # client never loses a server before the gateway that replaces it exists.

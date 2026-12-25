@@ -326,7 +326,7 @@ def _handled(st: Status, f: Found) -> str:
 
 def render_table(st: Status, limit: int = 20) -> str:
     # names are never cut: `health status NAME` takes the name as shown
-    # (2026-12-17: "campaign-ai-dlc.deployed" was two jobs cut to 24 chars)
+    # (2026-12-17: a "<repo>.deployed" job name longer than 24 chars read as two jobs)
     w = max([24, *(len(r.feature) for r in st.rows)])
     out = [
         f"{'feature':{w}} {'state':8} {'runs':>5} {'ok':>4} {'fail':>4} "

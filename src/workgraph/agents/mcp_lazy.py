@@ -11,7 +11,7 @@ this one small server instead, with four tools:
 - ``lazy_call``     run one tool
 
 A real server starts on the first call that needs it (same launch command the
-clients used: ``mcp run``, FMP gate and prod read-only proxy included) and stops
+clients used: ``mcp run``, MCP gate and prod read-only proxy included) and stops
 after ``lazy_idle_s`` seconds without a call (default 600). Before a call is
 forwarded the guard classifies the real ``mcp__<server>__<tool>`` name, so a
 client without a guard hook gets the same read-only decision as one with it.
@@ -441,7 +441,7 @@ class Gateway:
     # ---- MCP server side ---------------------------------------------------
     def tool_specs(self) -> list[Json]:
         idle = f"{self.idle_s // 60} idle minutes"
-        srv = {"type": "string", "description": "server name, e.g. fmp-mongo-qa"}
+        srv = {"type": "string", "description": "server name, e.g. acme-mongo-qa"}
         return [
             {
                 "name": "lazy_servers",
@@ -459,7 +459,7 @@ class Gateway:
                         "query": {"type": "string"},
                         "server": {
                             "type": "string",
-                            "description": "name or glob, e.g. fmp-mongo-*",
+                            "description": "name or glob, e.g. acme-mongo-*",
                         },
                         "limit": {"type": "integer"},
                     },
@@ -497,7 +497,7 @@ class Gateway:
             f"On-demand MCP servers (not started until used): {names}. "
             "Find a tool with lazy_search, read its arguments with lazy_describe, "
             "run it with lazy_call. Same guardrails as calling the server directly "
-            "(FMP gate, prod read-only)."
+            "(MCP gate, prod read-only)."
         )
 
     def call_tool(self, name: str, args: Json) -> Json:
@@ -529,7 +529,7 @@ class Gateway:
         if method == "initialize":
             info = params.get("clientInfo")
             if isinstance(info, dict) and info.get("name"):
-                # Keep the client's name: the FMP gate budgets and audits per client.
+                # Keep the client's name: the MCP gate budgets and audits per client.
                 self.client_info = {
                     "name": str(info["name"]),
                     "version": f"{info.get('version', '')}+mcp-lazy",

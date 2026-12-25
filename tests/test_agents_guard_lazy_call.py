@@ -8,6 +8,9 @@ from typing import Any
 import pytest
 
 from workgraph.agents import guard
+from workgraph.agents.guard_pack import Pack, Suite
+
+_POLICY: dict[str, Any] = {"_pack": Pack((Suite("fmp-"),))}
 
 
 def _lazy(server: str, tool: str, arguments: Any = None) -> dict[str, Any]:
@@ -30,9 +33,9 @@ def _lazy(server: str, tool: str, arguments: Any = None) -> dict[str, Any]:
 def test_lazy_call_gets_the_direct_calls_decision(
     server: str, tool: str, severity: str
 ) -> None:
-    lazy, label = guard.classify(_lazy(server, tool, {"k": 1}), {})
+    lazy, label = guard.classify(_lazy(server, tool, {"k": 1}), _POLICY)
     direct, _ = guard.classify(
-        {"tool_name": f"mcp__{server}__{tool}", "tool_input": {"k": 1}}, {}
+        {"tool_name": f"mcp__{server}__{tool}", "tool_input": {"k": 1}}, _POLICY
     )
     assert lazy.severity == direct.severity == severity
     assert lazy.rule == direct.rule

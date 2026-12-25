@@ -61,6 +61,7 @@ from workgraph.agents.feedback_score import root as root
 from workgraph.agents.feedback_score import score as score
 from workgraph.agents.feedback_score import tier as tier
 from workgraph.agents.feedback_score import watch as watch
+from workgraph.agents.guard_pack import load_pack
 from workgraph.state import append_text, write_text_atomic
 
 KINDS = ("mistake", "refusal", "correction", "failure", "stale")
@@ -176,6 +177,9 @@ def from_prod_audit(paths: HubPaths) -> list[Event]:
     out: list[Event] = []
     if not path.is_file():
         return out
+    # The proxy logs the server without its suite prefix (docs/guard-pack.md).
+    suites = load_pack(paths.home).suites
+    prefix = suites[0].prefix if suites else ""
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             e = json.loads(line)
@@ -190,7 +194,7 @@ def from_prod_audit(paths: HubPaths) -> list[Event]:
                 at=str(e.get("ts", ""))[:19],
                 source="prod-audit",
                 kind="refusal",
-                target=f"mcp:fmp-{e.get('server', '?')}",
+                target=f"mcp:{prefix}{e.get('server', '?')}",
                 evidence=(
                     f"{e.get('layer', '')} {e.get('tool', '')}: {str(reason)[:120]}"
                 ),

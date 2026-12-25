@@ -174,6 +174,21 @@ already established, and it is limited as above.
   each call that became allowed was checked by hand and was a read or text,
   none a write, and none became stricter. Tests:
   `tests/test_agents_guard_inert_code.py`.
+- **Your server suites live in your config (2026-12-25).** The prod
+  read-tool allow-lists applied to one built-in server-name prefix. That
+  prefix is the developer's own fact, so it moved to a rule pack,
+  `~/.agents/guard-pack.json` (`agents/guard_pack.py`, format in
+  [docs/guard-pack.md](../../guard-pack.md)). The repo keeps the general
+  rules: read tools of common MCP servers by store, Grafana always counts as
+  prod, the read-verb rule for other prod servers. No pack means no suite (a
+  fresh install). A pack that cannot be used fails closed: every refusal a
+  suite could give stays, the read-verb rule is added, and nothing passes that
+  did not pass before. `agents sync` writes the pack once when it is missing
+  and the registry shows a suite (a shared launcher whose first argument is
+  the rest of the server name). The pack is protected like `guard.json`.
+  Before/after: a 14,288-row table (every suite server × every known read
+  tool and 30 verbs, direct and through mcp-lazy) was identical. Tests:
+  `tests/test_agents_guard_pack.py`, `tests/test_no_company_names.py`.
 - **The guard is a mistake-catcher, not a security boundary.** It matches
   command text. A prod host with no prod word or connection label, an obfuscated
   command (base64, a script file that calls kubectl), or an MCP

@@ -475,7 +475,7 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
             if found
             else Decision()
         )
-        # A server named for prod (fmp-mongo-prod, fmp-aws-prod-om) is production
+        # A server named for prod (acme-mongo-prod, acme-aws-prod-eu) is production
         # even when the registry has no risk block; a mutating call whose
         # arguments name a prod target (a prod deploy job, lumina-prod through
         # call_tool) is treated the same way.
@@ -483,7 +483,11 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         server = parts[1].lower() if len(parts) >= 3 else ""
         prod_server = bool(server_risk.get("production") or prod_re.search(server))
         prod_args = bool(prod_re.search(json.dumps(args, default=str).lower()))
-        ro = prod_read_only(server, parts[-1], prod_server) if len(parts) >= 3 else None
+        ro = (
+            prod_read_only(server, parts[-1], prod_server, policy.get("_pack"))
+            if len(parts) >= 3
+            else None
+        )
         # Developer exception (2026-12-17): creating or updating a wiki page through Telecontext
         # is not a prod-system write (page text may mention prod); it gets the normal ASK prompt.
         # Developer exception (2026-12-24): creating a Jira issue is treated the same way

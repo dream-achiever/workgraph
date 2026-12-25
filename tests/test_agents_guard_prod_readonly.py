@@ -8,6 +8,10 @@ from typing import Any
 import pytest
 
 from workgraph.agents import guard
+from workgraph.agents.guard_pack import Pack, Suite
+
+# This laptop's suite, as ~/.agents/guard-pack.json names it (docs/guard-pack.md).
+_POLICY: dict[str, Any] = {"_pack": Pack((Suite("fmp-"),))}
 
 P = "aws --profile FMP_ONEMIND_PROD --region eu-central-1"
 
@@ -112,7 +116,7 @@ def test_aws_operation_parsing() -> None:
 
 
 def _mcp(name: str, args: dict[str, Any] | None = None) -> guard.Decision:
-    return guard.classify({"tool_name": name, "tool_input": args or {}}, {})[0]
+    return guard.classify({"tool_name": name, "tool_input": args or {}}, _POLICY)[0]
 
 
 MCP = [

@@ -134,7 +134,7 @@ def merge_roles(
 
 
 def tidy(text: str) -> str:
-    """``"Ex- Paytm , ET Money"`` -> ``"Ex-Paytm, ET Money"``."""
+    """``"Ex- Acme , Example Pay"`` -> ``"Ex-Acme, Example Pay"``."""
     text = re.sub(r"\s+([,.;:])", r"\1", " ".join(text.split()))
     return re.sub(r"(\w)- (\w)", r"\1-\2", text)
 

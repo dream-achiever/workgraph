@@ -614,7 +614,7 @@ def sync_projects(ctx: SyncContext, *, hook_command: str) -> ProjectSyncResult:
 def resolve_repo(ctx: SyncContext, raw: Path) -> Path:
     """``raw`` as a path, or else a repo *name* under the configured roots.
 
-    ``workgraph agents unhide campaign-ai-dlc`` must work from any directory;
+    ``workgraph agents unhide my-service`` must work from any directory;
     a bare name would otherwise resolve against the current directory.
     """
     path = raw.expanduser()

@@ -33,7 +33,7 @@ Every value is the developer's own; defaults publish nothing extra:
   stack and timeline as SVG files in the profile repo (default on; off
   gives the plain-markdown README).
 - ``metrics``: impact numbers for the graphics as ``value|label``, e.g.
-  ``10K+|wallet TPS at Paytm`` (default: found in the pitch and impact).
+  ``10K+|payments TPS at Acme`` (default: found in the pitch and impact).
 - ``journey``: dated milestones for the Progress section as ``when|what``,
   e.g. ``Jul 2026|Started workgraph``, oldest first (``set`` splits on ";").
 - ``journey_title``: the Progress section heading (default "Progress").

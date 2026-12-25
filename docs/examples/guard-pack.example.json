@@ -1,0 +1,18 @@
+{
+  "_comment": "Copy to ~/.agents/guard-pack.json and replace acme- with your own server prefix. Format: docs/guard-pack.md",
+  "version": 1,
+  "suites": [
+    {
+      "prefix": "acme-",
+      "always_prod": ["grafana"]
+    },
+    {
+      "prefix": "lab-",
+      "always_prod": [],
+      "read_tools": {
+        "mongo": ["find", "count", "list-collections"],
+        "redis": ["get", "scan_keys"]
+      }
+    }
+  ]
+}

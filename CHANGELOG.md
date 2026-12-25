@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.183.3] - 2026-12-25
+
+- refactor(guard): move company server suites into a user rule pack and keep src free of company names
+
 ## [0.183.2] - 2026-12-25
 
 - fix(guard): never stop careful prod reads for words that only appear in data

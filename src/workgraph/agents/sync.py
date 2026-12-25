@@ -18,6 +18,7 @@ from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_runner
 from workgraph.agents.doctor import write_stamp
 from workgraph.agents.graphify_rule import sync_graphify_rule
+from workgraph.agents.guard_pack import sync_guard_pack
 from workgraph.agents.hooks import sync_hooks
 from workgraph.agents.hub import feature_hooks
 from workgraph.agents.lessons import sync_lessons
@@ -142,6 +143,7 @@ def run_sync(
             sync_skills(ctx)
             sync_memory(ctx)
             sync_hooks(ctx)
+            sync_guard_pack(ctx, registry.servers)
             sync_capabilities(ctx)
             sync_lessons(ctx)
             sync_graphify_rule(ctx)
