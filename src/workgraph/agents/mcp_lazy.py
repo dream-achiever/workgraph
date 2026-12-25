@@ -418,6 +418,34 @@ class Gateway:
                 return json.dumps({"server": server, **t}, indent=1)
         raise ServerError(f"{server} has no tool {tool!r}")
 
+    def _missing_required(self, server: str, tool: str, arguments: Json) -> Json | None:
+        """Error with the tool's input schema when a required argument is absent.
+
+        Uses the cached tool list only (never starts a server); a tool that is not
+        fully cached is forwarded unchanged. Saves the agent a failed round trip
+        plus a separate lazy_describe.
+        """
+        with self.cat_lock:
+            entry = self.catalog.get(server) or {}
+            if entry.get("partial"):
+                return None
+            spec = next(
+                (t for t in entry.get("tools") or [] if t.get("name") == tool), None
+            )
+        schema = (spec or {}).get("inputSchema") or {}
+        required = schema.get("required") if isinstance(schema, dict) else None
+        missing = [
+            r for r in required or [] if isinstance(r, str) and r not in arguments
+        ]
+        if not missing:
+            return None
+        text = (
+            f"{server} {tool}: missing required argument(s) {', '.join(missing)}; "
+            "nothing was sent. Input schema: "
+            + json.dumps(schema, separators=(",", ":"))
+        )
+        return {"content": [{"type": "text", "text": text}], "isError": True}
+
     def t_call(self, args: Json) -> Json:
         server, tool = str(args.get("server") or ""), str(args.get("tool") or "")
         arguments = args.get("arguments") or {}
@@ -427,6 +455,9 @@ class Gateway:
         refusal = _check_guard(self.paths, server, tool, arguments)
         if refusal:
             return {"content": [{"type": "text", "text": refusal}], "isError": True}
+        missing = self._missing_required(server, tool, arguments)
+        if missing:
+            return missing
         ds.busy(1)
         try:
             self._started(server)

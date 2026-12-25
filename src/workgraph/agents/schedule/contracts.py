@@ -15,9 +15,11 @@ age: its liveness is health's job (never-ran, stopped).
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-from workgraph.agents.schedule.contract import Output, parse_all
+from workgraph import clock
+from workgraph.agents.schedule.contract import Broken, Output, parse_all, verify
 from workgraph.agents.schedule.model import Job
 
 A = "~/.agents"
@@ -144,3 +146,17 @@ def outputs(job: Job) -> list[Output]:
     if workgraph_job(job) and job.name in BUILTIN:
         return parse_all(BUILTIN[job.name])
     return own
+
+
+def broken_since_last_run(
+    job: Job, js: dict[str, Any], *, home: Path | None = None
+) -> list[Broken] | None:
+    """The job's outputs checked against its last run (read-only): a window
+    counts from that run's end, so a weekday job is not stale on Sunday.
+    ``None`` when there is nothing to check (no contract, or never ran).
+    ``schedule status`` and the daily health both use it, so they agree."""
+    outs = outputs(job)
+    when = js.get("last_end") or js.get("last_success") or js.get("last_start")
+    if not outs or not when:
+        return None
+    return verify(outs, clock.parse(str(when)), home=home)

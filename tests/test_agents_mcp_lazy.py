@@ -190,6 +190,52 @@ def test_prod_read_tool_is_forwarded(hub: HubPaths) -> None:
     gw.stop_all()
 
 
+def _cache_find_requiring_filter(hub: HubPaths, partial: bool = False) -> None:
+    schema = {
+        "type": "object",
+        "properties": {"filter": {"type": "object"}},
+        "required": ["filter"],
+    }
+    tools = [{"name": "find", "inputSchema": schema}]
+    _w(
+        hub.mcp_dir / "lazy-catalog.json",
+        {"fmp-mongo-qa": {"tools": tools, **({"partial": True} if partial else {})}},
+    )
+
+
+def test_call_missing_required_argument_returns_schema_and_starts_nothing(
+    hub: HubPaths,
+) -> None:
+    _cache_find_requiring_filter(hub)
+    gw = _gw(hub)
+    result = gw.t_call({"server": "fmp-mongo-qa", "tool": "find", "arguments": {}})
+    assert result["isError"] is True
+    text = _text(result)
+    assert "missing required argument(s) filter" in text
+    assert '"required":["filter"]' in text  # schema inline: no lazy_describe needed
+    assert _log(hub) == []  # no server start, nothing sent
+
+
+def test_call_with_required_arguments_is_forwarded(hub: HubPaths) -> None:
+    _cache_find_requiring_filter(hub)
+    gw = _gw(hub)
+    result = gw.t_call(
+        {"server": "fmp-mongo-qa", "tool": "find", "arguments": {"filter": {}}}
+    )
+    assert "isError" not in result
+    assert "call find" in _log(hub)
+    gw.stop_all()
+
+
+def test_call_on_partial_catalog_is_forwarded_unchanged(hub: HubPaths) -> None:
+    _cache_find_requiring_filter(hub, partial=True)
+    gw = _gw(hub)
+    result = gw.t_call({"server": "fmp-mongo-qa", "tool": "find", "arguments": {}})
+    assert "isError" not in result  # the server, not the cache, decides
+    assert "call find" in _log(hub)
+    gw.stop_all()
+
+
 def test_unknown_server_and_tool_are_clear_errors(hub: HubPaths) -> None:
     gw = _gw(hub)
     bad = gw.call_tool("lazy_call", {"server": "fmp-nope", "tool": "find"})

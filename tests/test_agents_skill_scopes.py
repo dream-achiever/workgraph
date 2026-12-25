@@ -48,6 +48,7 @@ def test_without_scopes_every_client_links_the_central_folder(hub: HubPaths) -> 
     assert claude.resolve() == hub.skills_dir.resolve()
     assert not ss.global_dir(hub).exists()
     assert not ss.state_path(hub).exists()
+    assert not hub.skill_store.exists()  # no scopes: the store never moves
 
 
 def test_scoped_skills_leave_claude_global_list_and_reach_their_repo(
@@ -61,8 +62,11 @@ def test_scoped_skills_leave_claude_global_list_and_reach_their_repo(
     claude = hub.home / ".claude/skills"
     assert claude.resolve() == ss.global_dir(hub).resolve()
     assert _names(claude) == {"core"}
-    # Clients that also read ~/.agents/skills keep the central folder (all skills).
-    assert (hub.home / ".cursor/skills").resolve() == hub.skills_dir.resolve()
+    # The store moved; ~/.agents/skills (read by Cursor, Codex, ...) is the view.
+    assert hub.skills_dir == hub.skill_store
+    assert _names(hub.agents_dir / "skills") == {"core"}
+    assert (hub.home / ".cursor/skills").resolve() == ss.view_path(hub).resolve()
+    assert _names(repo / ".agents/skills") == {"acme-one", "acme-two"}
     # The repo gets the scoped skills, excluded from git status.
     assert _names(repo / ".claude/skills") == {"acme-one", "acme-two"}
     assert (repo / ".claude/skills/acme-one/SKILL.md").is_file()
@@ -101,8 +105,11 @@ def test_removing_the_scope_restores_today(hub: HubPaths) -> None:
     sync_skills(SyncContext(hub))
     ss.config_path(hub).unlink()
     sync_skills(SyncContext(hub))
-    assert (hub.home / ".claude/skills").resolve() == hub.skills_dir.resolve()
+    # The store stays moved; the view lists every skill again (today's list).
+    assert _names(hub.home / ".claude/skills") >= {"core", "acme-one", "acme-two"}
+    assert _names(hub.agents_dir / "skills") >= {"core", "acme-one", "acme-two"}
     assert not (repo / ".claude/skills").exists()
+    assert not (repo / ".agents/skills").exists()
     assert _names(hub.skills_dir) >= {"core", "acme-one", "acme-two"}
 
 
@@ -167,3 +174,62 @@ def test_a_tracked_skills_folder_gets_one_exclude_line_per_link(hub: HubPaths) -
     sync_skills(SyncContext(hub))  # second run adds no duplicate lines
     again = (repo / ".git/info/exclude").read_text().splitlines()
     assert again.count("/.claude/skills/acme-one") == 1
+
+
+def test_store_move_keeps_dot_and_installer_folders_in_the_view(hub: HubPaths) -> None:
+    (hub.skills_dir / ".system/sys-skill").mkdir(parents=True)  # Codex writes here
+    (hub.skills_dir / "synced/app-skill").mkdir(parents=True)  # Claude desktop app
+    (hub.skills_dir / ".DS_Store").write_text("")
+    _repo(hub.home / "work/acme")
+    _scope(hub, ["~/work/acme"])
+    sync_skills(SyncContext(hub))
+    view = hub.agents_dir / "skills"
+    assert _names(view) == {"core", ".system", "synced"}
+    assert (view / ".system/sys-skill").is_dir()  # through the link, into the store
+    assert (hub.skill_store / "acme-one/SKILL.md").is_file()
+
+
+def test_a_client_without_project_skills_keeps_the_whole_store(hub: HubPaths) -> None:
+    (hub.agents_dir / "clients.toml").write_text(
+        '[clients.plain]\ninstalled = ".plain"\nskills = ".plain/skills"\n'
+    )
+    _repo(hub.home / "work/acme")
+    _scope(hub, ["~/work/acme"])
+    sync_skills(SyncContext(hub))
+    plain = hub.home / ".plain/skills"
+    assert plain.resolve() == hub.skill_store.resolve()
+    assert _names(plain) >= {"core", "acme-one", "acme-two"}
+
+
+def test_links_made_before_the_move_are_repointed_to_the_store(hub: HubPaths) -> None:
+    repo = _repo(hub.home / "work/acme")
+    old_link = repo / ".claude/skills/acme-one"
+    old_link.parent.mkdir(parents=True)
+    old_link.symlink_to(hub.agents_dir / "skills" / "acme-one")  # pre-move target
+    ss.state_path(hub).write_text(json.dumps({"links": [str(old_link)]}))
+    _scope(hub, ["~/work/acme"])
+    ctx = SyncContext(hub)
+    sync_skills(ctx)
+    assert old_link.is_symlink()
+    assert old_link.resolve() == (hub.skill_store / "acme-one").resolve()
+    assert (old_link / "SKILL.md").is_file()
+    assert any("re-pointed 1" in c for c in ctx.changes)
+
+
+def test_a_newer_write_into_the_view_replaces_the_stored_copy(hub: HubPaths) -> None:
+    _repo(hub.home / "work/acme")
+    _scope(hub, ["~/work/acme"])
+    sync_skills(SyncContext(hub))
+    fresh = hub.agents_dir / "skills" / "acme-one"  # e.g. a generator's old path
+    fresh.mkdir()
+    (fresh / "SKILL.md").write_text("---\nname: acme-one\ndescription: new\n---\n")
+    ctx = SyncContext(hub)
+    sync_skills(ctx)
+    assert "description: new" in (hub.skill_store / "acme-one/SKILL.md").read_text()
+    assert not (hub.agents_dir / "skills" / "acme-one").exists()  # scoped: not listed
+    archived = list(
+        (hub.agents_dir / "skills-archive").glob("view-conflict-*/acme-one")
+    )
+    assert len(archived) == 1
+    assert "description: x" in (archived[0] / "SKILL.md").read_text()
+    assert any("replaces the stored copy" in w for w in ctx.warnings)

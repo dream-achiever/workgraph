@@ -61,6 +61,8 @@ def sync_skills(ctx: SyncContext) -> None:
     from workgraph.agents import skill_scopes
     from workgraph.agents.client_table import load_clients
 
+    skill_scopes.migrate(ctx)
+    central = ctx.paths.skills_dir  # the store, wherever it is now
     skill_scopes.sync_global(ctx)
     defs = load_clients(ctx.paths)
     for rel, client in skill_links(ctx.paths):
@@ -71,8 +73,9 @@ def sync_skills(ctx: SyncContext) -> None:
         if _points_to(link, target):
             continue
         if target != central and link.is_symlink():
-            ctx.change(f"skills: {ctx.paths.display(link)} -> scoped global view")
-            ctx.log(f"{'skills':10} {ctx.paths.display(link)} -> skills-global")
+            where = ctx.paths.display(target)
+            ctx.change(f"skills: {ctx.paths.display(link)} -> {where}")
+            ctx.log(f"{'skills':10} {ctx.paths.display(link)} -> {where}")
             if not ctx.dry_run:
                 link.unlink()
                 link.symlink_to(target)

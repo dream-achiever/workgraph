@@ -19,6 +19,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.health import contracts as _contracts
 from workgraph.agents.health import issues, playbook, providers
 from workgraph.agents.health.evidence import Run
 from workgraph.agents.health.issues import Entry, Found
@@ -149,7 +150,12 @@ def _from_state(row: Row, js: Any, since: dt.date) -> None:
 
 def _never_ok(row: Row, runs: list[Run]) -> Found | None:
     """A job that only ever deferred in the window never produced anything."""
-    if row.runs.get("ok") or not row.runs.get("deferred"):
+    if not row.runs.get("deferred"):
+        return None
+    # any run that started steps (failed, review, incomplete too) or a
+    # success state.json still holds: it ran, so it is not "never ran" (a
+    # model job now also logs a deferral per closed model-hours day)
+    if any(n for s, n in row.runs.items() if s != "deferred") or row.last_ok:
         return None
     deferred = sorted(r.start for r in runs if r.status == "deferred")
     why = Counter(
@@ -198,6 +204,7 @@ def build(
         if (never := _never_ok(row, mine)) is not None:
             row.found.append(never)
     found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
+    found += _contracts.still_broken(paths, jobs, sched, found, now)
     hand, checks = feature_runs(paths, since)
     for name, verdicts in checks.items():  # a check with no job (release gate)
         row = rows.setdefault(name, Row(name))
@@ -491,7 +498,12 @@ def render_feature(st: Status, name: str) -> str:
         if f.advice:
             out.append(f"    why:   {f.advice}")
         if e and e.fixed_at:
-            out.append(f"    fixed: {e.fixed_at[:16]} {e.note}".rstrip())
+            back = (
+                f" (seen again since, last {e.last[:16].replace('T', ' ')})"
+                if e.last > e.fixed_at
+                else ""
+            )
+            out.append(f"    fixed: {e.fixed_at[:16]} {e.note}".rstrip() + back)
         if e and e.state == "quiet" and e.closed_by:
             out.append(f"    closed: {e.closed_by} (evidence {e.closed_at[:19]})")
         out.append(f"    fix:   {_handled(st, f)}")
@@ -568,7 +580,7 @@ def brief(st: Status, iid: str) -> str:
         )
         if f.where:
             data.append(f"where: {_inert(f.where)}")
-    if e and e.state == "reopened":
+    if e and e.fixed_at and (e.state == "reopened" or e.last > e.fixed_at):
         data.append(f"came back after a fix on {e.fixed_at[:16]}: {_inert(e.note)}")
     lines: list[str | None] = [
         f"Fix workgraph issue {iid} for good: feature `{_inert(feature, 60)}`, "

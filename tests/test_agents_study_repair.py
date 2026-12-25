@@ -264,13 +264,15 @@ def test_an_incomplete_answer_of_the_newest_pack_is_repaired_first(
     old = _pack(paths, "2026-11-28-old", DISPUTED, incomplete)
     new = _pack(paths, "2026-12-15-new", VERIFIED, incomplete)
     # the newest pack's incomplete answer keeps its gate failing: it goes
-    # first; an older pack's incomplete answer is not a repair candidate
-    assert improve.candidates(packs, ["r"], only_failed=True) == [(new, 1), (old, 0)]
+    # first; an older pack the gate reads (gate.STREAK) follows
+    assert improve.candidates(packs, ["r"], only_failed=True) == [
+        (new, 1), (old, 0), (old, 1)
+    ]  # fmt: skip
     used = {**incomplete, "tries": improve.MAX_TRIES, "reviewers": ["r"],
             "tried": ["r"], "version": 3}  # fmt: skip
     q = {"q": "q", "answer_md": "a", "check": used}
     (new / "pack.json").write_text(json.dumps({"concept": "c", "questions": [q]}))
-    assert improve.candidates(packs, ["r"], only_failed=True) == [(old, 0)]
+    assert improve.candidates(packs, ["r"], only_failed=True) == [(old, 0), (old, 1)]
 
 
 def test_todays_pack_is_repaired_when_later_packs_are_written_ahead(
@@ -289,14 +291,14 @@ def test_todays_pack_is_repaired_when_later_packs_are_written_ahead(
     assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
         (today, 1),  # read today: first
         (ahead, 1),  # read tomorrow
-    ]  # a past pack's incomplete answer is still not a candidate
+        (old, 1),  # a past pack the gate reads: after the packs read next
+    ]
     assert improve.any_failed(packs, today=day)
     # with nothing dated today or later, the newest pack counts, as before
     q = {"q": "q", "answer_md": "a", "check": incomplete}
     (later / "pack.json").write_text(json.dumps({"concept": "c", "questions": [q]}))
     got = improve.candidates(packs, ["r"], only_failed=True, today=dt.date(2027, 1, 5))
-    assert got == [(later, 0)]
-    assert (old, 1) not in got
+    assert got[0] == (later, 0)
 
 
 def test_a_pack_without_a_date_counts_only_when_newest(paths: HubPaths) -> None:
@@ -305,7 +307,59 @@ def test_a_pack_without_a_date_counts_only_when_newest(paths: HubPaths) -> None:
     undated = _pack(paths, "adhoc-pack", incomplete)  # sorts after dated names
     _pack(paths, "2026-12-01-x", incomplete)
     day = dt.date(2026, 12, 18)
-    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
-        (undated, 0)
-    ]
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day)[0] == (
+        undated,
+        0,
+    )
     assert improve.any_failed(packs, today=day)
+
+
+# ------------------------------------------------------- the gate's 7 packs
+def _primer_pack(paths: HubPaths, name: str, check: dict[str, Any]) -> Path:
+    d = runner.packs_dir(paths) / name
+    d.mkdir(parents=True)
+    primer = {"q": "basics", "answer_md": "a", "check": check}
+    (d / "pack.json").write_text(json.dumps({"concept": "c", "primer": primer}))
+    return d
+
+
+def test_a_verified_primer_that_is_not_source_backed_is_repaired(
+    paths: HubPaths,
+) -> None:
+    # 2026-12-25: all 7 packs the gate reads failed "grounded: primer not
+    # source-backed"; their primers were verified or fixed, so none was a
+    # repair candidate and `study improve --failed` never re-checked them
+    packs = runner.packs_dir(paths)
+    ungrounded = {**VERIFIED, "version": 3, "grounded": False,
+                  "claims": {"total": 24, "sourced": 22}}  # fmt: skip
+    old = _primer_pack(paths, "2026-12-21-a", {**ungrounded, "tries": 1})
+    new = _primer_pack(paths, "2026-12-22-b", ungrounded)
+    day = dt.date(2027, 1, 4)
+    assert improve.any_failed(packs, today=day)
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
+        (new, improve.PRIMER),
+        (old, improve.PRIMER),
+    ]
+    # a source-backed primer, or one re-checked MAX_TRIES times, waits
+    _primer_pack(paths, "2026-12-23-c", {**ungrounded, "grounded": True})
+    spent = {**ungrounded, "tries": improve.MAX_TRIES}
+    primer = {"q": "b", "answer_md": "a", "check": spent}
+    (new / "pack.json").write_text(json.dumps({"concept": "c", "primer": primer}))
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
+        (old, improve.PRIMER)
+    ]
+    # a question's check is never held to the primer's source rule
+    assert not improve.repairable({"check": ungrounded}, False, True, False)
+
+
+def test_a_pack_the_gate_no_longer_reads_is_not_repaired(paths: HubPaths) -> None:
+    packs = runner.packs_dir(paths)
+    incomplete = {**VERIFIED, "status": "incomplete"}
+    ungrounded = {**VERIFIED, "version": 3, "grounded": False}
+    _primer_pack(paths, "2026-12-01-out", ungrounded)
+    _pack(paths, "2026-12-01-z-out", incomplete)  # sorts after -out: still 9th
+    for n in range(2, 2 + improve.STREAK):
+        _pack(paths, f"2026-12-{n:02d}-in", VERIFIED)
+    day = dt.date(2026, 12, 31)
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == []
+    assert not improve.any_failed(packs, today=day)

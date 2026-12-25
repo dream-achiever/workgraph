@@ -7,15 +7,23 @@
 * a ``deferred`` run whose reason is empty or not in :data:`SKIP_REASONS`
   (``skip-reason-unknown``): a skip must always say why;
 * an input a job ``expects`` missing on ``MISSING_INPUT_RUNS`` runs in a row
-  (``input-missing``).
+  (``input-missing``);
+* an output contract still broken now, as ``schedule status`` checks it
+  (:func:`still_broken`): a sighting at this health run, so the issue opens
+  or stays open while the output is broken, whatever closed it before.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import datetime as dt
+from collections.abc import Iterable, Mapping
+from typing import Any
 
+from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.evidence import Run
+from workgraph.agents.health.issues import Found, issue_id
+from workgraph.agents.schedule import contracts as job_contracts
 from workgraph.agents.schedule import remedies
 
 # the first word of a deferral (``<kind>: <why>``): a precondition kind of
@@ -80,6 +88,45 @@ def incomplete(runs: Iterable[Run]) -> list[Cause]:
                     also=f"{b.get('cause')}: {b.get('path')}",
                 )
             )
+    return out
+
+
+def still_broken(
+    paths: HubPaths,
+    jobs: Mapping[str, Any],
+    state: Mapping[str, Any],
+    found: list[Found],
+    now: dt.datetime,
+) -> list[Found]:
+    """Each output ``schedule status`` shows as ``contract BROKEN`` is seen
+    again at ``now``. Health otherwise knew of it only from the one
+    incomplete run, so a fix marked by hand, ``QUIET_DAYS`` without a run or
+    a run outside the window hid an output that is still broken
+    (career-presence d9a37d, 2026-12-25: marked fixed at 12:58 while the
+    preview stayed stale). The run's own issue (same id) gets the sighting and
+    keeps its type; an output broken with no such run (deleted after an ok
+    run, run aged out) is a new one. A disabled job owes no output; a failed
+    last run is already an issue of its own."""
+    by_id = {f.id: f for f in found}
+    out: list[Found] = []
+    for name, job in sorted(jobs.items()):
+        js = state.get(name)
+        if not job.enabled or not isinstance(js, dict):
+            continue
+        if js.get("last_status") == "failed":
+            continue
+        try:
+            broken = job_contracts.broken_since_last_run(job, js, home=paths.home)
+        except (OSError, ValueError):
+            continue  # an unreadable stamp or contract: schedule says so
+        for b in broken or []:
+            text = f"{b.path}: {b.why}"
+            f = by_id.get(issue_id(name, b.cause, text))
+            if f is not None:
+                f.last = max(f.last, now)
+                continue
+            log = f"~/Library/Logs/workgraph/jobs/{name}.log"
+            out.append(Found(name, b.cause, text, 1, now, now, log, run=True))
     return out
 
 

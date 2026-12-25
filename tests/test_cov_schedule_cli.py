@@ -254,6 +254,9 @@ def test_status_says_disabled_not_never_ran_for_a_job_turned_off(
     out = capsys.readouterr().out
     assert "off: disabled; contract (1 output(s)): not checked, disabled" in out
     assert "old: ok (disabled), last start 2026-11-20T09:00" in out
+    # a job turned off owes no output: not BROKEN (health ignores it too)
+    assert "contract (1 output(s)): not checked, disabled" in out.split("old: ")[1]
+    assert "contract BROKEN" not in out
     assert "on: never ran" in out and "off: never ran" not in out
 
 

@@ -9,22 +9,22 @@ projects (path globs, ``~`` = home) where they load::
 
 Every skill's name and description is listed in each agent session, so a
 family of skills used in one group of repos costs tokens in every other
-folder. With scopes, sync:
+folder. Cursor, Codex, Gemini, Copilot and OpenCode read ``~/.agents/skills``
+themselves, so with scopes sync:
 
-- keeps ``~/.agents/skills`` (the central folder) whole: tools, parking and
-  doctor read it as today;
-- builds ``~/.agents/skills-global``: one link per central skill that no scope
-  names, and points each client that can read project skills
-  (``project_skills`` in clients.toml) at it instead of the central folder;
+- moves the store once to ``~/.agents/skill-store`` (``HubPaths.skills_dir``
+  follows it, so every hub command reads the whole store);
+- keeps ``~/.agents/skills`` as the global view: one link per store entry no
+  scope names. A folder written into the view is moved into the store;
+- points each client with ``project_skills`` (clients.toml) at the view, and a
+  client without one at the store (it keeps every skill);
 - links each scoped skill into the matching git repos, in every client's
   ``project_skills`` folder (``.claude/skills/<name>``, ``.agents/skills/<name>``),
-  and adds each link to the repo's ``.git/info/exclude`` (local only).
+  excluded in the repo's ``.git/info/exclude`` (local only).
 
-A client without ``project_skills`` keeps every skill (today's behaviour).
-Without the scopes file nothing changes; links sync wrote earlier are taken
-back. Sync never replaces a file or folder it did not write, and never writes
-through a symlinked folder. What it wrote is kept in
-``~/.agents/skill-scopes-state.json``.
+Without the scopes file nothing moves. Sync never replaces a file or folder it
+did not write, and never writes through a symlinked folder. Project links are
+kept in ``~/.agents/skill-scopes-state.json``.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import fnmatch
 import json
 import os
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,7 +44,7 @@ from workgraph.agents.scope_paths import exclude, inside, repo_dirs
 
 @dataclass(frozen=True, slots=True)
 class Scope:
-    skills: tuple[str, ...]  # fnmatch patterns over central skill names
+    skills: tuple[str, ...]  # fnmatch patterns over stored skill names
     projects: tuple[str, ...]  # path globs; a leading ~ is the hub's home
 
 
@@ -55,8 +56,22 @@ def state_path(paths: HubPaths) -> Path:
     return paths.agents_dir / "skill-scopes-state.json"
 
 
-def global_dir(paths: HubPaths) -> Path:
+def legacy_global_dir(paths: HubPaths) -> Path:
     return paths.agents_dir / "skills-global"
+
+
+def view_path(paths: HubPaths) -> Path:
+    return paths.agents_dir / "skills"
+
+
+def migrated(paths: HubPaths) -> bool:
+    """The store moved to ``skill-store``; ``~/.agents/skills`` is the view."""
+    return paths.skill_store.is_dir()
+
+
+def global_dir(paths: HubPaths) -> Path:
+    """The global view: ``~/.agents/skills`` after the move, else ``skills-global``."""
+    return view_path(paths) if migrated(paths) else legacy_global_dir(paths)
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -83,7 +98,7 @@ def active(paths: HubPaths) -> bool:
     return bool(load(paths))
 
 
-def _central_names(paths: HubPaths) -> list[str]:
+def _stored_names(paths: HubPaths) -> list[str]:
     root = paths.skills_dir
     if not root.is_dir():
         return []
@@ -96,7 +111,7 @@ def _central_names(paths: HubPaths) -> list[str]:
 
 def scoped_names(paths: HubPaths, scopes: list[Scope] | None = None) -> set[str]:
     scopes = load(paths) if scopes is None else scopes
-    names = _central_names(paths)
+    names = _stored_names(paths)
     return {
         n
         for n in names
@@ -106,73 +121,153 @@ def scoped_names(paths: HubPaths, scopes: list[Scope] | None = None) -> set[str]
 
 
 def link_target(paths: HubPaths, project_skills: str | None) -> Path:
-    """Where a client's global skills folder should point."""
+    """Where a client's global skills folder should point.
+
+    A client that can read project skills sees the global view; one that
+    cannot keeps every skill (the store)."""
+    if project_skills and migrated(paths):
+        return view_path(paths)
     if project_skills and active(paths):
-        return global_dir(paths)
+        return legacy_global_dir(paths)
     return paths.skills_dir
 
 
 def is_hub_skills_dir(paths: HubPaths, path: Path) -> bool:
-    """The central folder or the scoped global view (doctor, uninstall)."""
+    """The store or a global view (doctor, uninstall)."""
     try:
         real = path.resolve()
     except OSError:
         return False
-    return real in (paths.skills_dir.resolve(), global_dir(paths).resolve())
+    roots = (paths.skills_dir, view_path(paths), legacy_global_dir(paths))
+    return real in {r.resolve() for r in roots}
 
 
-def _ours(link: Path, central: Path) -> bool:
-    """A symlink that points at a folder in the central skills folder."""
+def _roots(paths: HubPaths) -> set[Path]:
+    """Folders a link of ours may point into (the store and its old places)."""
+    return {
+        r.resolve()
+        for r in (paths.skills_dir, view_path(paths), legacy_global_dir(paths))
+    }
+
+
+def _ours(link: Path, roots: set[Path]) -> bool:
+    """A symlink pointing at an entry of the store (or of its old places)."""
     if not link.is_symlink():
         return False
     target = Path(os.readlink(link))
     target = target if target.is_absolute() else link.parent / target
-    return target.parent.resolve() == central.resolve()
+    try:
+        return target.parent.resolve() in roots
+    except OSError:
+        return False
+
+
+def _points_at(link: Path, target: Path) -> bool:
+    return link.is_symlink() and Path(os.readlink(link)) == target
+
+
+SKIP = {".DS_Store"}
+
+
+def migrate(ctx: SyncContext) -> None:
+    """Move the store off ``~/.agents/skills`` (once, when scopes exist).
+
+    Cursor, Codex, Gemini, Copilot and OpenCode read ``~/.agents/skills``
+    themselves, so a skill can only be kept out of their global list when that
+    folder is a view. One rename on the same disk: every relative link inside
+    the store keeps working."""
+    paths = ctx.paths
+    old = view_path(paths)
+    if migrated(paths) or not active(paths) or old.is_symlink() or not old.is_dir():
+        return
+    ctx.change("skills: store moved to ~/.agents/skill-store")
+    ctx.log(f"{'skills':10} store ~/.agents/skills -> ~/.agents/skill-store")
+    if ctx.dry_run:
+        return
+    os.rename(old, paths.skill_store)
+    old.mkdir()
+
+
+def _archive_conflict(ctx: SyncContext, name: str) -> Path:
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dest = ctx.paths.agents_dir / "skills-archive" / f"view-conflict-{stamp}" / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    return dest
 
 
 def sync_global(ctx: SyncContext) -> None:
-    """Build ``skills-global``: every central skill no scope names."""
+    """Build the global view: every store entry no scope names."""
     paths = ctx.paths
-    gdir = global_dir(paths)
-    central = paths.skills_dir
-    if not active(paths):
+    if not (active(paths) or migrated(paths)):
         return
+    view = global_dir(paths)
+    store = paths.skills_dir
+    roots = _roots(paths)
     if not ctx.dry_run:
-        gdir.mkdir(parents=True, exist_ok=True)
-    # A real folder here was written through a client link: adopt it centrally.
-    for item in sorted(gdir.iterdir()) if gdir.is_dir() else []:
-        if item.is_symlink() or item.name.startswith("."):
+        view.mkdir(parents=True, exist_ok=True)
+    # A real folder in the view was written past the store (an installer, an
+    # old script): move it into the store. Same name in the store = the newer
+    # write wins; the older copy goes to skills-archive.
+    for item in sorted(view.iterdir()) if view.is_dir() else []:
+        if item.is_symlink() or item.name in SKIP:
             continue
-        dest = central / item.name
+        dest = store / item.name
         if dest.exists() or dest.is_symlink():
-            ctx.warn(f"skills-global/{item.name} exists centrally too; left in place")
-            continue
-        ctx.change(f"skills: adopted {item.name} from skills-global")
+            ctx.warn(
+                f"skills: {item.name} was written into the view; it replaces the "
+                "stored copy (old copy in ~/.agents/skills-archive)"
+            )
+            if not ctx.dry_run:
+                shutil.move(str(dest), _archive_conflict(ctx, item.name))
+        ctx.change(f"skills: stored {item.name} written into the view")
         if not ctx.dry_run:
             shutil.move(str(item), dest)
     hidden = scoped_names(paths)
-    want = [n for n in _central_names(paths) if n not in hidden]
+    entries = sorted(p.name for p in store.iterdir()) if store.is_dir() else []
+    want = [n for n in entries if n not in hidden and n not in SKIP]
+    if not migrated(paths):  # the old view held skills only
+        want = [n for n in want if not n.startswith(".") and n in _stored_names(paths)]
     added = removed = 0
     for name in want:
-        link = gdir / name
-        if link.is_symlink() and _ours(link, central):
+        link = view / name
+        if _points_at(link, store / name):
             continue
-        if link.exists():
-            continue  # not ours (left in place above)
+        if link.exists() and not _ours(link, roots):
+            continue  # not ours
         added += 1
         if not ctx.dry_run:
-            link.symlink_to(central / name)
-    for item in sorted(gdir.iterdir()) if gdir.is_dir() else []:
-        if item.name not in want and _ours(item, central):
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(store / name)
+    for item in sorted(view.iterdir()) if view.is_dir() else []:
+        if item.name not in want and _ours(item, roots):
             removed += 1
             if not ctx.dry_run:
                 item.unlink()
     if added or removed:
-        ctx.change(f"skills-global: +{added} -{removed}")
+        ctx.change(
+            f"skills: global view {len(want)} entries "
+            f"(added {added}, removed {removed})"
+        )
     ctx.log(
-        f"{'skills':10} global view: {len(want)} skill(s), {len(hidden)} scoped"
-        + (f" (+{added} -{removed})" if added or removed else "")
+        f"{'skills':10} global view: {len(want)} entries, {len(hidden)} scoped"
+        + (f" (added {added}, removed {removed})" if added or removed else "")
     )
+    if migrated(paths):
+        _drop_legacy_view(ctx, roots)
+
+
+def _drop_legacy_view(ctx: SyncContext, roots: set[Path]) -> None:
+    """``skills-global`` is not used once the store moved: take back our links."""
+    old = legacy_global_dir(ctx.paths)
+    if not old.is_dir() or old.is_symlink():
+        return
+    for item in sorted(old.iterdir()):
+        if _ours(item, roots) and not ctx.dry_run:
+            item.unlink()
+    if not ctx.dry_run and not any(old.iterdir()):
+        old.rmdir()
+        ctx.change("skills: removed ~/.agents/skills-global (replaced by the view)")
 
 
 def _project_folders(ctx: SyncContext) -> list[str]:
@@ -189,13 +284,14 @@ def _project_folders(ctx: SyncContext) -> list[str]:
 def sync_projects(ctx: SyncContext) -> None:
     """Link scoped skills into their repos; take back links no longer wanted."""
     paths = ctx.paths
-    central = paths.skills_dir
+    store = paths.skills_dir
+    roots = _roots(paths)
     scopes = load(paths)
     old = [Path(p) for p in _read(state_path(paths)).get("links") or []]
     if not scopes and not old:
         return
     folders = _project_folders(ctx) if scopes else []
-    names = _central_names(paths)
+    names = _stored_names(paths)
     wanted: dict[Path, str] = {}
     for scope in scopes:
         hits = [
@@ -211,11 +307,16 @@ def sync_projects(ctx: SyncContext) -> None:
                 for n in hits:
                     wanted[repo / folder / n] = n
     written: list[str] = []
-    made = 0
+    made = moved = 0
     tracked_in: dict[tuple[Path, str], set[str]] = {}
     excluded: dict[tuple[Path, str], set[str]] = {}
     for link, name in sorted(wanted.items()):
-        if link.is_symlink() and _ours(link, central):
+        if link.is_symlink() and _ours(link, roots):
+            if not _points_at(link, store / name):  # made before the store moved
+                moved += 1
+                if not ctx.dry_run:
+                    link.unlink()
+                    link.symlink_to(store / name)
             written.append(str(link))
             excluded.setdefault(_key(link), set()).add(name)
             continue
@@ -231,7 +332,7 @@ def sync_projects(ctx: SyncContext) -> None:
         excluded.setdefault(key, set()).add(name)
         if not ctx.dry_run:
             link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(central / name)
+            link.symlink_to(store / name)
     for (repo, folder), names_here in sorted(excluded.items()):
         if _folder_untracked(tracked_in, ctx, repo, folder):
             exclude(ctx, repo, folder + "/")  # one line for the whole folder
@@ -241,7 +342,7 @@ def sync_projects(ctx: SyncContext) -> None:
     gone = 0
     keep = set(written)
     for link in old:
-        if str(link) in keep or not _ours(link, central):
+        if str(link) in keep or not _ours(link, roots):
             continue
         gone += 1
         if not ctx.dry_run:
@@ -251,10 +352,15 @@ def sync_projects(ctx: SyncContext) -> None:
                     parent.rmdir()  # only if now empty
                 except OSError:
                     break
-    if made or gone:
-        ctx.change(f"skills: project links +{made} -{gone}")
+    if made or gone or moved:
+        ctx.change(
+            f"skills: project links added {made}, removed {gone}, re-pointed {moved}"
+        )
     if scopes or gone:
-        ctx.log(f"{'skills':10} project links: {len(written)} (+{made} -{gone})")
+        ctx.log(
+            f"{'skills':10} project links: {len(written)} "
+            f"(added {made}, removed {gone}, re-pointed {moved})"
+        )
     if not ctx.dry_run:
         data = {"links": sorted(written)}
         if written or state_path(paths).exists():

@@ -61,8 +61,16 @@ class HubPaths:
         return self.home / ".agents"
 
     @property
+    def skill_store(self) -> Path:
+        return self.agents_dir / "skill-store"
+
+    @property
     def skills_dir(self) -> Path:
-        return self.agents_dir / "skills"
+        """Where hub skills are stored: ``~/.agents/skill-store`` once skill
+        scopes moved them there (``~/.agents/skills`` is then the global view
+        most clients read; agents/skill_scopes.py), else ``~/.agents/skills``."""
+        store = self.skill_store
+        return store if store.is_dir() else self.agents_dir / "skills"
 
     @property
     def instructions(self) -> Path:

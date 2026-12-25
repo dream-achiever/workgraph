@@ -20,9 +20,9 @@
 #                 session_start). Leave an event out when the format is unverified.
 #                 A client without hooks gets no guard; `agents doctor` says so.
 #   skills        folder the client reads skills from (linked to ~/.agents/skills)
-#   project_skills repo folder it reads project skills from; set only when the client does not
-#                 also read ~/.agents/skills itself, so ~/.agents/skill-scopes.json can hide
-#                 a repo-only skill from its global list (skill_scopes.py)
+#   project_skills repo folder it reads project skills from (vendor docs, checked 2026-12-25).
+#                 With ~/.agents/skill-scopes.json the client sees the global view and gets
+#                 repo-only skills there (skill_scopes.py); without it, every skill (the store)
 #   instructions  how ~/.agents/AGENTS.md reaches it:
 #                   kind  import (managed block holding "@<AGENTS.md>") | block (managed
 #                         block holding the text) | link (symlink) | cursor-rule |
@@ -65,6 +65,7 @@ installed = ".cursor"
 mcp = { path = ".cursor/mcp.json", key = "mcpServers", template = "cursor-like", project_path = ".cursor/mcp.json" }
 hooks = { path = ".cursor/hooks.json", style = "flat", events = { prompt_submit = "beforeSubmitPrompt", pre_tool = "preToolUse", post_tool = "postToolUse", stop = "stop" } }
 skills = ".cursor/skills"
+project_skills = ".agents/skills"
 instructions = { kind = "cursor-rule", path = ".cursor/rules/central-agents.mdc" }
 quirks = [
   "Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow.",
@@ -88,6 +89,7 @@ installed = ".junie"
 mcp = { path = ".junie/mcp/mcp.json", key = "mcpServers", template = "stdio-bridge", project_path = ".junie/mcp/mcp.json" }
 hooks = { path = ".junie/config.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", stop = "Stop", session_start = "SessionStart" } }
 skills = ".junie/skills"
+project_skills = ".agents/skills"
 instructions = { kind = "link", path = ".junie/AGENTS.md" }
 quirks = [
   "stdio servers only: remote servers go through the ~/.mcp/bin/remote bridge.",
@@ -99,6 +101,7 @@ quirks = [
 installed = ".kiro"
 mcp = { path = ".kiro/settings/mcp.json", key = "mcpServers", template = "cursor-like", project_path = ".kiro/settings/mcp.json" }
 skills = ".kiro/skills"
+project_skills = ".agents/skills"
 instructions = { kind = "link", path = ".kiro/steering/central-agents.md" }
 quirks = ["Hook format not verified on this platform: no production guard (AGENTS.md rules only)."]
 
@@ -106,6 +109,7 @@ quirks = ["Hook format not verified on this platform: no production guard (AGENT
 installed = ".copilot"
 mcp = { path = ".copilot/mcp-config.json", key = "mcpServers", template = "copilot" }
 skills = ".copilot/skills"
+project_skills = ".agents/skills"
 instructions = { kind = "link", path = ".copilot/copilot-instructions.md" }
 quirks = ["Copilot CLI hook format not verified on this platform: no production guard. VS Code reads ~/.copilot/hooks for its agent hooks (see vscode)."]
 
@@ -114,6 +118,7 @@ installed = ".gemini"
 mcp = { path = ".gemini/settings.json", key = "mcpServers", template = "gemini", project_path = ".gemini/settings.json" }
 hooks = { path = ".gemini/settings.json", style = "nested", events = { prompt_submit = "BeforeAgent", pre_tool = "BeforeTool", post_tool = "AfterTool", stop = "AfterAgent" } }
 skills = ".gemini/skills"
+project_skills = ".agents/skills"
 instructions = { kind = "block", path = ".gemini/GEMINI.md" }
 quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow."]
 
@@ -121,6 +126,7 @@ quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or
 installed = ".codex"
 mcp = { path = ".codex/config.toml", format = "toml", template = "toml-mcp_servers" }
 skills = ".codex/skills"
+project_skills = ".agents/skills"
 hooks = { path = ".codex/hooks.json", style = "nested", events = { prompt_submit = "UserPromptSubmit" } }
 instructions = { kind = "block", path = ".codex/AGENTS.md" }
 quirks = ["Hooks verified for prompts only (UserPromptSubmit; plain stdout becomes context): no production guard (AGENTS.md rules only)."]
@@ -128,6 +134,7 @@ quirks = ["Hooks verified for prompts only (UserPromptSubmit; plain stdout becom
 [clients.opencode]
 installed = ".config/opencode"
 skills = ".config/opencode/skills"
+project_skills = ".agents/skills"
 
 # Local-model front ends (E6). Continue verified against its config.yaml schema v1
 # (2026-11-18); Zed and opencode from vendor docs, not verified on this platform.

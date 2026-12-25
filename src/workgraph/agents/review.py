@@ -122,7 +122,7 @@ def inferred_lines(paths: HubPaths, now: float) -> list[str]:
 
 
 def e2e_lines(paths: HubPaths, now: float) -> list[str]:
-    root = paths.agents_dir / "skills"
+    root = paths.skills_dir
     out: list[str] = []
     if not root.is_dir():
         return out

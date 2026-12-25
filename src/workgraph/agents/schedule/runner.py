@@ -248,6 +248,10 @@ _newer_half = history.newer_half
 def _record(paths: HubPaths, r: RunReport) -> None:
     path = report_file(paths, r.job)
     write_text_atomic(path, render_report(r))
+    _append_history(paths, r)
+
+
+def _append_history(paths: HubPaths, r: RunReport) -> None:
     hist = history_file(paths)
     # the cap is read here, at call time, so a patch of runner.HISTORY_KEEP_BYTES holds
     history.trim(hist, HISTORY_KEEP_DAYS, HISTORY_KEEP_BYTES)
@@ -725,15 +729,17 @@ def _run_due(
         if only and name != only:
             continue
         changed = _watch_changed(paths, job) if job.watch else False
-        why = due_reason(
-            job,
-            load_state(paths)["jobs"].get(name, {}),
-            env.now(),
-            events,
-            quiet,
-            models_open,
-            changed,
-        )
+        js = load_state(paths)["jobs"].get(name, {})
+        now = env.now()
+        why = due_reason(job, js, now, events, quiet, models_open, changed)
+        if not why and job.models and not models_open:
+            # due but for the closed model hours: say so in the history
+            held = due_reason(job, js, now, events, quiet, True, changed)
+            if held:
+                from workgraph.agents.schedule import closed_hours
+
+                closed_hours.note(paths, job, held, now)
+            continue
         if not why:
             continue
         with lane_lock(paths, "" if lanes_held else job.lane) as free:

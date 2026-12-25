@@ -31,6 +31,7 @@ from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.core.packs import load_pack
 from workgraph.agents.study.pack import generate as gen
 from workgraph.agents.study.pack import news
+from workgraph.agents.study.pack.gate import OK, STREAK
 from workgraph.state import append_text, write_text_atomic
 
 Log = Callable[[str], None]
@@ -146,6 +147,7 @@ def _seen(c: dict[str, Any]) -> set[str]:
     ) - {""}
 
 
+GATE_PRIORITY = 6  # = unconfirmed statements: a gated answer :func:`priority` waits on
 MAX_TRIES = 2  # re-checks of one answer by the same panel before it waits
 
 
@@ -202,16 +204,36 @@ def failed_check(q: dict[str, Any]) -> bool:
     return check.flagged(q) or (isinstance(c, dict) and c.get("status") == "disputed")
 
 
-def repairable(q: dict[str, Any], newest: bool) -> bool:
+def repairable(
+    q: dict[str, Any], newest: bool, gated: bool = False, primer: bool = False
+) -> bool:
     """A repair candidate: it failed checking, or it is an ``incomplete``
     answer of the newest pack, which keeps that pack's gate failing
     (``gate.checked`` passes only verified or fixed answers). Health reported
     the 2026-12-15 pack failed on an incomplete primer that the repair job,
-    picking disputed answers only, never took."""
+    picking disputed answers only, never took.
+
+    ``gated``: the pack is one of the ``gate.STREAK`` the gate reads. There an
+    incomplete answer is taken too, and so is a verified or fixed ``primer``
+    that is not source-backed (``gate.grounded``). On 2026-12-25 all 7 gated
+    primers failed ``grounded`` and none was a candidate, so ``improve
+    --failed`` and the repair job never re-checked them with the fixed claim
+    check (2026-12-22 kept its S3..S24 "citations")."""
     if failed_check(q):
         return True
     c = q.get("check")
-    return newest and isinstance(c, dict) and c.get("status") == "incomplete"
+    if not isinstance(c, dict):
+        return False
+    if (newest or gated) and c.get("status") == "incomplete":
+        return True
+    return gated and primer and c.get("status") in OK and not c.get("grounded")
+
+
+def _gate_retry(q: dict[str, Any]) -> bool:
+    """A gate-failing answer :func:`priority` waits on may still be re-checked
+    by the same panel: fewer than ``MAX_TRIES`` re-checks so far."""
+    c = q.get("check")
+    return isinstance(c, dict) and int(c.get("tries") or 0) < MAX_TRIES
 
 
 def _day(d: Path) -> dt.date | None:
@@ -239,12 +261,17 @@ def any_failed(packs: Path, today: dt.date | None = None) -> bool:
     """Some recent answer failed checking (reads files only, no models)."""
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
     now = current(dirs[:LOOKBACK_PACKS], today)
+    gated = set(dirs[:STREAK])
     for d in dirs[:LOOKBACK_PACKS]:
         try:
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
-        if any(repairable(q, d in now) for _, q in items(pack)):
+        if any(
+            repairable(q, d in now, d in gated, i == PRIMER)
+            and (failed_check(q) or d in now or _gate_retry(q))
+            for i, q in items(pack)
+        ):
             return True
     return False
 
@@ -263,6 +290,7 @@ def candidates(
     """
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
     now = current(dirs[:LOOKBACK_PACKS], today) if only_failed else {}
+    gated = set(dirs[:STREAK]) if only_failed else set()
     found: list[tuple[int, int, Path, int]] = []
     for rank, d in enumerate(dirs[:LOOKBACK_PACKS]):
         try:
@@ -270,14 +298,18 @@ def candidates(
         except (OSError, ValueError):
             continue
         for i, q in items(pack):
-            if only_failed and not repairable(q, d in now):
+            if only_failed and not repairable(q, d in now, d in gated, i == PRIMER):
                 continue
             p = priority(q, reviewer) if q.get("answer_md") else None
+            if p is None and d in gated and not failed_check(q) and _gate_retry(q):
+                p = GATE_PRIORITY  # keeps its pack's gate failing: re-check it
             if p is not None:
                 found.append((p, rank, d, i))
-    if only_failed:  # the packs read next: their gates first, soonest first
-        last = len(now)
-        found.sort(key=lambda x: (now.get(x[2], last), x[0], x[1], x[3]))
+    if only_failed:  # the packs read next: their gates first, soonest first,
+        last = len(now)  # then the rest of the gate's packs, then older ones
+        found.sort(
+            key=lambda x: (now.get(x[2], last), x[2] not in gated, x[0], x[1], x[3])
+        )
     else:
         found.sort(key=lambda x: (x[0], x[1], x[3]))
     return [(d, i) for _, _, d, i in found]

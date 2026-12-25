@@ -9,13 +9,17 @@ ledger (``~/.agents/health/issues.json``) remembers each issue across runs:
 * ``contained`` an automatic fix acted on it (``fix`` names the fix id);
 * ``fixed``     the developer or an agent fixed the cause
                 (``workgraph agents health fixed ID``);
-* ``reopened``  seen again after it was marked fixed: the fix did not hold;
+* ``reopened``  seen again after it was marked fixed: the fix did not hold
+                (its note then ends ``[did not hold]``, never ``[verified]``);
 * ``quiet``     closed by the evidence: a later pass of the same check, ok
                 runs since (one is enough for a failed run's own issue: the
                 job's next ok run is its pass), the failure being over (a
                 stopped job back), or not seen for ``QUIET_DAYS`` days
                 (``closed_by`` says which, ``closed_at`` when the evidence is
                 from). Only a sighting after that evidence opens it again.
+                An issue that came back ``FLAP_REOPENS`` times in
+                ``FLAP_HOURS`` hours closes by ok runs only once they reach
+                ``FLAP_HOURS`` past its last sighting (``VERIFY_RUNS`` at least).
 
 Every issue has a type (:data:`TYPES`), data per issue kind, never a model's
 guess: ``defect`` (workgraph is broken), ``environment`` (the outside world:
@@ -43,6 +47,15 @@ from workgraph.textnorm import normalise as normalise  # moved (ADR-0105)
 QUIET_DAYS = 7
 VERIFY_RUNS = 3  # ok runs after the last sighting (or the fix) that close it
 VERIFIED = " [verified]"
+# a fix seen again after it was marked: its note says so (43683d, 2026-12-25:
+# "6955c288 [verified]" stayed while the timeout came back 3 times that day)
+DID_NOT_HOLD = " [did not hold]"
+# an issue that came back this often in FLAP_HOURS recurs on and off: one ok
+# run (or three) between two sightings is not the end of it. 43683d came back
+# at 10:35, 13:10 and 16:35 on 2026-12-25, each time closed by the ok runs in
+# between (4 minutes after the last one), so study-sites flipped FAIL -> env.
+FLAP_REOPENS = 2
+FLAP_HOURS = 24
 STATES = ("open", "contained", "fixed", "reopened", "quiet")
 ACTIVE = ("open", "contained", "reopened")
 # states the evidence closes (ok runs since, or not seen for QUIET_DAYS); a
@@ -269,6 +282,8 @@ def update(
     changed = [e for e in changed if e.state != "quiet"]
     _fold(ledger, found, now)
     _relabel(ledger, found, now)
+    for e in ledger.values():
+        _mark_not_held(e)
     quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
     for e in ledger.values():
         if e.state in CLOSABLE and e.last < quiet_before:
@@ -303,6 +318,15 @@ def _relabel(ledger: dict[str, Entry], found: list[Found], now: dt.datetime) -> 
         f = now_named.get((e.feature, normalise(e.text)))
         if f is not None and f.name != e.name:
             _close(e, now, f"now filed as {f.name} ({f.id})", _stamp(f.last))
+
+
+def _mark_not_held(e: Entry) -> None:
+    """Seen after the fix was marked: the fix did not hold, whatever an
+    earlier verification said. An older ledger entry is mended too."""
+    if not e.fixed_at or e.last <= e.fixed_at or e.note.endswith(DID_NOT_HOLD):
+        return
+    base = e.note[: -len(VERIFIED)] if e.note.endswith(VERIFIED) else e.note
+    e.note = (base + DID_NOT_HOLD)[-300:]
 
 
 def _mark_runs(ledger: dict[str, Entry], found: list[Found]) -> None:
@@ -342,9 +366,28 @@ def _verify(
             after = [t for t in oks if t > last]
             if passed:
                 _close(e, now, f"{passed[0]} passed", passed[1])
+            elif (back := recurrences(e, last)) >= FLAP_REOPENS:
+                hold = _stamp(dt.datetime.fromisoformat(last) + FLAP_SPAN)
+                steady = [i for i, t in enumerate(after) if t >= hold]
+                if len(after) >= VERIFY_RUNS and steady:
+                    at = after[max(VERIFY_RUNS - 1, steady[0])]
+                    _close(
+                        e,
+                        now,
+                        f"{len(after)} ok runs over {FLAP_HOURS} h since "
+                        f"(came back {back} times in {FLAP_HOURS} h)",
+                        at,
+                    )
             elif len(after) >= (need := 1 if e.run else VERIFY_RUNS):
                 runs = f"{len(after)} ok run{'s' if len(after) > 1 else ''}"
                 _close(e, now, f"{runs} since", after[need - 1])
+        elif _closed_too_early(e, last):
+            # closed by ok runs between two sightings of an issue that recurs
+            # on and off (an older health run's rule): open until they reach
+            # FLAP_HOURS past its last sighting. Not an ``open`` move: it did
+            # not come back again (reopens and recurrences stay as they were)
+            e.history = [*e.history, f"{_stamp(now)} closed too early"][-20:]
+            e.state, e.closed_by, e.closed_at = "open", "", ""
         elif e.state == "fixed" and e.fixed_at and not e.note.endswith(VERIFIED):
             after = [t for t in oks if t > e.fixed_at]
             seen_since = f is not None and _stamp(f.last) > e.fixed_at
@@ -394,6 +437,38 @@ def reopens(e: Entry) -> int:
     moves = [s for s in states if s in STATES]
     return sum(
         1 for i, s in enumerate(moves) if s == "reopened" or (s == "open" and i > 0)
+    )
+
+
+FLAP_SPAN = dt.timedelta(hours=FLAP_HOURS)
+_OK_CLOSE = re.compile(r"\d+ ok runs? since")
+
+
+def _closed_too_early(e: Entry, last: str) -> bool:
+    """Quiet by ok runs alone, though it came back ``FLAP_REOPENS`` times in
+    ``FLAP_HOURS`` hours and that evidence is from before ``FLAP_HOURS``
+    past its last sighting."""
+    if e.state != "quiet" or not last or not _OK_CLOSE.fullmatch(e.closed_by):
+        return False
+    hold = _stamp(dt.datetime.fromisoformat(last) + FLAP_SPAN)
+    return e.closed_at < hold and recurrences(e, last) >= FLAP_REOPENS
+
+
+def recurrences(e: Entry, last: str = "") -> int:
+    """How often the issue came back (as :func:`reopens` counts) from
+    ``FLAP_HOURS`` hours before its last sighting (``last``, default
+    ``e.last``) on. Counted from the sighting, not from now, so ok runs that
+    pile up do not age the recurrences out before they close it."""
+    last = last or e.last
+    if not last:
+        return 0
+    since = _stamp(dt.datetime.fromisoformat(last) - FLAP_SPAN)
+    pairs = [h.split(" ", 1) for h in e.history if " " in h]
+    moves = [(t, s) for t, s in pairs if s in STATES]
+    return sum(
+        1
+        for i, (t, s) in enumerate(moves)
+        if t >= since and (s == "reopened" or (s == "open" and i > 0))
     )
 
 

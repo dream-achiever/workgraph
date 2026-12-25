@@ -14,7 +14,13 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.agents.schedule import contract, contracts, launchd, remedies, runner
+from workgraph.agents.schedule import (
+    contract,  # noqa: F401  (public name, ADR-0105)
+    contracts,
+    launchd,
+    remedies,
+    runner,
+)
 from workgraph.agents.schedule.model import (
     BUILTINS,
     EVENTS,
@@ -454,12 +460,11 @@ def contract_verdict(paths: HubPaths, job: Job, js: dict[str, Any]) -> str:
     outs = contracts.outputs(job)
     if not outs:
         return "no contract"
-    when = js.get("last_end") or js.get("last_success") or js.get("last_start")
-    if not when:
+    # a job turned off owes no output (health agrees: contracts.still_broken)
+    broken = contracts.broken_since_last_run(job, js, home=paths.home)
+    if broken is None or not job.enabled:
         idle = "never ran" if job.enabled else "disabled"
         return f"contract ({len(outs)} output(s)): not checked, {idle}"
-    at = clock.parse(str(when))
-    broken = contract.verify(outs, at, home=paths.home)
     if not broken:
         return f"contract ok ({len(outs)} output(s))"
     return f"contract BROKEN: {broken[0].line()}" + (
