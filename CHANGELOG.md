@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.186.2] - 2026-12-25
+
+- fix(siteindex): nothing-found state, evidence post roots with re-scope, bounded sign-in scan, pinned host moves
+
 ## [0.186.1] - 2026-12-25
 
 - fix(siteindex): read company blog posts that live outside the blog's listing path

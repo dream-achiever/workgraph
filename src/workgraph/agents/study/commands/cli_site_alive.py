@@ -28,6 +28,15 @@ def add_parser(sub: Any) -> None:
     al.add_argument("--keep", default="", metavar="HOST", help="always index HOST")
     al.add_argument("--unkeep", default="", metavar="HOST", help="undo --keep HOST")
     al.add_argument(
+        "--move",
+        nargs=2,
+        default=None,
+        metavar=("HOST", "NEW"),
+        help="HOST moved to NEW (proven: redirects, canonical links): read it "
+        "as NEW from now on; later checks keep this",
+    )
+    al.add_argument("--unmove", default="", metavar="HOST", help="undo --move HOST")
+    al.add_argument(
         "--show", action="store_true", help="show the last check, visit nothing"
     )
     al.add_argument(
@@ -78,6 +87,18 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         alive.keep(paths, args.keep or args.unkeep, on=bool(args.keep))
         print(
             f"{args.keep or args.unkeep}: " + ("kept" if args.keep else "check decides")
+        )
+        _relist(paths)
+        return 0
+    move = getattr(args, "move", None)
+    if move or getattr(args, "unmove", ""):
+        host, new = move if move else (args.unmove, "")
+        alive.move_to(paths, host, new)
+        print(
+            f"{host}: moved to {new} (read as {new} from now on; "
+            f"undo: study site alive --unmove {host})"
+            if new
+            else f"{host}: check decides"
         )
         _relist(paths)
         return 0

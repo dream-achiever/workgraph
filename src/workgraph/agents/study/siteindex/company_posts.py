@@ -155,6 +155,47 @@ def restrict(
     return out, changed
 
 
+# Post sections a company site may also keep, but only on evidence: its own
+# sitemap or its read pages list at least ``EVIDENCE_MIN`` posts under one
+# (mistral.ai: 297 under /news/, artificialanalysis.ai: 148 under
+# /articles/, 2026-12-25). Without that evidence only POST_SEGMENT paths and
+# the /blog guess count, as before. Words, not hosts: no site is named here.
+POST_SECTIONS = re.compile(
+    r"^(news|articles|insights|stories|updates|announcements)$", re.I
+)
+EVIDENCE_MIN = 5
+
+
+def evidence_roots(urls: Any, host: str) -> tuple[str, ...]:
+    """Post roots (``/news/``) that ``urls`` of ``host`` show: a first path
+    segment (after a locale) that is a post section and has at least
+    ``EVIDENCE_MIN`` pages one level or more below it. Sorted."""
+    from workgraph.agents.study.siteindex.company_blogs import _LOCALE
+
+    bare_host = host.lower().removeprefix("www.")
+    n: dict[str, set[str]] = {}
+    for u in urls:
+        p = urllib.parse.urlsplit(str(u))
+        if p.netloc.lower().removeprefix("www.") != bare_host:
+            continue
+        segs = [x for x in _LOCALE.sub("", p.path, count=1).split("/") if x]
+        if len(segs) < 2:
+            continue
+        first = segs[0].lower()
+        if POST_SECTIONS.match(first) or POST_SEGMENT.match(first):
+            n.setdefault(first, set()).add("/".join(segs[1:]).lower())
+    return tuple(sorted(f"/{k}/" for k, v in n.items() if len(v) >= EVIDENCE_MIN))
+
+
+def roots_in(con: sqlite3.Connection, host: str) -> tuple[str, ...]:
+    """:func:`evidence_roots` over what the index holds for the site: its
+    sitemap (meta ``sitemap``), its pages and its queue."""
+    urls: list[str] = list(store.get_meta(con, "sitemap", {}) or {})
+    urls += [r[0] for r in con.execute("SELECT url FROM pages")]
+    urls += [r[0] for r in con.execute("SELECT url FROM queue")]
+    return evidence_roots(urls, host)
+
+
 def drop(con: sqlite3.Connection, url: str, day: str) -> None:
     """One page out of search: ``offscope``, no search text, no graph nodes,
     no goal scores (the row stays, so it is not read again for nothing)."""

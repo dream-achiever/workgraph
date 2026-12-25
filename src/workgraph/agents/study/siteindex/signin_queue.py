@@ -19,6 +19,9 @@ expired. You clear the queue when it suits you with
 
 from __future__ import annotations
 
+import sqlite3
+import time
+from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.context import HubPaths
@@ -86,6 +89,61 @@ def queue(paths: HubPaths) -> list[dict[str, Any]]:
         )
     out.sort(key=lambda r: (-r["goal"], -r["walls"], r["host"]))
     return out
+
+
+# with a deadline, a busy index (another process writing it) waits at most
+# this long and is left for the next run: the scan used to wait 30 s per busy
+# index and had no time check, and a scheduled run was killed at 900 s inside
+# it (study-sites 2026-12-25 16:08, in ``remind``)
+BUSY_S = 2.0
+
+
+def queue_until(
+    paths: HubPaths,
+    deadline: float | None,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[list[dict[str, Any]], bool]:
+    """:func:`queue` that stops at ``deadline`` (a ``clock`` time; None = no
+    limit, same as :func:`queue`): (rows, read to the end). A busy index is
+    skipped after ``BUSY_S`` and does not count as cut short."""
+    if deadline is None:
+        return queue(paths), True
+
+    def wait() -> float:
+        return max(0.05, min(BUSY_S, deadline - clock()))
+
+    # one pass, each index opened once: waiting (``si.waiting``) or worth
+    # a sign-in (``worth``), then its counts; same rows as ``queue``
+    picked = si.choices(paths)
+    out: list[dict[str, Any]] = []
+    complete = True
+    for h in store.hosts(paths):
+        if clock() >= deadline:
+            complete = False
+            break
+        try:
+            with store.connect(paths, h, create=False, timeout_s=wait()) as con:
+                gate = store.get_meta(con, "signin") or {}
+                walls, goal = _worth(con)
+        except (sqlite3.OperationalError, FileNotFoundError):
+            continue  # busy now (or gone): its turn comes next run
+        if gate.get("state") != "needs" and (
+            picked.get(h) in ("public", "skip")
+            or gate.get("signed")
+            or gate.get("state") == "skip"
+            or goal < UNLOCK_MIN
+        ):
+            continue
+        out.append(
+            {
+                "host": h,
+                "walls": walls,
+                "goal": goal,
+                "expired": str(gate.get("expired") or ""),
+            }
+        )
+    out.sort(key=lambda r: (-r["goal"], -r["walls"], r["host"]))
+    return out, complete
 
 
 def after_crawl(paths: HubPaths, host: str, got: dict[str, Any], today: str) -> bool:

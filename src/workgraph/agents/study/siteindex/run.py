@@ -668,8 +668,20 @@ def remind(
     you cannot sign in then, and a morning reminder used up the day's one,
     so none came in the evening. It goes out with the first run after."""
     import json
+    import time
 
-    rows = squeue.queue(paths)  # the sign-in queue, most worth it first
+    # the sign-in queue, most worth it first; a scheduled run stops reading
+    # it before its time limit and sends the reminder on the next run
+    # (killed at 900 s inside this scan, 2026-12-25 16:08)
+    left = _left()
+    end = None if left is None else time.monotonic() + left - STOP_MARGIN
+    rows, complete = squeue.queue_until(paths, end)
+    if not complete:
+        log(
+            "site sign-in reminder: time ran out while reading the sign-in "
+            "queue; the next run sends it"
+        )
+        return 0
     hosts = [r["host"] for r in rows]
     extra = [h for h in dict.fromkeys(waiting or []) if h not in hosts]
     hosts += extra

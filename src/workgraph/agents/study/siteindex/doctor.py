@@ -132,6 +132,8 @@ _KEYS = (
     "progress",
     "refreshing",
     "refreshed",
+    "state",  # query.finish: "", done, nothing found
+    "empty_why",
 )
 
 
@@ -139,7 +141,7 @@ def snapshot(paths: HubPaths, day: str) -> dict[str, dict[str, Any]]:
     """Today's ``site status`` per site, saved as ``days/<day>.json``."""
     from workgraph.agents.study.siteindex import query
 
-    rows = {r["host"]: {k: r[k] for k in _KEYS} for r in query.status(paths)}
+    rows = {r["host"]: {k: r.get(k) for k in _KEYS} for r in query.status(paths)}
     days = folder(paths) / "days"
     _write(days / f"{day}.json", rows)
     for old in sorted(days.glob("*.json"))[:-KEEP_DAYS]:

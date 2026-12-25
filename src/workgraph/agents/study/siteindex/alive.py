@@ -450,6 +450,26 @@ def keep(paths: HubPaths, host: str, on: bool = True) -> None:
     save(paths, data)
 
 
+def move_to(paths: HubPaths, host: str, new: str = "") -> None:
+    """``--move HOST NEW``: HOST moved to NEW, proven by hand (a redirect of
+    its posts, their canonical link, the same slugs): recorded as ``moved``
+    and pinned, so later checks keep it (like ``kept``) and the candidates
+    read HOST's sites under NEW (``apply``). ``new`` "" (``--unmove``) takes
+    the record away: the next check decides again."""
+    data = load(paths)
+    if new:
+        data[bare(host)] = {
+            "state": "moved",
+            "final": bare(new),
+            "pinned": True,
+            "checked": clock.today().isoformat(),
+            "why": "moved by hand (study site alive --move)",
+        }
+    else:
+        data.pop(bare(host), None)
+    save(paths, data)
+
+
 def _internet_up() -> bool:
     from workgraph.agents.study.siteindex import outage as siteindex_outage
 
@@ -492,6 +512,8 @@ def heal_sites(
 
     def rank(st: dict[str, Any]) -> int | None:
         if st.get("rechecked") == day or st.get("state") == "kept":
+            return None
+        if st.get("pinned"):  # a move you recorded: no check undoes it
             return None
         if st.get("state") == "dead" and NET_ERROR.search(str(st.get("detail") or "")):
             return 0
@@ -582,7 +604,7 @@ def check(
                     out[h] = moved
     for h, p in list(out.items()):
         old = data.get(h) or {}
-        if old.get("state") == "kept":
+        if old.get("state") == "kept" or old.get("pinned"):
             continue  # your choice wins over the check
         if h in outage:  # this Mac was offline, not the site: no verdict
             why = f"not judged: this Mac's network failed ({p.detail[:120]})"
@@ -605,11 +627,21 @@ def check(
     return out
 
 
-def apply(paths: HubPaths, sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def apply(
+    paths: HubPaths, sites: list[dict[str, Any]], pinned_only: bool = False
+) -> list[dict[str, Any]]:
     """Candidates without dead/parked sites, moved ones under their new host
     (merged with that host when you bookmarked it too). Bookmarked page URLs
-    stay as they are: they follow the redirect themselves."""
+    stay as they are: they follow the redirect themselves. ``pinned_only``:
+    only the moves you recorded (``move_to``), nothing dropped; for sites
+    added after the first pass (a company's built-in blog URL)."""
     states = load(paths)
+    if pinned_only:
+        states = {
+            h: v
+            for h, v in states.items()
+            if v.get("pinned") and v.get("state") == "moved"
+        }
     if not states:
         return sites
     by: dict[str, dict[str, Any]] = {}

@@ -24,7 +24,7 @@ import urllib.parse
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.siteindex import store
+from workgraph.agents.study.siteindex import query, store
 from workgraph.agents.study.siteindex.company_blogs import BLOGS, NOT_PRODUCT
 from workgraph.agents.study.siteindex.company_posts import (
     BLOG_PACKS,
@@ -99,11 +99,14 @@ def publications(paths: HubPaths) -> list[dict[str, Any]]:
             if r is None:
                 continue
             r["ok"] += int(status == "ok")
+            r["tried"] = int(r.get("tried", 0)) + 1
             r["failed"] += int(status not in NOT_FAILED)
             r["done"] += int(u not in queued)
     for r in rows.values():
         r["known"] = r["done"] + r["queued"]
         r["progress"] = round(r["done"] / r["known"], 3) if r["known"] else 0.0
+        if r["known"]:  # a publication never seen is "not read yet", not empty
+            query.set_finish(r)
     return sorted(rows.values(), key=lambda r: (-r["ok"], r["host"]))
 
 
@@ -124,6 +127,8 @@ def total(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "sites": len(rows),
         "finished": sum(1 for r in rows if r.get("queued", 0) == 0),
+        # finished with nothing indexed (``query.finish``): not done
+        "nothing": sum(1 for r in rows if r.get("state") == "nothing found"),
         "ok": sum(r.get("ok", 0) for r in rows),
         "queued": sum(r.get("queued", 0) for r in rows),
         "failed": sum(r.get("fixable", r.get("failed", 0)) for r in rows),

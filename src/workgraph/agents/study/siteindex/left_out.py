@@ -73,6 +73,8 @@ def _blog_progress(blog: str, rows: dict[str, dict[str, Any]]) -> str:
     r = rows.get(blog)
     if not r:
         return f"{blog}, not indexed yet"
+    if r.get("state") == "nothing found":  # query.finish: finished, 0 indexed
+        return f"{blog}, nothing found ({r.get('empty_why') or 'no URLs found'})"
     done = round(float(r.get("progress") or 0) * 100)
     ok = int(r.get("ok") or 0)
     return f"{blog}, {done}% done, {ok} page{'' if ok == 1 else 's'} read"

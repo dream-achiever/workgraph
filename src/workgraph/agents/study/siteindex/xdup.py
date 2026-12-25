@@ -71,14 +71,29 @@ def pairs(pages: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, A
     return out
 
 
+def _moved_away(paths: HubPaths) -> set[str]:
+    """Hosts the alive check (or ``study site alive --move``) found moved."""
+    from workgraph.agents.study.siteindex import alive
+
+    try:
+        states = alive.load(paths)
+    except (OSError, ValueError):
+        return set()
+    return {h for h, v in states.items() if (v or {}).get("state") == "moved"}
+
+
 def mark(paths: HubPaths) -> dict[str, int]:
     """Set ``xcanon`` on the copies; counts of pairs and pages marked."""
     pages = _pages(paths)
     keep_of: dict[str, str] = {}
     by_url = {p["url"]: p for p in pages}
+    gone = _moved_away(paths)
     for a, b in pairs(pages):
+        # a copy on a host that moved (alive ``moved``: github.blog redirects
+        # every post to blog.github.com) gives way to the live host's copy
         win, lose = sorted(
-            (a, b), key=lambda p: (-p["keep"][0], -p["keep"][1], p["url"])
+            (a, b),
+            key=lambda p: (p["host"] in gone, -p["keep"][0], -p["keep"][1], p["url"]),
         )
         keep_of[str(lose["url"])] = str(keep_of.get(win["url"]) or win["url"])
     marked = 0

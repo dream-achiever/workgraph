@@ -4,7 +4,7 @@
      edit the code, then: uv run python scripts/cli_reference.py --write
      tests/test_cli_reference.py fails when this page is out of date. -->
 
-`workgraph` has 582 commands (512 that run something, the rest group them). Every command also takes `-h`/`--help`.
+`workgraph` has 583 commands (513 that run something, the rest group them). Every command also takes `-h`/`--help`.
 
 | Command | What it does |
 | --- | --- |
@@ -237,6 +237,7 @@
 | `workgraph agents study site advise` | Should you sign in to a website for your goal? Any site, or the daily advice for the sign-in queue and the sites you are signed in to |
 | `workgraph agents study site render` | Read JavaScript course pages (Udemy, Coursera, ...) in the study browser |
 | `workgraph agents study site retry` | Queue every failed page again now (then: study site index) |
+| `workgraph agents study site rescope` | Queue out-of-scope pages a changed scope rule now takes in (then: study site index HOST) |
 | `workgraph agents study site doctor` | Daily site doctor now: failures that do not heal, junk and off-goal pages out of search, report |
 | `workgraph agents study site heal` | Repair the site index from the last day of its job runs (killed runs, page families a server always fails) |
 | `workgraph agents study site watch` | Site index log, audit and alerts by hour, day, week, month, year |
@@ -3424,10 +3425,10 @@ workgraph agents study bookmarks fit [--limit LIMIT] [--show SHOW] [--json]
 Your bookmarked websites indexed like a repo: offerings, courses, questions, cheatsheets, search, sign-in
 
 ```text
-workgraph agents study site {candidates,alive,review,advise,render,retry,doctor,heal,watch,goal,why,coverage,rescore,mark,grid,route,sources,eval,weekly,dedup,audit,index,status,offers,explore,path,explain,signin,account,profile,today,week,problems,cards,incidents,done}
+workgraph agents study site {candidates,alive,review,advise,render,retry,rescope,doctor,heal,watch,goal,why,coverage,rescore,mark,grid,route,sources,eval,weekly,dedup,audit,index,status,offers,explore,path,explain,signin,account,profile,today,week,problems,cards,incidents,done}
 ```
 
-Subcommands: `candidates`, `alive`, `review`, `advise`, `render`, `retry`, `doctor`, `heal`, `watch`, `goal`, `why`, `coverage`, `rescore`, `mark`, `grid`, `route`, `sources`, `eval`, `weekly`, `dedup`, `audit`, `index`, `status`, `offers`, `explore`, `path`, `explain`, `signin`, `account`, `profile`, `today`, `week`, `problems`, `cards`, `incidents`, `done`.
+Subcommands: `candidates`, `alive`, `review`, `advise`, `render`, `retry`, `rescope`, `doctor`, `heal`, `watch`, `goal`, `why`, `coverage`, `rescore`, `mark`, `grid`, `route`, `sources`, `eval`, `weekly`, `dedup`, `audit`, `index`, `status`, `offers`, `explore`, `path`, `explain`, `signin`, `account`, `profile`, `today`, `week`, `problems`, `cards`, `incidents`, `done`.
 
 ##### workgraph agents study site candidates
 
@@ -3447,7 +3448,7 @@ workgraph agents study site candidates [--limit LIMIT] [--json]
 Visit every website: leave out dead ones, follow ones that moved
 
 ```text
-workgraph agents study site alive [host] [--host HOST] [--workers WORKERS] [--limit LIMIT] [--dry-run] [--keep HOST] [--unkeep HOST] [--show] [--heal]
+workgraph agents study site alive [host] [--host HOST] [--workers WORKERS] [--limit LIMIT] [--dry-run] [--keep HOST] [--unkeep HOST] [--move HOST NEW] [--unmove HOST] [--show] [--heal]
 ```
 
 | Argument | Meaning |
@@ -3459,6 +3460,8 @@ workgraph agents study site alive [host] [--host HOST] [--workers WORKERS] [--li
 | `--dry-run` | show the result, save nothing |
 | `--keep HOST` | always index HOST |
 | `--unkeep HOST` | undo --keep HOST |
+| `--move HOST NEW` | HOST moved to NEW (proven: redirects, canonical links): read it as NEW from now on; later checks keep this |
+| `--unmove HOST` | undo --move HOST |
 | `--show` | show the last check, visit nothing |
 | `--heal` | re-check only sites a network error left out or that wait on a second check (the hourly job does this between full checks) |
 
@@ -3517,6 +3520,21 @@ workgraph agents study site retry [host] [--host HOST]
 | --- | --- |
 | `[host]` | only hosts containing this |
 | `--host HOST` | same as HOST |
+
+##### workgraph agents study site rescope
+
+Queue out-of-scope pages a changed scope rule now takes in (then: study site index HOST)
+
+```text
+workgraph agents study site rescope [host] [--host HOST] [--show] [--undo DAY]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `[host]` | the site's host (exact, as in study site status) |
+| `--host HOST` | same as HOST |
+| `--show` | the saved rule and moves |
+| `--undo DAY` | put that day's pages back out of scope |
 
 ##### workgraph agents study site doctor
 

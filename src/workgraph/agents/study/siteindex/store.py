@@ -143,15 +143,18 @@ def hosts(paths: HubPaths) -> list[str]:
 
 @contextlib.contextmanager
 def connect(
-    paths: HubPaths, host: str, create: bool = True
+    paths: HubPaths, host: str, create: bool = True, timeout_s: float = 30.0
 ) -> Generator[sqlite3.Connection]:
+    """One site's index, created when missing (``create``). ``timeout_s``:
+    how long to wait for another writer (a scan with a deadline waits less
+    and leaves a busy index for its next run)."""
     p = db_path(paths, host)
     if not create and not p.is_file():
         raise FileNotFoundError(f"no index for {host} (run `study site index {host}`)")
     p.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         p.parent.chmod(0o700)  # signed-in text: yours only
-    con = _state.connect(p, timeout_s=30)
+    con = _state.connect(p, timeout_s=timeout_s)
     con.row_factory = sqlite3.Row
     try:
         con.executescript(_DDL)

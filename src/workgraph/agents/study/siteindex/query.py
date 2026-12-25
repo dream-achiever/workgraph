@@ -277,6 +277,114 @@ def refused(con: sqlite3.Connection) -> dict[str, int]:
     return out
 
 
+# A finished crawl (nothing waiting but weekly re-reads) that put no page in
+# the index is not "done": it is "nothing found", with why. Before, such a
+# site showed a full 100% bar (46 sites on 2026-12-25, mistral.ai with its 29
+# posts all out of scope among them).
+DONE = "done"
+NOTHING = "nothing found"
+# what the tried pages of a site with nothing indexed ended as, in the words
+# shown after "nothing found:"; order breaks ties
+EMPTY_KINDS = (
+    ("offscope", "out of scope"),
+    ("offgoal", "read but fit no goal"),
+    ("failed", "failed"),
+    ("gone", "gone"),
+    ("robots", "refused by robots.txt"),
+    ("duplicate", "duplicates"),
+    ("empty", "empty"),
+    ("signin", "behind a sign-in"),
+    ("gaveup", "given up"),
+    ("skipped", "skipped"),
+)
+NO_URLS = "no URLs found"
+
+
+def finish(row: dict[str, Any]) -> tuple[str, str, str]:
+    """(state, kind, why) of one :func:`status` row: ``("", "", "")`` while
+    pages wait, ``(DONE, "", "")`` when finished with indexed pages, else
+    ``(NOTHING, kind, why)``; kind is the main :data:`EMPTY_KINDS` name, or
+    ``"none"`` when no page was ever tried (``why`` = :data:`NO_URLS`)."""
+    if float(row.get("progress") or 0) < 1.0:
+        return "", "", ""
+    if int(row.get("indexed", row.get("ok", 0)) or 0) > 0:
+        return DONE, "", ""
+    if not int(row.get("tried") or 0):
+        return NOTHING, "none", NO_URLS
+    outcomes = row.get("outcomes") or {}
+    have = {
+        "offgoal": int(row.get("offgoal") or 0),
+        "failed": int(row.get("failed") or 0),
+        "gone": int(row.get("gone") or 0),
+        "signin": int(row.get("signin") or 0),
+    }
+    got = [
+        (k, n, label)
+        for k, label in EMPTY_KINDS
+        if (n := int(have.get(k, outcomes.get(k, 0)) or 0))
+    ]
+    if not got:  # tried pages that are none of the known ends
+        return NOTHING, "none", NO_URLS
+    got.sort(key=lambda x: -x[1])  # stable: EMPTY_KINDS order on ties
+    if len(got) == 1:
+        k, n, label = got[0]
+        return NOTHING, k, f"all {n} page{'s' * (n != 1)} {label}"
+    return NOTHING, got[0][0], ", ".join(f"{n} {label}" for _, n, label in got)
+
+
+def set_finish(row: dict[str, Any]) -> dict[str, Any]:
+    """Put :func:`finish` on the row as ``state``, ``empty_kind`` and
+    ``empty_why`` (old readers ignore the new keys)."""
+    row["state"], row["empty_kind"], row["empty_why"] = finish(row)
+    return row
+
+
+def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
+    """Sites whose crawl finished with nothing indexed, read only and with
+    the same counts as :func:`status` (no DDL, a busy index is left out):
+    ``host``, ``kind``, ``why``, ``tried``. For the health check."""
+    from workgraph import state as _state
+    from workgraph.agents.study.siteindex import goal_index as gidx
+
+    strict = gidx.enabled(paths)
+    out = []
+    for h in store.hosts(paths):
+        try:
+            con = _state.connect(store.db_path(paths, h), readonly=True, timeout_s=5)
+        except (OSError, sqlite3.Error):
+            continue
+        try:
+            pages = dict(
+                con.execute("SELECT status, COUNT(*) FROM pages GROUP BY status")
+            )
+            queued, refreshing = con.execute(
+                "SELECT COUNT(*), COALESCE(SUM(via='refresh'), 0) FROM queue"
+            ).fetchone()
+            offgoal = gidx.count(con) if strict else 0
+        except sqlite3.Error:
+            continue
+        finally:
+            con.close()
+        if queued > refreshing:
+            continue
+        ok = int(pages.get("ok", 0))
+        row = {
+            "progress": 1.0,
+            "ok": ok,
+            "indexed": ok - offgoal,
+            "offgoal": offgoal,
+            "tried": sum(pages.values()),
+            "failed": sum(n for s, n in pages.items() if s not in NOT_FAILED),
+            "gone": pages.get("gone", 0),
+            "signin": pages.get("signin", 0),
+            "outcomes": {s: pages[s] for s in OUTCOMES if pages.get(s)},
+        }
+        state, kind, why = finish(row)
+        if state == NOTHING:
+            out.append({"host": h, "kind": kind, "why": why, "tried": row["tried"]})
+    return out
+
+
 def status(paths: HubPaths) -> list[dict[str, Any]]:
     from workgraph.agents.study.siteindex import goal_index as gidx
 
@@ -350,5 +458,6 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "known": known,
                 }
             )
+            set_finish(out[-1])
     out.sort(key=lambda r: -r["ok"])
     return out

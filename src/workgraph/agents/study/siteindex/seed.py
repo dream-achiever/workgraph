@@ -189,6 +189,9 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     # the alive check found gone is left out too (it is checked: blog_hosts)
     mine = companies.overrides(paths)
     swapped = companies.apply(out, mine)[0]
+    # a blog URL built in for a company may sit on a host you recorded as
+    # moved (``study site alive --move``): read it under the new host too
+    swapped = siteindex_alive.apply(paths, swapped, pinned_only=True)
     # a product/AI company's own website: only its engineering posts
     swapped = company_posts.restrict(swapped, mine)[0]
     # Glassdoor, AmbitionBox, LeetCode Discuss: interview experiences only
@@ -254,6 +257,10 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path
+    # post sections the site's own sitemap and pages show (company_posts
+    # .roots_in, set by the crawl); the section's listing page too
+    if under(path.rstrip("/") + "/", tuple(site.get("post_roots") or ())):
+        return True
     return any(
         path.startswith(urllib.parse.urlsplit(s).path.rstrip("/") + "/")
         or norm_url(s) == url

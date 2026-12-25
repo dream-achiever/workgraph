@@ -59,6 +59,7 @@ from workgraph.agents.study.siteindex import (
     outage,
     pdf,
     refresh,
+    rescope,
     roadmapsh,
     store,
 )
@@ -383,6 +384,11 @@ def crawl(
         shapes.update(broken.kept(con, today))  # learned by the hourly healer
         if jobs := drop_job_pages(con, today.isoformat()):
             log(f"{host}: {jobs} job pages taken out of search")
+        # post sections the site's sitemap shows (/news, /articles), then
+        # out-of-scope pages the changed rule takes in back to the queue;
+        # ``site`` is read by the scope checks above at call time
+        site.update(rescope.with_roots(con, site))
+        got["queued"] += rescope.run(con, site, today.isoformat(), log)
         if site.get("company_posts"):  # pages read before the site was cut
             from workgraph.agents.study.siteindex import company_posts as cposts
 

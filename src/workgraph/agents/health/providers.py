@@ -218,6 +218,51 @@ def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
     return out
 
 
+NOTHING_FOUND = (
+    "The site's crawl finished but not one page is in the index. Before "
+    "2026-12-25 such a site showed 100% done. Out of scope: the site's scope "
+    "rule misses where its posts live (a blog's post root); read but fit no "
+    "goal: the site is off-goal (leave it out) or its pages read too thin; "
+    "failed or gone: the site blocks or moved. No URLs found: no start page, "
+    "sitemap or link gave a page."
+)
+
+
+def sites_nothing_found(paths: HubPaths, since: dt.date) -> list[Found]:
+    """One issue per reason (``query.finish`` kind) for sites whose crawl
+    finished with 0 indexed pages, so a site cannot hide behind "100%".
+    The issue stays while one such site is left; its text carries the
+    count and the hosts."""
+    query = feature_hooks.load("study.siteindex_query")
+    rows = query.nothing_found(paths)
+    labels = dict(query.EMPTY_KINDS) | {"none": query.NO_URLS}
+    by: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault(str(r["kind"]), []).append(r)
+    now = clock.local().replace(tzinfo=None)
+    first = dt.datetime.combine(since, dt.time())
+    out = []
+    for kind, rs in sorted(by.items()):
+        rs.sort(key=lambda r: (-int(r["tried"]), r["host"]))
+        hosts = ", ".join(f"{r['host']} ({r['why']})" for r in rs[:12])
+        more = f" and {len(rs) - 12} more" if len(rs) > 12 else ""
+        out.append(
+            Found(
+                "study-sites",
+                "sites-nothing-found",
+                f"{len(rs)} site(s) finished with nothing found: "
+                f"{labels.get(kind, kind)}",
+                len(rs),
+                first,
+                now,
+                hosts + more + "; each: `workgraph agents study site status HOST`",
+                NOTHING_FOUND,
+                sig=f"nothing found {kind}",
+            )
+        )
+    return out
+
+
 def talks(paths: HubPaths, since: dt.date) -> list[Found]:
     talks_mod = feature_hooks.load("study.talks")
 
@@ -634,6 +679,7 @@ def pack_gate(paths: HubPaths, _since: dt.date) -> list[Found]:
 
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     site_pages,
+    sites_nothing_found,
     talks,
     lead_sources,
     dead_boards,

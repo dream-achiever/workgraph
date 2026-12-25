@@ -70,12 +70,12 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     )
     for r in rows:
         print(
-            f"{r['host']:{w}} {_base()._bar(r['progress']):>15} "
+            f"{r['host']:{w}} {_done_cell(r):>15} "
             f"{r.get('indexed', r['ok']):>5} "
             f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
             f"{r.get('refused', 0):>7} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
-            f"{r['signed']:>6}  {r['last']}"
+            f"{r['signed']:>6}  {r['last']}{_empty_note(r)}"
         )
     for h in pending:
         print(f"{h:{w}} {_base()._bar(0.0):>15} {dash}  not started")
@@ -149,7 +149,9 @@ def _status_days(paths: HubPaths, n: int, want: str) -> None:
 def _blog_line(name: str, t: dict[str, Any]) -> str:
     return (
         f"{name}: {_base()._bar(t['progress'])}  {t['sites']} sites "
-        f"({t['finished']} with nothing left), {t['ok']} pages read, "
+        f"({t['finished']} with nothing left"
+        + (f", {t['nothing']} of them with nothing found" if t.get("nothing") else "")
+        + f"), {t['ok']} pages read, "
         f"{t['queued']} waiting, {t['failed']} failed"
     )
 
@@ -207,6 +209,7 @@ def _no_longer_read(paths: HubPaths, rows: list[dict[str, Any]]) -> set[str]:
             r["known"] = r.get("done", 0)
             r["progress"] = 1.0
             r["last"] = "no longer read"
+            _q().set_finish(r)
     return gone
 
 
@@ -239,11 +242,12 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         print(f"{_base()._blog_line(name, bs.total(rs))}\n{head}")
         for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
             print(
-                f"{r['host']:{w}} {_base()._bar(r['progress']):>15} "
+                f"{r['host']:{w}} {_done_cell(r):>15} "
                 f"{r.get('indexed', r['ok']):>5} "
                 f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
                 f"{r.get('refused', 0):>7}  "
                 f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
+                f"{_empty_note(r)}"
             )
         print()
     eng = bs.total(groups["engineering"] + pubs)
@@ -310,6 +314,7 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
     queued = sum(r["queued"] for r in rows)
     failed = sum(r.get("fixable", r["failed"]) for r in rows)
     finished = sum(1 for r in rows if r["queued"] == 0)
+    nothing = [r for r in rows if r.get("state") == _q().NOTHING]
     causes: dict[str, int] = {}
     gave: dict[str, int] = {}
     outcomes: dict[str, int] = {}
@@ -330,6 +335,13 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
         f"\n{len(rows)} sites, {finished} with nothing left to read; "
         f"{pages} pages indexed, {queued} waiting, {failed} failed"
         + (f" ({why})" if why else "")
+        + (
+            f"\n{len(nothing)} finished sites have nothing found (0 pages "
+            f"indexed: {_nothing_kinds(nothing)}): not done, the reason is on "
+            "each row"
+            if nothing
+            else ""
+        )
         + (
             f"\n{offgoal} pages read fit no goal of the latest version: "
             "kept out of the index (back if the goal changes, or with "
@@ -361,3 +373,34 @@ def _base() -> Any:
     from workgraph.agents.study.commands import cli_site as base
 
     return base
+
+
+def _q() -> Any:
+    from workgraph.agents.study.siteindex import query
+
+    return query
+
+
+def _done_cell(r: dict[str, Any]) -> str:
+    """The ``done`` column: the bar, or "nothing found" for a finished site
+    with no page indexed (it is not done)."""
+    if r.get("state") == _q().NOTHING:
+        return str(_q().NOTHING)
+    return str(_base()._bar(r["progress"]))
+
+
+def _empty_note(r: dict[str, Any]) -> str:
+    """Why a finished site has nothing found, after its ``last`` column."""
+    if r.get("state") != _q().NOTHING:
+        return ""
+    return f"  nothing found: {r.get('empty_why') or _q().NO_URLS}"
+
+
+def _nothing_kinds(rows: list[dict[str, Any]]) -> str:
+    """'out of scope 3, read but fit no goal 2' over the main kinds."""
+    labels = dict(_q().EMPTY_KINDS) | {"none": _q().NO_URLS}
+    n: dict[str, int] = {}
+    for r in rows:
+        k = labels.get(str(r.get("empty_kind") or "none"), "other")
+        n[k] = n.get(k, 0) + 1
+    return ", ".join(f"{k} {v}" for k, v in sorted(n.items(), key=lambda x: -x[1]))

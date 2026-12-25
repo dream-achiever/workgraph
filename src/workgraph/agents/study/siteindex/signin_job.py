@@ -262,7 +262,8 @@ def step(
     if hosts is None:
         from workgraph.agents.study.siteindex import signin_queue as squeue
 
-        hosts = [r["host"] for r in squeue.queue(paths)]
+        # bounded like the scan below: it reads every index
+        hosts = [r["host"] for r in squeue.queue_until(paths, end, monotonic)[0]]
     if sites is None:
         from workgraph.agents.study.siteindex import crawl
 
