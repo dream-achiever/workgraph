@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.182.1] - 2026-12-25
+
+- fix(schedule): do not report a job step as broken when uv cannot reach the package index
+
 ## [0.182.0] - 2026-12-24
 
 - feat(schedule): check job steps for missing Python modules and defer local-model jobs when memory is short

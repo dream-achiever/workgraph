@@ -235,7 +235,10 @@ def _cmd_add(args: argparse.Namespace, paths: HubPaths) -> int:
     jobs[job.name] = job
     save_jobs(paths, jobs)
     todo_id = _dispatcher_todo(paths)
-    problems = [] if getattr(args, "no_check", False) else _step_problems(job, paths)
+    unchecked: list[str] = []
+    problems = []
+    if not getattr(args, "no_check", False):
+        problems = _step_problems(job, paths, unchecked)
     if args.json:
         out = {"job": job.to_json(), "replaced": replaced, "todo": todo_id}
         print(json.dumps(out | ({"problems": problems} if problems else {})))
@@ -250,15 +253,20 @@ def _cmd_add(args: argparse.Namespace, paths: HubPaths) -> int:
             print(f"warning: {p['text']}")
         if problems:
             print(f"fix the job (replaces it): {problems[0]['command']}")
+        for line in unchecked:
+            print(f"note: {line}")
     return 0
 
 
-def _step_problems(job: Job, paths: HubPaths) -> list[dict[str, Any]]:
+def _step_problems(
+    job: Job, paths: HubPaths, unchecked: list[str] | None = None
+) -> list[dict[str, Any]]:
     """Each step that cannot start or lacks a module, with the fixed command
-    (stepcheck); the job is added all the same."""
+    (stepcheck); the job is added all the same. Steps whose packages could not
+    be fetched (offline) go to ``unchecked``."""
     from workgraph.agents.schedule import stepcheck
 
-    found = stepcheck.check_job(job, paths.home)
+    found = stepcheck.check_job(job, paths.home, unchecked=unchecked)
     if not found:
         return []
     cmd, lost = stepcheck.add_command(job, found)

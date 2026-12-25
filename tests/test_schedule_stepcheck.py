@@ -395,3 +395,65 @@ def test_env_of_a_probe_has_the_schedulers_path_and_no_terminal_venv(
     env = stepcheck.scheduler_env(tmp_path)
     assert env["PATH"].split(":")[0] == str(tmp_path / ".local/bin")
     assert "VIRTUAL_ENV" not in env and "PYTHONPATH" not in env
+
+
+UV_OFFLINE = (
+    "error: Failed to fetch: `https://pypi.org/simple/pyyaml/`\n"
+    "  Caused by: error sending request for url (https://pypi.org/simple/pyyaml/)\n"
+    "  Caused by: client error (Connect)\n  Caused by: dns error\n"
+    "  Caused by: failed to lookup address information: nodename nor servname "
+    "provided, or not known\n"
+)
+
+
+def test_offline_uv_probe_is_not_a_broken_step_and_is_checked_again(
+    tmp_path: Path,
+) -> None:
+    """2026-12-25: the snapshot ran with no DNS; `uv run --with pyyaml` could not
+    fetch, and six jobs were reported as steps that cannot start, all day."""
+    import datetime as dt
+
+    from workgraph.agents.health import providers
+    from workgraph.agents.schedule.model import save_jobs
+
+    paths = HubPaths(tmp_path)
+    _fake_python(tmp_path)
+    script = _repo(tmp_path)
+    save_jobs(paths, {"rl": Job("rl", [Step(["python3", str(script)])], at=["10:45"])})
+    online = {"up": False}
+    calls: list[Any] = []
+
+    def run(cmd: list[str], env: dict[str, str], cwd: str) -> tuple[int, str]:
+        calls.append(cmd)
+        if not online["up"]:
+            return 2, UV_OFFLINE
+        return stepcheck._run(cmd, env, cwd)
+
+    day = dt.date(2026, 12, 25)
+    skipped: list[str] = []
+    job = load_jobs(paths)["rl"]
+    assert stepcheck.check_job(job, tmp_path, run, skipped) == []
+    assert len(skipped) == 1 and "not checked, no network" in skipped[0]
+    assert stepcheck.daily(paths, day, run=run) == {}
+    assert providers.step_imports(paths, dt.date.today()) == []
+    # back online: the same day is checked again and the real problem shows
+    online["up"] = True
+    [p] = stepcheck.daily(paths, day, run=run)["rl"]
+    assert f"No module named '{MISSING}'" in p["text"]
+    n = len(calls)
+    stepcheck.daily(paths, day, run=run)  # now cached for the day
+    assert len(calls) == n
+
+
+def test_a_step_that_fails_for_another_reason_is_still_reported(tmp_path: Path) -> None:
+    _fake_python(tmp_path)
+    script = _repo(tmp_path)
+
+    def run(cmd: list[str], env: dict[str, str], cwd: str) -> tuple[int, str]:
+        return 2, "error: No interpreter found for Python 3.99"
+
+    skipped: list[str] = []
+    [p] = stepcheck.check_job(
+        Job("j", [Step(["python3", str(script)])]), tmp_path, run, skipped
+    )
+    assert "did not start" in p.text and skipped == []

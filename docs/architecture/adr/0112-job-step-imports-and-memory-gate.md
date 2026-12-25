@@ -38,6 +38,9 @@ Two scheduled jobs failed on their surroundings, not their code:
    - The health run snapshots the check once a day, and again when `schedule.json`
      changes (`~/.agents/health/step-imports.json`). `health status` only reads the
      snapshot. The issue (`missing-python-module`, type `decision`) carries the command.
+     A `uv run --with` probe that cannot reach the package index (no DNS, no
+     connection) is "not checked", not a broken step: the snapshot keeps the day
+     open so the next health run checks again (2026-12-25: six false issues offline).
      workgraph never edits `schedule.json` itself: the developer runs the command.
 2. **Memory requirement** (`requires: memory[:GB]`, `localmodels/memory.py`), opt-in per
    job:

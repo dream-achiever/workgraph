@@ -49,6 +49,15 @@ PROBE_TIMEOUT_S = 180  # a `uv run --with` probe may build its environment once
 MAX_FILES = 400  # local files followed per step
 MAX_WALK = 20000  # files listed per repo to find a script loaded by path
 _PY = re.compile(r"python(\d+(\.\d+)*)?")
+# `uv run --with` could not reach the package index: the laptop is offline, the
+# step is not broken. Seen 2026-12-25 (asleep, no DNS): six jobs were reported
+# as steps that cannot start, for a whole day.
+_OFFLINE = re.compile(
+    r"dns error|failed to lookup address|error sending request for url"
+    r"|client error \(Connect\)|Network is unreachable"
+    r"|Temporary failure in name resolution",
+    re.IGNORECASE,
+)
 _PY_FILE = re.compile(r"[\w.-]+\.py")
 _SKIP_DIRS = {"node_modules", "__pycache__", "venv", "site-packages", "build", "dist"}
 # uv run options that take a value (the next argument)
@@ -522,8 +531,11 @@ def check_step(
     step: Step,
     home: Path,
     run: Runner = _run,
+    unchecked: list[str] | None = None,
 ) -> Problem | None:
-    """``None`` when the step can start with every module it imports."""
+    """``None`` when the step can start with every module it imports, or when
+    it could not be checked because its packages could not be fetched (no
+    network); that step's line is added to ``unchecked``."""
     env = scheduler_env(home)
     path = env["PATH"]
     r = resolve(step.argv, path, step.cwd)
@@ -552,6 +564,10 @@ def check_step(
     )
     if got is None:
         tail = " ".join(out.split())[-300:]
+        if _OFFLINE.search(out):
+            if unchecked is not None:
+                unchecked.append(f"step {n} `{line}`: not checked, no network: {tail}")
+            return None
         return Problem(
             n,
             step.argv,
@@ -581,11 +597,16 @@ def check_step(
     )
 
 
-def check_job(job: Job, home: Path | None = None, run: Runner = _run) -> list[Problem]:
+def check_job(
+    job: Job,
+    home: Path | None = None,
+    run: Runner = _run,
+    unchecked: list[str] | None = None,
+) -> list[Problem]:
     home = home or Path.home()
     out = []
     for n, step in enumerate(job.steps, 1):
-        p = check_step(n, step, home, run)
+        p = check_step(n, step, home, run, unchecked)
         if p:
             out.append(p)
     return out
@@ -698,13 +719,22 @@ def daily(
     ):
         return dict(data["jobs"])
     out: dict[str, list[dict[str, Any]]] = {}
+    unchecked: dict[str, list[str]] = {}
     for name, job in (jobs if jobs is not None else load_jobs(paths)).items():
         if not job.enabled:
             continue
-        problems = check_job(job, paths.home, run)
+        skipped: list[str] = []
+        problems = check_job(job, paths.home, run, skipped)
+        if skipped:
+            unchecked[name] = skipped
         if problems:
             cmd, lost = add_command(job, problems)
             out[name] = [p.to_json() | {"command": cmd, "lost": lost} for p in problems]
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(path, {"day": today.isoformat(), "sig": sig, "jobs": out})
+    # a step not checked (offline) leaves the day open: the next health run checks again
+    day = "" if unchecked else today.isoformat()
+    data = {"day": day, "sig": sig, "jobs": out}
+    if unchecked:
+        data["unchecked"] = unchecked
+    write_json_atomic(path, data)
     return out
