@@ -1,0 +1,51 @@
+src/workgraph/agents/study/siteindex/lifecycle.py
+  s_6492c4eef30022::t_4805a2ae2a0241 52-55
+src/workgraph/agents/study/siteindex/query.py
+  s_6492c4eef30022::t_4805a2ae2a0241 28,32-35,37-38
+src/workgraph/agents/study/pack/refs.py
+  s_6492c4eef30022::t_a6c69871b3b185 599
+src/workgraph/agents/study/pack/minicheck.py
+  s_6492c4eef30022::t_98686e3b3fe89f 24-27
+  s_6492c4eef30022::t_22a8945216ac2a 116-134,232,236
+  s_6492c4eef30022::t_b6c38c12ccad5f 186
+  s_6492c4eef30022::t_fb259a58803306 195-197
+  s_6492c4eef30022::t_15e40e845276a9 199-203,205,212-217
+  s_6492c4eef30022::t_5dc20ec8555aa4 198,204,206-211
+src/workgraph/agents/hub/claims.py
+  s_6492c4eef30022::t_3d1904ebdb7cda 135-138
+  s_6492c4eef30022::t_6af4fe85f0f382 134
+docs/architecture/adr/0111-siteindex-page-lifecycle.md
+  s_6492c4eef30022::t_ce4a9850fb8f4c 25,27-31,62
+tests/test_agents_study_minicheck.py
+  s_6492c4eef30022::t_fb259a58803306 204-207
+  s_6492c4eef30022::t_c684cff31f1463 219-222,224,227,229
+  s_6492c4eef30022::t_d4014e3b219c28 201-203,208-218,223,225-226,228,230-240
+tests/test_agents_study_claim_evidence.py
+  s_6492c4eef30022::t_5890c0a0f508b9 171-174,176-181,184-188
+  s_6492c4eef30022::t_6af4fe85f0f382 175,182-183
+tests/test_agents_health_pack_gate.py
+  s_6492c4eef30022::t_6af4fe85f0f382 51-52
+  s_6492c4eef30022::t_998fdb250427ad 1-50,53-61
+tests/test_agents_study_siteindex_lifecycle.py
+  s_6492c4eef30022::t_ff65e87a2bf757 153
+  s_6492c4eef30022::t_998fdb250427ad 441-456
+src/workgraph/agents/health/providers.py
+  s_6492c4eef30022::t_4805a2ae2a0241 600,638
+  s_6492c4eef30022::t_3851da41af8159 601-630
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b8e02b0bf379afb31a53b6fe43163decf0cd437f",
+  "prompts": {},
+  "sessions": {
+    "s_6492c4eef30022": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "336daca7-ac62-40e4-a964-01826446fd8c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
