@@ -1,0 +1,56 @@
+src/workgraph/agents/study/siteindex/rescope.py
+  s_7f6e16c41109a7::t_6f057f61c0334e 61-62
+src/workgraph/agents/study/commands/cli_site_triage.py
+  s_7f6e16c41109a7::t_7f9e0d0288d53c 1-12,14-25,35-47,50-75,77
+  s_7f6e16c41109a7::t_6ef65b16bd7112 26-34
+  s_7f6e16c41109a7::t_ae665a909c8bec 13,76
+  s_7f6e16c41109a7::t_6170d00eb171f1 48-49
+tests/test_agents_study_paid_preview.py
+  s_7f6e16c41109a7::t_6ef65b16bd7112 22-24
+  s_7f6e16c41109a7::t_5ef06bfa60949b 1-12,17-21,25-51
+  s_7f6e16c41109a7::t_6170d00eb171f1 13-16
+src/workgraph/agents/study/siteindex/goal.py
+  s_7f6e16c41109a7::t_c75d1a4243cfa1 566,568
+tests/test_agents_study_siteindex_triage.py
+  s_7f6e16c41109a7::t_6ef65b16bd7112 68-70,75-80,96-98,106-108,116-120,127-134,136-140,144-146,150-153,164-166,174-179
+  s_7f6e16c41109a7::t_9888b49f747367 1-67,71-74,81-95,99-105,109-115,121-126,135,141-143,147-149,154-163,167-170,172-173,180-200
+  s_7f6e16c41109a7::t_9a251dd1985787 171
+src/workgraph/agents/study/siteindex/seed.py
+  s_7f6e16c41109a7::t_6f057f61c0334e 197-200
+src/workgraph/agents/study/commands/cli_site.py
+  s_7f6e16c41109a7::t_ae665a909c8bec 46-48,295,362-365
+  s_7f6e16c41109a7::t_7805b6b72fdc40 366-367
+src/workgraph/agents/study/siteindex/never.py
+  s_7f6e16c41109a7::t_a1ba0a035948d3 151-152
+  s_7f6e16c41109a7::t_6ef65b16bd7112 164-168
+  s_7f6e16c41109a7::t_a3d4170c341543 6-7,49
+  s_7f6e16c41109a7::t_0f3f386c66606a 169-171
+  s_7f6e16c41109a7::t_77975268eb4373 44-48,50,55-84
+  s_7f6e16c41109a7::t_60d4baafc5c352 85
+src/workgraph/agents/study/core/promo.py
+  s_7f6e16c41109a7::t_c75d1a4243cfa1 133-157,162
+src/workgraph/agents/study/siteindex/triage.py
+  s_7f6e16c41109a7::t_6ef65b16bd7112 138-141,216-220,256-258,325-327,332-334,342-346,374-376
+  s_7f6e16c41109a7::t_2df73287f46998 1-10,12,17-31,33-137,142-144,147-156,159-163,178,183,185-189,191-192,196-215,221-224,226,229,232-253,260-262,264-265,301-324,328-331,335-341,347-371,377-409
+  s_7f6e16c41109a7::t_64e212422fbc24 230-231
+  s_7f6e16c41109a7::t_6170d00eb171f1 225,299,372-373
+  s_7f6e16c41109a7::t_efa8fea767ee5f 11,13-16,32,145-146,157-158,164-177,179-182,184,190,193-195,227-228,254-255,259,263,266-298,300
+tests/fixtures/siteindex_pages/member_preview.txt
+  s_7f6e16c41109a7::t_19dea328e1a4a4 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b6caf82625c3520c19ad567dc1d3679328112a32",
+  "prompts": {},
+  "sessions": {
+    "s_7f6e16c41109a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75ab2af2-41b2-4822-973f-4a504c2b10b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
