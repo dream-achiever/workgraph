@@ -25,7 +25,7 @@ from typing import Any
 from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
-from workgraph.agents.health import liveness
+from workgraph.agents.health import issues, liveness
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.issues import Entry, Found, normalise
@@ -265,11 +265,14 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
             continue
         if boards.is_board(name) and boards.gone_code(str(status)):
             continue  # one grouped issue for these: dead_boards (ADR-0103)
+        said = [str((read_obj(f).get("status") or {}).get(name, "")) for f in files]
         days = [
-            f.stem
-            for f in files
-            if str((read_obj(f).get("status") or {}).get(name, "")).startswith("error")
+            f.stem for f, s in zip(files, said, strict=True) if s.startswith("error")
         ]
+        streak = best = 0  # daily lists in a row with this source's error
+        for s in said:
+            streak = streak + 1 if s.startswith("error") else 0
+            best = max(best, streak)
         out.append(
             Found(
                 "career-leads",
@@ -284,6 +287,7 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
                 "re-point it, or stop it yourself: "
                 f"`workgraph agents career leads sources --off {name}`.",
                 sig=f"{name}: {normalise(str(status))}",
+                type=issues.source_type(str(status), best),
             )
         )
     return out

@@ -239,7 +239,9 @@ def test_a_decision_needs_the_developer_and_becomes_a_todo(tmp_path: Path) -> No
     assert [i.name for i in sw.outside] == ["never-ok"] and not sw.change
     filed: list[str] = []
     sweep.file_todos(
-        None, sw, add=lambda title, cmd, why: (filed.append(title) or "t1", True)  # type: ignore[arg-type]
+        None,
+        sw,
+        add=lambda title, cmd, why: (filed.append(title) or "t1", True),  # type: ignore[arg-type]
     )
     assert filed == [f"health {boards.id}: career-leads boards-not-found"]
     assert "1 outside workgraph" in sw.counts()
@@ -337,3 +339,140 @@ def test_an_issue_filed_under_an_old_cause_name_is_closed_by_the_new_name() -> N
     again = Found("resolution-learning", "login-expired", text, 18, later, later)
     issues.update(led, [again], later + dt.timedelta(hours=1))
     assert led[old.id].state == "open"
+
+
+# ------------------------------------------- transient job-board errors
+FRESH = "career-leads-fresh/agents.career.leads.fresh/sources"
+HTTP_500 = "HTTPError: HTTP Error 500: Internal Server Error"
+
+
+def _fresh_run(n: int, failing: dict[str, str]) -> list[dict[str, object]]:
+    """One just-posted run of the sources step; ``failing``: source -> error."""
+    at = NOW - dt.timedelta(hours=10) + dt.timedelta(minutes=5 * n)
+    base = {"v": 1, "path": FRESH, "run": f"r{n:03d}", "job": "career-leads-fresh"}
+    out: list[dict[str, object]] = [
+        {**base, "at": at.isoformat(timespec="milliseconds"), "ev": "start"}
+    ]
+    seen = (at + dt.timedelta(seconds=10)).isoformat(timespec="milliseconds")
+    for src, msg in failing.items():
+        fp = featurelog.fingerprint(FRESH, "source-error", msg)
+        out.append(
+            {**base, "at": seen, "ev": "problem", "kind": "source-error",
+             "msg": msg, "fp": fp, "ctx": {"source": src}}
+        )  # fmt: skip
+    end = (at + dt.timedelta(seconds=40)).isoformat(timespec="milliseconds")
+    out.append({**base, "at": end, "ev": "end", "outcome": "ok"})
+    return out
+
+
+def _fresh_found(tmp_path: Path, runs: list[dict[str, str]]) -> list[Found]:
+    import shutil
+
+    shutil.rmtree(featurelog.log_dir(), ignore_errors=True)  # one case at a time
+    paths = health_hub.make(tmp_path)
+    _write_log([e for n, failing in enumerate(runs) for e in _fresh_run(n, failing)])
+    since = (NOW - dt.timedelta(days=1)).date()
+    return [f for f in feature_events.found(paths, since)
+            if f.feature == "career-leads-fresh"]  # fmt: skip
+
+
+def test_one_5xx_from_one_board_is_environment_and_no_fail(tmp_path: Path) -> None:
+    # 22a609: lever:toptal answered 500 once in a run that asked 31 boards
+    runs: list[dict[str, str]] = [{}, {}, {"lever:toptal": HTTP_500}, {}]
+    [f] = _fresh_found(tmp_path, runs)
+    assert (f.name, f.type) == ("feature-error", "environment")
+    assert "lever:toptal (1 run(s) in a row)" in f.where
+    st = status.build(health_hub.make(tmp_path / "st"), now=NOW)
+    assert status._row_state(st, _row(f)) == "env"
+    led: dict[str, issues.Entry] = {}
+    issues.update(led, [f], NOW)
+    assert led[f.id].type == "environment"
+
+
+def test_429_and_timeouts_are_transient_and_other_errors_keep_their_type() -> None:
+    for msg in (HTTP_500, "HTTPError: HTTP Error 503: Service Unavailable",
+                "HTTPError: HTTP Error 429: Too Many Requests",
+                "TimeoutError: The read operation timed out",  # b1fb28
+                "URLError: <urlopen error timed out>", "error: HTTP 502"):  # fmt: skip
+        assert issues.transient(msg), msg
+        assert issues.source_type(msg, 1) == "environment"
+    for msg in ("HTTPError: HTTP Error 404: Not Found", "KeyError: 'jobs'",
+                "ValueError: cannot resolve api.lever.co",
+                "HTTP Error 4290"):  # fmt: skip
+        assert not issues.transient(msg), msg
+        assert issues.source_type(msg, 9) == ""  # by kind, as before
+
+
+def test_a_board_failing_past_n_runs_in_a_row_is_a_defect(tmp_path: Path) -> None:
+    n = issues.TRANSIENT_RUNS
+    assert n == 3
+    bad = {"lever:toptal": HTTP_500}
+    # n-1 in a row, an ok run, then once more: still the outside world
+    [f] = _fresh_found(tmp_path / "a", [*[bad] * (n - 1), {}, bad])
+    assert f.type == "environment"
+    # n in a row: the board (or how we ask it) is broken
+    [f] = _fresh_found(tmp_path / "b", [{}, *[bad] * n, {}])
+    assert f.type == "defect"
+    assert f"lever:toptal ({n} run(s) in a row)" in f.where
+    st = status.build(health_hub.make(tmp_path / "st"), now=NOW)
+    assert status._row_state(st, _row(f)) == "FAIL"
+    # one board each run, never the same one twice in a row: environment
+    [f] = _fresh_found(
+        tmp_path / "c", [{f"lever:b{i}": HTTP_500} for i in range(n + 2)]
+    )
+    assert f.type == "environment"
+
+
+def test_a_non_transient_source_error_in_the_feature_log_stays_a_defect(
+    tmp_path: Path,
+) -> None:
+    [f] = _fresh_found(tmp_path, [{"lever:toptal": "KeyError: 'jobs'"}])
+    assert (f.name, f.type) == ("feature-error", "")
+    assert issues.type_of(f.name, f.type) == "defect"
+
+
+def test_daily_list_source_errors_use_the_same_rule(tmp_path: Path) -> None:
+    from workgraph.agents.health import providers
+
+    paths = health_hub.make(tmp_path, leads_days=())
+    folder = paths.agents_dir / "career" / "leads"
+    folder.mkdir(parents=True, exist_ok=True)
+    lists = ["error: HTTP 500", "3 leads", "error: HTTP 500"]
+    for day, said in zip((7, 8, 9), lists, strict=True):
+        (folder / f"2026-12-0{day}.json").write_text(
+            json.dumps({"status": {"hn": said}})
+        )
+    [one] = providers.lead_sources(paths, dt.date(2026, 12, 1))
+    assert one.type == "environment" and one.count == 2
+    for day in (10, 11):
+        (folder / f"2026-12-{day}.json").write_text(
+            json.dumps({"status": {"hn": "error: HTTP 500"}})
+        )
+    [one] = providers.lead_sources(paths, dt.date(2026, 12, 1))
+    assert one.type == "defect"  # 3 lists in a row
+    (folder / "2026-12-12.json").write_text(
+        json.dumps({"status": {"hn": "error: KeyError: 'jobs'"}})
+    )
+    [one] = providers.lead_sources(paths, dt.date(2026, 12, 1))
+    assert one.type == "" and issues.type_of(one.name, one.type) == "defect"
+
+
+def test_a_transient_source_error_beats_a_name_a_local_model_picked(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.health import triage
+
+    msg = "HTTPError: HTTP Error 502: Bad Gateway"
+    paths = health_hub.make(tmp_path / "hub")
+    path = triage.triage_file(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fp = featurelog.fingerprint(FRESH, "source-error", msg)
+    path.write_text(json.dumps({fp: {"name": "board-broken", "advice": "x"}}))
+    _write_log(_fresh_run(0, {"lever:toptal": msg}))
+    since = (NOW - dt.timedelta(days=1)).date()
+    [f] = [
+        f
+        for f in feature_events.found(paths, since)
+        if f.feature == "career-leads-fresh"
+    ]
+    assert (f.name, f.type) == ("board-broken", "environment")

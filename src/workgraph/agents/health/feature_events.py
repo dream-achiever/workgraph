@@ -22,6 +22,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.health import issues
 from workgraph.agents.health.issues import Found, normalise
 
 STALL_MINUTES = 30  # an open span this old, whose process is gone, stalled
@@ -321,8 +322,9 @@ def found(
     """Feature-log failures as ledger issues (``providers.DEEP``); ``skip``
     leaves out failures another provider reports as one grouped issue."""
     now = clock.local()
+    events = load(paths, since)
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for e in failures(load(paths, since), now):
+    for e in failures(events, now):
         if _covered(e) or (skip is not None and skip(e)):
             continue
         key = (feature_of(e), str(e.get("fp") or normalise(text_of(e))))
@@ -333,8 +335,26 @@ def found(
         last = es[-1]
         name, advice = name_for(paths, last)
         # a name a local model picked never sets the type: it stays a defect
-        guessed = not _rule_named(paths, last) and bool(triage_of(paths, last))
+        ruled = _rule_named(paths, last)
+        guessed = not ruled and bool(triage_of(paths, last))
         where = str(last.get("where") or last.get("origin") or "")
+        kind = ""  # a transient source error: data, so it beats a model's name
+        if not ruled and last.get("kind") == "source-error":
+            streaks = source_streaks(events, es)
+            longest = max(streaks.values(), default=0)
+            kind = issues.source_type(str(last.get("msg") or ""), longest)
+            if kind and streaks:
+                where = (
+                    (where + " " if where else "")
+                    + "sources "
+                    + ", ".join(
+                        f"{s} ({n} run(s) in a row)"
+                        for s, n in sorted(
+                            streaks.items(), key=lambda x: (-x[1], x[0])
+                        )[:5]
+                    )
+                    + (f" and {len(streaks) - 5} more" if len(streaks) > 5 else "")
+                )
         out.append(
             Found(
                 feature,
@@ -347,9 +367,45 @@ def found(
                 advice=advice,
                 sig=f"featurelog {fp}",
                 key=fp,  # one issue per fingerprint (normalise eats hex)
-                type="defect" if guessed else "",
+                type=kind or ("defect" if guessed else ""),
             )
         )
+    return out
+
+
+def _source(e: dict[str, Any]) -> str:
+    ctx = e.get("ctx") if isinstance(e.get("ctx"), dict) else {}
+    return str((ctx or {}).get("source") or "")
+
+
+def source_streaks(
+    events: list[dict[str, Any]], failed_here: list[dict[str, Any]]
+) -> dict[str, int]:
+    """Source -> the most runs of its step in a row it failed on with this
+    error, inside the window. A run is one ``run`` id of the step's path that
+    ended, or that logged this failure. The longest streak, not the latest
+    one: a board that gives nothing is asked less often (``fresh_backoff_runs``),
+    so its next run without it would not mean it works again."""
+    out: dict[str, int] = {}
+    for path in {str(e["path"]) for e in failed_here}:
+        first: dict[str, str] = {}
+        for e in events:
+            run = str(e.get("run") or "")
+            if run and str(e["path"]) == path and e.get("ev") == "end":
+                first.setdefault(run, str(e["at"]))
+        bad: dict[str, set[str]] = defaultdict(set)
+        for e in failed_here:
+            run = str(e.get("run") or "")
+            if run and str(e["path"]) == path and _source(e):
+                bad[_source(e)].add(run)
+                first.setdefault(run, str(e["at"]))
+        runs = sorted(first, key=first.__getitem__)
+        for src, failed_runs in bad.items():
+            n = best = 0
+            for run in runs:
+                n = n + 1 if run in failed_runs else 0
+                best = max(best, n)
+            out[src] = max(out.get(src, 0), best)
     return out
 
 

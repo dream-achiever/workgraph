@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.184.5] - 2026-12-25
+
+- fix(health): type a one-off 5xx, 429 or timeout from a job board as environment, and as a defect only after 3 runs in a row
+
 ## [0.184.4] - 2026-12-25
 
 - fix(study): bound each part of the sign-in step by the time left, and stop counting a disabled job's old failure as a failed job

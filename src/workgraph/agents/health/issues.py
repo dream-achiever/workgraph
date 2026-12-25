@@ -29,6 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -68,6 +69,33 @@ KIND_TYPE: dict[str, str] = {
     # whether to re-point, re-check or stop a job board is the developer's call
     "boards-not-found": "decision",
 }
+
+
+# A remote source answering 5xx or 429, or timing out, is the outside world
+# for one run; the same source failing like that on this many runs in a row
+# is a defect (the source changed, or workgraph asks it wrongly). Real feature
+# log 2026-12-19..25: 490 just-posted runs, 16 sources had such an error, none
+# on two runs in a row and none more than twice; 3 also equals the default
+# ``fresh_backoff_runs``, after which a board that gives nothing is asked less.
+TRANSIENT_RUNS = 3
+_TRANSIENT = re.compile(
+    r"HTTP (Error )?(5\d\d|429)\b|\btimed out\b|\bTimeoutError\b|\btimeout\b", re.I
+)
+
+
+def transient(msg: str) -> bool:
+    """A source error from the remote end that a later run may not see:
+    HTTP 5xx, HTTP 429 or a timeout."""
+    return bool(_TRANSIENT.search(msg))
+
+
+def source_type(msg: str, streak: int) -> str:
+    """The type of a ``source-error``: ``environment`` for a transient error
+    seen on fewer than :data:`TRANSIENT_RUNS` runs in a row, ``defect`` past
+    that, and "" (by kind, as before) for any other error."""
+    if not transient(msg):
+        return ""
+    return "defect" if streak >= TRANSIENT_RUNS else "environment"
 
 
 def type_of(name: str, given: str = "") -> str:
