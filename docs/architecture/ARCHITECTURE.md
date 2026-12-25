@@ -230,14 +230,14 @@ its size moves a lot. Line counts are rounded.
 | core | `workgraph.scheduler` | 2 | 200 | Interval scheduler and per-repo sync work scheduling. |
 | core | `workgraph.workers` | 1 | 100 | Worker pool that claims durable jobs and runs handlers. |
 | hub | `workgraph.*` (loose modules) | 1 | 14 | Old module paths kept as aliases of hub modules |
-| hub | `workgraph.agents.*` (loose modules) | 93 | 30,700 | Agent-hub services: sync to every client, MCP registry, gate and proxy, guard, work log, todo, lessons, backup, doctor |
+| hub | `workgraph.agents.*` (loose modules) | 93 | 30,800 | Agent-hub services: sync to every client, MCP registry, gate and proxy, guard, work log, todo, lessons, backup, doctor |
 | hub | `workgraph.agents.handoff` | 8 | 1,000 | Chat handoff (``workgraph agents handoff``, plan v3 E1, ADR-0064). |
 | hub | `workgraph.agents.health` | 24 | 6,200 | Daily health: did each daily feature really produce its result? (ADR-0096) |
-| hub | `workgraph.agents.hub` | 30 | 5,700 | Hub layer services shared by the features (ADR-0105): the modules that used to sit loose in ``workgraph/agents/``. Each old path stays an alias. |
+| hub | `workgraph.agents.hub` | 30 | 5,800 | Hub layer services shared by the features (ADR-0105): the modules that used to sit loose in ``workgraph/agents/``. Each old path stays an alias. |
 | hub | `workgraph.agents.inbox` | 6 | 1,300 | One prioritised inbox over every queue that waits for the developer (ADR-0109). |
-| hub | `workgraph.agents.localmodels` | 21 | 5,000 | Free local models: install, update, route and delegate simple work (ADR-0061). |
+| hub | `workgraph.agents.localmodels` | 22 | 5,100 | Free local models: install, update, route and delegate simple work (ADR-0061). |
 | hub | `workgraph.agents.query_guard` | 8 | 1,100 | Query-cost guard for production data MCP servers (plan v4 E16, ADR-0072). |
-| hub | `workgraph.agents.schedule` | 11 | 2,900 | User jobs with preconditions, event triggers and remedies (ADR-0065). |
+| hub | `workgraph.agents.schedule` | 14 | 3,900 | User jobs with preconditions, event triggers and remedies (ADR-0065). |
 | features | `workgraph.agents.bench` | 5 | 600 | Scored replay bench for prompts, skills and models (plan v4 E18, ADR-0075). |
 | features | `workgraph.agents.brief` | 10 | 1,500 | Pending-work brief: every type of open work in chosen repos, at set times (ADR-0062). |
 | features | `workgraph.agents.career` | 50 | 13,300 | Career: prove what you did, learn from real rounds, practise under pressure. |
@@ -254,16 +254,16 @@ its size moves a lot. Line counts are rounded.
 | features | `workgraph.agents.study.browser` | 14 | 4,600 | The browser's own records: bookmarks, history and the readers that turn a bookmarked page into text. |
 | features | `workgraph.agents.study.cards` | 3 | 400 | Spaced-repetition cards: the review deck and its FSRS scheduler. |
 | features | `workgraph.agents.study.commands` | 34 | 8,200 | Every `workgraph agents study ...` command: argument parsers and handlers (wiring only). |
-| features | `workgraph.agents.study.core` | 18 | 2,900 | Study-wide helpers every other study sub-package may use: markdown, diagrams, browser cookies and sign-in stores, ad/promo line rules, wallpaper. |
+| features | `workgraph.agents.study.core` | 19 | 3,000 | Study-wide helpers every other study sub-package may use: markdown, diagrams, browser cookies and sign-in stores, ad/promo line rules, wallpaper. |
 | features | `workgraph.agents.study.learnsites` | 9 | 2,400 | Learning sites you follow: catalog, sync, lookup, listings and sign-in fetches. |
 | features | `workgraph.agents.study.notes` | 7 | 1,300 | Your notes repository as a search index (FTS, rerank, fusion, context). |
 | features | `workgraph.agents.study.pack` | 52 | 14,800 | The daily study pack: pick a concept, write it with local models, check every claim, gate it, render the PDF/MD and the lock-screen cards, and the learner model (mastery, ladder, readiness, targets) it feeds. |
-| features | `workgraph.agents.study.siteindex` | 104 | 27,600 | The website index (ADR-0077 §39): every bookmarked site read into its own SQLite graph, goal-scored, signed in, audited and healed. |
+| features | `workgraph.agents.study.siteindex` | 105 | 27,900 | The website index (ADR-0077 §39): every bookmarked site read into its own SQLite graph, goal-scored, signed in, audited and healed. |
 | features | `workgraph.agents.study.tutoring` | 2 | 400 | The tutor: explain a pack's concept back and forth in your own words. |
 | features | `workgraph.agents.study.videos` | 8 | 1,500 | Conference talks and followed YouTube channels: discover, read the transcript, review. |
 | entry | `workgraph.*` (loose modules) | 7 | 2,900 | The `workgraph` command: `__main__` and its parser and command modules (`main_*`), `support` |
 | entry | `workgraph.agents.*` (loose modules) | 6 | 2,100 | The `workgraph agents` command: `cli` and its parser, MCP and lessons modules |
 
-Total: 967 modules, ≈185,100 lines.
+Total: 973 modules, ≈186,800 lines.
 
 <!-- package-map:end -->
