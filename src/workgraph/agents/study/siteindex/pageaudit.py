@@ -639,10 +639,10 @@ def _audit_hosts(
     for host in hosts:
         if host in seen:
             continue
-        if deadline is not None and ran and time.monotonic() >= deadline:
-            if host not in must or not audit_days.hard_room():
-                out["partial"] = True
-                break
+        late = deadline is not None and ran and time.monotonic() >= deadline
+        if late and (host not in must or not audit_days.hard_room()):
+            out["partial"] = True
+            break
         ran += 1
         done.append(host)
         try:
