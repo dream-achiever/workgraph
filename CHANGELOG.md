@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.0] - 2026-12-26
+
+- feat(siteindex): career growth counts as a goal area, and a preset change in the code reaches the stored site plan
+
 ## [0.190.0] - 2026-12-26
 
 - feat(siteindex): check index invariants I1-I5 after each site run and in the doctor, and report them to health and the brief

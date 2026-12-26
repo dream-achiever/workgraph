@@ -321,11 +321,17 @@ EXTRA: dict[str, dict[str, Any]] = {
     "career": {
         "text": "software engineer resume, job offer negotiation, compensation, "
         "levels and leveling, referrals, interview process, hiring process, "
-        "mock interview, career growth",
+        "mock interview, career growth, career ladder, staff engineer, staff plus "
+        "engineering, engineering promotion, promotion packet, brag document, "
+        "technical leadership, influence without authority, mentoring engineers, "
+        "switching jobs",
         "kinds": ["blog", "post", "interview", "question", "cheatsheet", "lesson"],
         "targets": {"read": 2},
-        "signals": "offer, negotiation, compensation, resume, career",
-        "weight": 0.4,
+        "signals": "offer, negotiation, compensation, resume, career, career growth, "
+        "promotion, staff engineer, technical leadership, mentoring",
+        # 0.4 until 2026-12-26: career growth (senior to staff/principal) became
+        # a goal area of its own (goal v4, area 13), not only the job hunt
+        "weight": 0.6,
     },
 }
 
@@ -400,6 +406,14 @@ EXTRA_ALIASES = {
     "offer": "career",
     "negotiation": "career",
     "resume": "career",
+    "career growth": "career",
+    "career path": "career",
+    "career ladder": "career",
+    "technical leadership": "career",
+    "influence without authority": "career",
+    "brag document": "career",
+    "promotion packet": "career",
+    "mentoring": "career",
     "software engineering": "backend",
     "sde": "backend",
     "ai engineering": "ai-engineer",

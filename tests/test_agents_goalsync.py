@@ -125,6 +125,56 @@ def test_changed_file_resyncs_and_dry_run_writes_nothing(paths: HubPaths) -> Non
     assert goalsync.load_state(paths)["synced"] == goalsync.parse(f.read_text()).digest
 
 
+def _offer_row(paths: HubPaths) -> dict:
+    return next(
+        r for r in gm._read(gm.goals_path(paths))["goals"] if r["name"] == "offer"
+    )
+
+
+def test_a_preset_change_in_the_code_reaches_the_stored_plan_once(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-26: the career preset went 0.4 -> 0.6, but the stored plan kept
+    0.4: sync skipped an unchanged goal file, and even --force skipped the
+    site plan while its text was the same."""
+    from workgraph.agents.study.siteindex import goaltree
+
+    _set(paths)
+    goalsync.sync(paths)
+    real = goaltree.tracks_from_text
+
+    def heavier(text: str) -> list:
+        return [{**t, "weight": 0.95} for t in real(text)]
+
+    monkeypatch.setattr(goaltree, "tracks_from_text", heavier)
+    done = goalsync.sync(paths)  # goal file unchanged
+    assert done and any(d.startswith("site goal offer") for d in done)
+    assert {t["weight"] for t in _offer_row(paths)["tracks"]} == {0.95}
+    assert goalsync.sync(paths) is None  # applied once, not on every command
+
+
+def test_hand_tuned_tracks_stay_while_code_and_goal_are_unchanged(
+    paths: HubPaths,
+) -> None:
+    _set(paths)
+    goalsync.sync(paths)
+    data = gm._read(gm.goals_path(paths))
+    row = next(r for r in data["goals"] if r["name"] == "offer")
+    row["tracks"][0]["weight"] = 0.11  # `site goal offer --track x:0.11`
+    gm._write(gm.goals_path(paths), data)
+    assert goalsync.sync(paths) is None
+    assert _offer_row(paths)["tracks"][0]["weight"] == 0.11
+
+
+def test_state_from_before_site_tracks_is_not_stale(paths: HubPaths) -> None:
+    _set(paths)
+    goalsync.sync(paths)
+    state = goalsync.load_state(paths)
+    state.pop("site_tracks")  # a goal.json written by an older release
+    goalsync.save_state(paths, state)
+    assert goalsync.sync(paths) is None  # stored plan already matches the code
+
+
 def test_ensure_never_raises(
     paths: HubPaths, capsys: pytest.CaptureFixture[str]
 ) -> None:

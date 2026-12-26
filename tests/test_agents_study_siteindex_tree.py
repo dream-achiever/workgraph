@@ -574,7 +574,8 @@ def test_over_the_cap_the_lowest_weight_track_is_left_out(monkeypatch) -> None:
     names = [t["preset"] for t in tree.tracks_from_text(WIDE)]
     assert len(names) == tree.MAX_TRACKS
     assert {"behavioral", "dsa", "lld", "high-scale", "fde", "ai-era"} <= set(names)
-    assert tree.left_out(WIDE) == ["career"]  # weight 0.4, only implied by "offer"
+    # career: lowest weight (0.6, tied with ai-era, named later), implied by "offer"
+    assert tree.left_out(WIDE) == ["career"]
     # the text's order is kept for the tracks that stay
     assert names == [n for n in tree.named_in(WIDE) if n in set(names)]
 
@@ -702,3 +703,25 @@ def test_fde_and_ai_platform_goal_words_get_tracks() -> None:
     assert "prompt inject" in topics["agentic-ai"]
     assert "context engineer" in topics["ai-era"]
     assert "design doc" in topics["system-design"]
+
+
+# -- career growth (goal v4 area 13, 2026-12-26) -------------------------------
+
+
+def test_career_growth_in_a_goal_names_the_career_track() -> None:
+    for text in (
+        "Career growth: senior to staff scope",
+        "technical leadership and influence without authority",
+        "mentoring, promotion packet, brag document",
+    ):
+        assert "career" in gm.presets_in(text), text
+    # the job-hunt words still name it, as before
+    for text in ("an offer", "salary negotiation", "a resume"):
+        assert "career" in gm.presets_in(text), text
+
+
+def test_career_track_weighs_more_and_covers_staff_growth() -> None:
+    assert presets.meta("career")["weight"] == 0.6  # 0.4 before 2026-12-26
+    labels = {t["label"] for t in gm.from_text("c", "", preset="career").topics}
+    assert {"career growth", "staff engineer", "promotion packet"} <= labels
+    assert {"mock interview", "referral"} & labels  # job-hunt topics kept

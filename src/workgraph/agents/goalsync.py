@@ -185,19 +185,43 @@ def _leads(paths: HubPaths, p: Parsed, dry: bool) -> str:
     return f"job leads boost {', '.join(new)}"
 
 
-def _site(paths: HubPaths, p: Parsed, name: str, dry: bool) -> str:
+def _site_tracks(
+    paths: HubPaths, p: Parsed, name: str, state: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, Any], bool]:
+    """(tracks the goal text gives now, the stored plan row, stale): stale
+    when the presets in the code now give other tracks than the last sync
+    applied (``state["site_tracks"]``; without it, the stored row's), e.g. a
+    release raised a preset's weight (career 0.4 -> 0.6, 2026-12-26). Hand
+    edits to the plan's tracks stay until the code or the goal file changes."""
     gm = feature_hooks.load("study.siteindex_goal")
     tree = feature_hooks.load("study.siteindex_goaltree")
 
     tracks = tree.tracks_from_text(p.text)
-    if not tracks:
-        return ""
     rows = gm._read(gm.goals_path(paths)).get("goals") or []
     old: dict[str, Any] = next((r for r in rows if r.get("name") == name), {})
-    if old.get("text") == p.text and old.get("tracks"):
+    applied = state.get("site_tracks", old.get("tracks"))
+    stale = bool(tracks) and bool(old.get("tracks")) and applied != tracks
+    return tracks, old, stale
+
+
+def _site(
+    paths: HubPaths,
+    p: Parsed,
+    name: str,
+    dry: bool,
+    state: dict[str, Any] | None = None,
+) -> str:
+    tree = feature_hooks.load("study.siteindex_goaltree")
+    state = {} if state is None else state
+
+    tracks, old, stale = _site_tracks(paths, p, name, state)
+    if not tracks:
+        return ""
+    if old.get("text") == p.text and old.get("tracks") and not stale:
         return ""
     if not dry:
         tree.save(paths, name, p.text, tracks, str(old.get("level") or ""))
+        state["site_tracks"] = tracks
     return f"site goal {name}: {len(tracks)} tracks"
 
 
@@ -209,14 +233,16 @@ def sync(paths: HubPaths, dry: bool = False, force: bool = False) -> list[str] |
     if path is None or not path.is_file():
         return None
     p = parse(path.read_text(encoding="utf-8", errors="replace"))
-    if p.digest == state.get("synced") and not force:
+    site_goal = str(state.get("site_goal") or "goal")
+    unchanged = p.digest == state.get("synced") and not force
+    if unchanged and not _site_tracks(paths, p, site_goal, state)[2]:
         return None
     done = [
         x
         for x in (
             _study(paths, p, dry),
             _leads(paths, p, dry),
-            _site(paths, p, str(state.get("site_goal") or "goal"), dry),
+            _site(paths, p, site_goal, dry, state),
         )
         if x
     ]
