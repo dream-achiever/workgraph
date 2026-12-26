@@ -193,28 +193,11 @@ def _no_longer_read(paths: HubPaths, rows: list[dict[str, Any]]) -> set[str]:
     drains, so it is not counted as waiting (blog.vllm.ai's 219 pages kept
     the AI blogs under 75%, 2026-12-23). Its pages stay searchable. Rows
     change in place; the hosts are returned. Nothing changes when the
-    indexer's list cannot be read or is empty."""
-    from workgraph.agents.study.siteindex import crawl
-    from workgraph.agents.study.siteindex import signin as si
+    indexer's list cannot be read or is empty. The rule lives in
+    ``siteindex.status_view`` (the doctor and the invariants use it too)."""
+    from workgraph.agents.study.siteindex import status_view
 
-    try:
-        read = {str(s["host"]) for s in crawl.candidates(paths)}
-        skip = {h for h, c in si.choices(paths).items() if c == "skip"}
-    except Exception:  # status still shows every site as before
-        report.exception("study-sites", "sites no longer read")
-        return set()
-    if not read:
-        return set()
-    gone = {r["host"] for r in rows if r["host"] not in read or r["host"] in skip}
-    for r in rows:
-        if r["host"] in gone:
-            r["dropped"], r["queued"] = r["queued"], 0
-            r["waiting"], r["waiting_reread"] = 0, 0
-            r["known"] = r.get("done", 0)
-            r["progress"] = 1.0
-            r["last"] = "no longer read"
-            _q().set_finish(r)
-    return gone
+    return status_view.view(paths, rows)
 
 
 def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int:

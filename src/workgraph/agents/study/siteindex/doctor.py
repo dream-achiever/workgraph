@@ -378,10 +378,12 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     from workgraph.agents.study.siteindex import query
 
     full = query.status(paths)
-    rows = snapshot(paths, day, full)
-    from workgraph.agents.study.siteindex import invariants
+    rows = snapshot(paths, day, full)  # raw rows: stuck() reads them
+    from workgraph.agents.study.siteindex import invariants, status_view
 
-    invariants.after_snapshot(paths, full, folder(paths) / "days" / f"{day}.json", log)
+    gone = status_view.no_longer_read(paths, full)  # report line = site status
+    saved = folder(paths) / "days" / f"{day}.json"
+    invariants.after_snapshot(paths, full, saved, log, gone=gone)
     past = history(paths, day, STUCK_DAYS - 1)
     hosts = stuck(rows, past)
     pushed = push_stuck(paths, hosts, state, today)
@@ -417,6 +419,7 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     state.update(
         day=day,
         stuck=hosts,
+        no_longer_read=sorted(gone),
         pushed_today=(dict(state.get("pushed_today") or {}) if same else {}) | pushed,
         shape=dict(state.get("shape") or {}) if same else {},
         meaning=dict(state.get("meaning") or {}) if same else {},
@@ -606,10 +609,14 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     before = sum(_fixable(r) for r in prev.values())
     refused = sum(int(r.get("refused", 0) or 0) for r in now.values())
     healed = sum(int(r["healed"]) for r in now.values())
+    from workgraph.agents.study.siteindex import status_view
+
+    gone = frozenset(state.get("no_longer_read") or ())
     lines += [
-        # the same totals as site status, brief and health (siteindex_metrics);
-        # before 2026-12-26 "pages indexed" summed ``ok`` (off-goal included)
-        f"- {metrics.line(metrics.totals(list(now.values())))}",
+        # the totals site status prints, brief and health show (status_view:
+        # sites no longer read count as done); before 2026-12-26 "pages
+        # indexed" summed ``ok`` (off-goal included)
+        f"- {metrics.line(status_view.snapshot_totals(now, gone))}",
         f"- failed pages: {failed}" + (f" (yesterday {before})" if prev else ""),
         f"- pages the site refuses after every fix (still read again): {refused}",
         f"- healed by a retry in the last 7 days: {healed}; "

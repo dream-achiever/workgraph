@@ -194,3 +194,68 @@ def test_brief_and_health_show_the_status_totals(tmp_path: Path) -> None:
     items = facts._site_total_items(paths)
     assert len(items) == 1 and line in items[0].text
     assert line in providers.summaries(paths)["study-sites"]
+
+
+# ------------------------------------------------------- G5b (2026-12-26)
+G = "gone.example.org"  # a site the indexer no longer reads
+
+
+def _gone_site(paths: HubPaths) -> None:
+    with store.connect(paths, G) as con:
+        for i in range(3):
+            url = f"https://{G}/p{i}"
+            store.save_page(con, {"url": url, "title": "P", "status": "ok"})
+        for i in range(2):  # failed pages: stuck() must still see them
+            url = f"https://{G}/f{i}"
+            store.save_page(con, {"url": url, "title": "", "status": "network"})
+        for i in range(7):  # a queue that never drains
+            store.enqueue(con, f"https://{G}/q{i}", 1, 1.0, "link")
+
+
+def test_i5_and_the_doctor_line_use_the_status_view_of_sites_no_longer_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``site status`` counts a site no longer read as done (waiting 0,
+    known = handled); the doctor's line and invariants totals used the raw
+    rows, so the brief and health totals changed with whichever ran last,
+    and I5 (raw rows against a copy of them) could never see it."""
+    import json
+
+    from workgraph.agents.study import cli_site_status as st
+    from workgraph.agents.study import siteindex_doctor as doctor
+    from workgraph.agents.study import siteindex_query as query
+    from workgraph.agents.study.siteindex import crawl
+    from workgraph.agents.study.siteindex import signin as si
+
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    _gone_site(paths)
+    monkeypatch.setattr(crawl, "candidates", lambda p, alive=True: [{"host": H}])
+    monkeypatch.setattr(si, "choices", lambda p: {})
+    monkeypatch.setattr(inv, "goal_version", lambda *a: VER)
+    raw = query.status(paths)
+    view = query.status(paths)
+    assert st._no_longer_read(paths, view) == {G}  # the CLI, unchanged
+    want = metrics.totals(view)  # the totals `site status` prints
+    assert want["waiting"] == 0 and metrics.totals(raw)["waiting"] == 7
+    snap = {r["host"]: dict(r) for r in raw}
+    assert inv.i5(raw, snap) == []  # the old I5: raw against raw, green
+    # the doctor without the status view differs from status; with it, equal
+    assert "waiting 0!=7" in inv.i5(view, snap)
+    # past snapshots with G failing: stuck() reads the raw snapshot rows
+    days = doctor.folder(paths) / "days"
+    days.mkdir(parents=True)
+    for d in ("2026-12-24", "2026-12-25"):
+        (days / f"{d}.json").write_text(json.dumps({G: {"fixable": 2}}))
+    state: dict[str, Any] = {}
+    doctor.daily(paths, state, dt.date(2026, 12, 26), lambda m: None)
+    data = inv.load(paths)
+    assert data["totals"] == want  # brief and health show the status line
+    assert data["I5"]["diff"] == [] and data["I5"]["no_longer_read"] == 1
+    assert inv.i5(view, snap, {G}) == []
+    saved = json.loads((days / "2026-12-26.json").read_text())
+    assert saved[G]["waiting"] == 7 and saved[G]["queued"] == 7  # raw rows kept
+    assert state["stuck"] == [G] and state["no_longer_read"] == [G]
+    doctor.report(paths, state)
+    text = (doctor.folder(paths) / "latest.md").read_text()
+    assert f"- {metrics.line(want)}" in text  # the doctor line = status totals

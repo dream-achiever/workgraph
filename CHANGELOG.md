@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.5] - 2026-12-26
+
+- fix(siteindex): the doctor line and the saved totals count sites no longer read as site status does, and I5 compares them
+
 ## [0.191.4] - 2026-12-26
 
 - fix(siteindex): invariant I2 flags an indexed page also queued as waiting, so it can break at all

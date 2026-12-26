@@ -162,11 +162,21 @@ def site(
 
 
 # ------------------------------------------------------------- totals
-def i5(status_rows: list[dict[str, Any]], snapshot: dict[str, Any]) -> list[str]:
-    """Totals that differ between the status rows and the doctor's saved
-    snapshot of them (``doctor/days/<day>.json``), as "key status!=doctor"."""
+def i5(
+    status_rows: list[dict[str, Any]],
+    snapshot: dict[str, Any],
+    gone: set[str] | frozenset[str] = frozenset(),
+) -> list[str]:
+    """Totals that differ, as "key status!=doctor": ``status_rows`` as
+    ``site status`` prints them (``status_view``) against the doctor's totals
+    of its saved snapshot (``doctor/days/<day>.json``, raw rows) with the
+    sites no longer read (``gone``) counted the same way. Before 2026-12-26
+    both sides were the same raw rows, so I5 could not see the doctor line
+    and the status line differ."""
+    from workgraph.agents.study.siteindex import status_view
+
     a = metrics.totals(status_rows)
-    b = metrics.totals(list(snapshot.values()))
+    b = status_view.snapshot_totals(snapshot, gone)
     return [f"{k} {a[k]}!={b[k]}" for k in TOTAL_KEYS if a[k] != b[k]]
 
 
@@ -188,10 +198,12 @@ def run(
     snapshot: dict[str, Any] | None = None,
     log: Callable[[str], None] = lambda m: None,
     ver: str | None = None,
+    gone: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Check ``hosts`` (None = every site) and merge the result into
-    ``invariants.json``. With ``status_rows`` and ``snapshot`` (the doctor)
-    I5 is checked too and the saved totals are refreshed. Never raises for
+    ``invariants.json``. With ``status_rows`` (the status view) and
+    ``snapshot`` (the doctor) I5 is checked too and the saved totals are
+    refreshed; ``gone``: sites no longer read (:func:`i5`). Never raises for
     one broken site (it is named under ``failed``)."""
     from workgraph.agents.study.siteindex import goal_index as gidx
 
@@ -216,8 +228,8 @@ def run(
     if hosts is None:
         data["full"] = now
     if status_rows is not None and snapshot is not None:
-        diff = i5(status_rows, snapshot)
-        data["I5"] = {"diff": diff, "at": now}
+        diff = i5(status_rows, snapshot, gone)
+        data["I5"] = {"diff": diff, "at": now, "no_longer_read": len(gone)}
         data["totals"] = metrics.totals(status_rows)
         data["totals_at"] = now
     _save(paths, data)
@@ -231,19 +243,32 @@ def run(
 
 
 def after_snapshot(
-    paths: HubPaths, full: list[dict[str, Any]], saved: Any, log: Callable[[str], None]
+    paths: HubPaths,
+    full: list[dict[str, Any]],
+    saved: Any,
+    log: Callable[[str], None],
+    gone: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """The daily site doctor's check: I1-I5 on every site, I5 against the
-    snapshot file just saved (``saved``). Never fails the doctor."""
+    """The daily site doctor's check: I1-I5 on every site, I5 between the
+    status view of ``full`` (``gone`` counted as done, as ``site status``
+    does) and the snapshot file just saved (``saved``). ``full`` is not
+    changed. Never fails the doctor."""
+    import copy
+
     from workgraph import report
     from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study.siteindex import status_view
     from workgraph.state import read_json
 
     try:
         snap = read_json(saved, default={})
         snap = snap if isinstance(snap, dict) else {}
         cfg = cfgmod.load(paths)
-        return run(paths, cfg, None, status_rows=full, snapshot=snap, log=log)
+        view = copy.deepcopy(full)
+        status_view.apply(view, gone)
+        return run(
+            paths, cfg, None, status_rows=view, snapshot=snap, log=log, gone=gone
+        )
     except (OSError, ValueError, sqlite3.Error) as exc:
         report.exception("study-sites", "site invariants", exc)
         log(f"site doctor: invariants not checked ({type(exc).__name__}: {exc})")
