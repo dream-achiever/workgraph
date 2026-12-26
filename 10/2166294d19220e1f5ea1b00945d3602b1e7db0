@@ -1,0 +1,118 @@
+src/workgraph/agents/study/siteindex/previews.py
+  s_713ee2c3a45bb8::t_df82ea2e812528 62
+  s_713ee2c3a45bb8::t_47d364b126e670 1-61,63-104
+src/workgraph/agents/improve/cli_metrics.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 2,36,38,64-65,177-191
+  s_c4891e1b909a74::t_8af70d78e796a9 37
+  s_c4891e1b909a74::t_2875330dda86c1 192-193
+src/workgraph/agents/study/siteindex/run.py
+  s_713ee2c3a45bb8::t_39314f4f8c4721 216-217
+src/workgraph/agents/schedule/step.py
+  s_c4891e1b909a74::t_5fc8ec792835d1 18,24,160-161
+  s_c4891e1b909a74::t_e3e1dc80014cde 150-159,162-171
+src/workgraph/agents/evolve/runner.py
+  s_c4891e1b909a74::t_8af70d78e796a9 21,61-62,64
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 17,19,50-60,63,65-71,151-155,163-166,212,214-215,227-228,230-236,241-251,269-273,326-327
+src/workgraph/agents/study/siteindex/goal.py
+  s_713ee2c3a45bb8::t_47d364b126e670 596,599
+  s_713ee2c3a45bb8::t_29d4a342c371c4 458-471,473-477,479-483,489-491,493-494
+  s_713ee2c3a45bb8::t_0d71622e296eed 178-179
+tests/test_agents_study_siteindex_week_2026_12_26.py
+  s_713ee2c3a45bb8::t_29d4a342c371c4 136,168,186,224,283,288-305
+  s_713ee2c3a45bb8::t_ec65eb2549d7c7 1-135,137-167,169-185,187-223,225-282,284-287
+src/workgraph/agents/schedule/model.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 352-365,439-440
+src/workgraph/agents/study/siteindex/inflight.py
+  s_713ee2c3a45bb8::t_47d364b126e670 1-50
+src/workgraph/agents/study/siteindex/crawl.py
+  s_713ee2c3a45bb8::t_47d364b126e670 393,531,760
+  s_713ee2c3a45bb8::t_e74aeac49367fa 316
+  s_713ee2c3a45bb8::t_39314f4f8c4721 57,312-315,317-319
+src/workgraph/agents/schedule/cli.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 454-459
+  s_c4891e1b909a74::t_e3e1dc80014cde 33
+docs/architecture/adr/0113-closed-loop-scorecard-tiers-and-calibrated-judges.md
+  s_713ee2c3a45bb8::t_d6c0154fa03a70 3-4,71-105,110-111
+src/workgraph/agents/health/providers.py
+  s_713ee2c3a45bb8::t_39314f4f8c4721 231-241,272
+src/workgraph/agents/study/siteindex/presets.py
+  s_713ee2c3a45bb8::t_0d71622e296eed 325
+  s_713ee2c3a45bb8::t_e3179cef7b4b2e 158-159,323-324
+tests/test_cov_evolve_cli.py
+  s_713ee2c3a45bb8::t_d6c0154fa03a70 235
+src/workgraph/agents/evolve/resume.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 1-91
+src/workgraph/agents/evolve/track.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 23,228,230-233,235-239
+docs/architecture/adr/README.md
+  s_713ee2c3a45bb8::t_d6c0154fa03a70 162
+src/workgraph/agents/study/siteindex/semantic.py
+  s_713ee2c3a45bb8::t_47d364b126e670 309
+src/workgraph/agents/study/siteindex/run_sites.py
+  s_713ee2c3a45bb8::t_47d364b126e670 15,19-22,219,231,247,284
+src/workgraph/agents/study/siteindex/query.py
+  s_713ee2c3a45bb8::t_39314f4f8c4721 301-321,342-346,349-350,379,384-385,401,466
+src/workgraph/agents/study/siteindex/score.py
+  s_713ee2c3a45bb8::t_47d364b126e670 347-358
+src/workgraph/agents/study/siteindex/repair.py
+  s_713ee2c3a45bb8::t_39314f4f8c4721 25-29,53,184-229,300-305,324-325,329-330,366
+tests/test_closed_loop.py
+  s_713ee2c3a45bb8::t_83aa1b6b9f7789 1-241,246-365
+  s_713ee2c3a45bb8::t_d6c0154fa03a70 242-245
+src/workgraph/agents/study/siteindex/never.py
+  s_713ee2c3a45bb8::t_47d364b126e670 86-96,164,184-185
+docs/reference/cli.md
+  s_713ee2c3a45bb8::t_d6c0154fa03a70 7,524,6192,6198,7086,7089,7179-7188,7190
+  s_c4891e1b909a74::t_927775e3e3e1ec 7189,7191
+src/workgraph/agents/evolve/proof.py
+  s_c4891e1b909a74::t_5fc8ec792835d1 94,126
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 1-93,95-125,127-129
+src/workgraph/agents/evolve/report.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 12,58-70,123-124,138,145-153,188-191,193-200
+tests/fixtures/cli_help_hashes.json
+  s_713ee2c3a45bb8::t_e74aeac49367fa 184,236,239
+src/workgraph/agents/study/siteindex/invariants.py
+  s_713ee2c3a45bb8::t_47d364b126e670 128,142-144
+src/workgraph/agents/study/siteindex/pageaudit.py
+  s_713ee2c3a45bb8::t_47d364b126e670 73,433
+src/workgraph/agents/evolve/cli.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 16-17,52-57,150,186-191,253,293-294
+src/workgraph/agents/hub/metrics.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 330-335,360
+src/workgraph/agents/improve/golden.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 1-85
+src/workgraph/agents/study/siteindex/frontier.py
+  s_713ee2c3a45bb8::t_39314f4f8c4721 39-46
+  s_713ee2c3a45bb8::t_47d364b126e670 143-144
+src/workgraph/agents/improve/cli.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 12,44,208
+src/workgraph/agents/schedule/runner.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 492-493
+  s_c4891e1b909a74::t_e3e1dc80014cde 61,491
+src/workgraph/agents/evolve/probes.py
+  s_c4891e1b909a74::t_47ac8a6a80f8e3 267-269,271-273,275-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "102166294d19220e1f5ea1b00945d3602b1e7db0",
+  "prompts": {},
+  "sessions": {
+    "s_713ee2c3a45bb8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ce9f14-ebc1-43fe-ab7e-44317295dccc",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_c4891e1b909a74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48947f50-91f6-446a-805e-aabe046ffda1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
