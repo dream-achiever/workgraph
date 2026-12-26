@@ -83,6 +83,17 @@ TRACKER_PREFIX = re.compile(
     r"^(bugzilla|bugs|bugreport|issues|issuetracker|youtrack|jira)\."
 )
 
+# copies of other sites' pages: archive.is showed 4,916 "goal pages" to read,
+# every one another site's address (2026-12-26). Reading a blocked page from an
+# archive (``siteindex_seed.WAYBACK``) is not indexing the archive.
+ARCHIVE_HOSTS: frozenset[str] = frozenset(
+    {
+        "archive.is", "archive.ph", "archive.today", "archive.li", "archive.vn",
+        "archive.fo", "archive.md", "web.archive.org",
+        "webcache.googleusercontent.com",
+    }
+)  # fmt: skip
+
 HACKING_NAMES: frozenset[str] = frozenset(
     {
         "kali", "offsec", "offensive-security", "tryhackme", "hackthebox",
@@ -150,6 +161,7 @@ WHY: dict[str, str] = {
     "not_web": "not a website (an address, file server or link farm)",
     "redirect": "affiliate or redirect link",
     "tracker": "bug tracker",
+    "archive": "web archive (copies of other sites)",
 }
 
 
@@ -169,6 +181,8 @@ def kind(host: str) -> str:
         return "redirect"
     if host in TRACKER_HOSTS or TRACKER_PREFIX.match(host):
         return "tracker"
+    if host in ARCHIVE_HOSTS:
+        return "archive"
     if name in NEWS_NAMES or domain in NEWS_DOMAINS or host.startswith("news."):
         return "news"
     if name in HACKING_NAMES or HACKING_WORDS.search(host):

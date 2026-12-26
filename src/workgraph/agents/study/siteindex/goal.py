@@ -175,6 +175,8 @@ _VAGUE = frozenset(
         "level",
         "process",
         "first",
+        "solution",
+        "file",
     ]
 )
 
@@ -453,15 +455,43 @@ def _target(paths: HubPaths, today: dt.date) -> Goal | None:
     )
 
 
+def _fits_best(goals: list[Goal], title: str) -> list[Goal]:
+    """The goal a page marked useful for any goal (``*``) belongs to: the one
+    whose own topics its title names best, [] when it names none. A lone goal
+    is always it."""
+    from workgraph.agents.study.siteindex import score
+    from workgraph.agents.study.siteindex.extract import own_title
+
+    if len(goals) < 2:
+        return list(goals)
+    got = [(score.field_score(g, own_title(title))[0], g) for g in goals]
+    top = max(s for s, _ in got)
+    return [next(g for s, g in got if s == top)] if top > 0 else []
+
+
 def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
+    """Your marks on the goals. A page useful for any goal (``*``) counts for,
+    and teaches its words to, the goal it fits. It taught every goal before:
+    the career and AI-era goals held "binary tree", "leetcode", "solution" and
+    "file", so any page with such a word gained points in all 17 (2026-12-26).
+    A page no goal's topics name stays useful everywhere and teaches none."""
     fb = _read(feedback_path(paths)).get("marks") or {}
+    fits = {  # judged before any goal learns
+        url: _fits_best(goals, str(row.get("title") or ""))
+        for url, row in fb.items()
+        if row.get("goal") == "*" and row.get("mark") == "useful"
+    }
     for g in goals:
         for url, row in sorted(fb.items()):
             if row.get("goal") not in (g.name, "*"):
                 continue
             if row.get("mark") == "useful":
+                best = fits.get(url)
+                if best and all(x is not g for x in best):
+                    continue
                 g.useful.append(url)
-                g.learn(str(row.get("title") or ""))
+                if best is None or best:
+                    g.learn(str(row.get("title") or ""))
             elif row.get("mark") == "not-useful":
                 g.not_useful.append(url)
 
@@ -563,9 +593,10 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 6  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 7  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
+# 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
 
 
 def version(goals: list[Goal]) -> str:

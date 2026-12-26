@@ -9,6 +9,7 @@
                links (``--strict`` exits 1 when there is any)
 * ``metrics``  run every feature's quality metrics (H2, ADR-0082)
 * ``status``   metric trends; a drop beyond noise is a quality regression
+* ``golden``   cases per use case in each golden set; flags an unbalanced one
 * ``schedule`` the daily metrics job
 """
 
@@ -40,7 +41,7 @@ def add_improve_parser(asub: Any) -> None:
     s = p.add_subparsers(
         dest="improve_cmd",
         required=True,
-        metavar="{graph,show,affected,gaps,metrics,status,schedule}",
+        metavar="{graph,show,affected,gaps,metrics,status,golden,schedule}",
     )
     g = s.add_parser("graph", parents=[common], help="Every unit with its links")
     g.add_argument("--mermaid", action="store_true", help="Print a Mermaid flowchart")
@@ -204,7 +205,7 @@ def _gaps(g: graphmod.FeatureGraph, args: argparse.Namespace) -> int:
 
 
 def cmd_improve(args: argparse.Namespace, paths: HubPaths | None = None) -> int:
-    if args.improve_cmd in ("metrics", "status", "schedule"):
+    if args.improve_cmd in ("metrics", "status", "golden", "schedule"):
         from workgraph.agents.improve import cli_metrics
 
         return cli_metrics.cmd(args, paths or HubPaths.default())

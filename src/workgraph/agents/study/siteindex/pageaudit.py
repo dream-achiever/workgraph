@@ -70,7 +70,7 @@ from typing import Any
 
 from workgraph import featurelog
 from workgraph.agents.study.core import ads
-from workgraph.agents.study.siteindex import audit_days, metrics, store
+from workgraph.agents.study.siteindex import audit_days, metrics, previews, store
 from workgraph.agents.study.siteindex import pagefaults as faults
 from workgraph.agents.study.siteindex.audit_days import current as current
 from workgraph.agents.study.siteindex.pagefix import _CONT as _CONT
@@ -430,6 +430,7 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
             )
     goal = {r[0] for r in rows}
     healed = sum(1 for u in old if u not in new and u in goal)
+    previews.settle(con, old, new)  # out of the goal pages after MAX_TRIES
     store.set_meta(con, META, new)
     return {
         "pages": len(rows),

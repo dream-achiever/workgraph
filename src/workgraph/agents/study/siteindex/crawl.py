@@ -54,6 +54,7 @@ from workgraph.agents.study.siteindex import (
     companies,
     graph,
     guess,
+    inflight,
     leetcode,
     lifecycle,
     outage,
@@ -308,6 +309,14 @@ def _status(exc: BaseException) -> str:
         # the site answered with a certificate Python refuses: not offline,
         # and not retried daily (``outage.REREAD`` backs off instead)
         return "tls"
+    if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
+        # the web server's own password box ("Under maintenance"): the site is
+        # closed, there is no account to sign in with (damienkatz.net had 22
+        # pages "behind a sign-in" and a daily sign-in try, 2026-12-26)
+        asks = str(exc.headers.get("WWW-Authenticate") or "") if exc.headers else ""
+        if asks.strip().lower().startswith("basic"):
+            exc.close()
+            return "gone"
     return reason_of(exc)
 
 
@@ -381,6 +390,7 @@ def crawl(
             ),
         )
     with store.connect(paths, host) as con:
+        inflight.restore(con)  # the page a stopped run was reading
         shapes.update(broken.kept(con, today))  # learned by the hourly healer
         if jobs := drop_job_pages(con, today.isoformat()):
             log(f"{host}: {jobs} job pages taken out of search")
@@ -518,6 +528,7 @@ def crawl(
                 continue
             archived = False
             etag = modified = ""
+            inflight.hold(con, q)  # never hold the write lock over a read
             asked = time.monotonic()  # the pause counts from the request
             try:
                 if fr is not None and cond is not None and site.get("whole", True):
@@ -746,6 +757,7 @@ def crawl(
             # second of idle (2.8 s a page on simonwillison.net, 2026-12-23)
             if pause and (wait := pause - (time.monotonic() - asked)) > 0:
                 time.sleep(wait)
+        inflight.clear(con)
         if strict:  # a new goal: pages that fit no longer out, fitting ones in
             moved = gidx.sync(con)
             if moved["hidden"] or moved["back"]:

@@ -20,6 +20,7 @@ import datetime as dt
 import re
 import shlex
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -224,9 +225,18 @@ def update(
     repos: list[Path],
     today: dt.date,
     tests: bool = True,
+    measure: Callable[[dict[str, Any]], tuple[str, str] | None] | None = None,
 ) -> str | None:
-    """Re-derive the status in place; return the new status when it changed."""
+    """Re-derive the status in place; return the new status when it changed.
+
+    ``measure`` reads the idea's target metric (``proof.outcome``) as one more
+    check, so an idea with a target is done only when the metric rose."""
     res = outcomes(idea, root, tests=tests)
+    if idea.get("target") and res and all(o == "pass" for o, _ in res):
+        idea.setdefault("changed_on", today.isoformat())
+    extra = measure(idea) if measure is not None else None
+    if extra is not None:
+        res.append(extra)
     commits = linked_commits(str(idea["id"]), repos)
     previous = str(idea.get("status"))
     status = derive(previous, res, commits)

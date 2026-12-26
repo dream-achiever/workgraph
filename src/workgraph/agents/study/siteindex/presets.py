@@ -155,7 +155,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "text": "AI assisted coding, coding agents, agentic workflows, "
         "AI pair programming, reviewing AI generated code, evaluating LLM "
         "tools, developer productivity with AI, model context protocol, "
-        "spec driven development, engineering with LLMs, context engineering",
+        "spec driven development, engineering with LLMs, context engineering, "
+        "agent skills, agent harness",
         "kinds": ["blog", "post", "tutorial", "lesson", "course", "docs", "paper"],
         "targets": {"read": 2, "learn": 1},
         "half_life": 365,
@@ -319,8 +320,9 @@ EXTRA: dict[str, dict[str, Any]] = {
         "weight": 0.9,
     },
     "career": {
-        "text": "software engineer resume, job offer negotiation, compensation, "
-        "levels and leveling, referrals, interview process, hiring process, "
+        "text": "software engineer resume, job offer negotiation, salary "
+        "negotiation, compensation, "
+        "job levels, engineering levels, referrals, interview process, hiring process, "
         "mock interview, career growth, career ladder, staff engineer, staff plus "
         "engineering, engineering promotion, promotion packet, brag document, "
         "technical leadership, influence without authority, mentoring engineers, "

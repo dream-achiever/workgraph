@@ -4,7 +4,7 @@
      edit the code, then: uv run python scripts/cli_reference.py --write
      tests/test_cli_reference.py fails when this page is out of date. -->
 
-`workgraph` has 584 commands (514 that run something, the rest group them). Every command also takes `-h`/`--help`.
+`workgraph` has 585 commands (515 that run something, the rest group them). Every command also takes `-h`/`--help`.
 
 | Command | What it does |
 | --- | --- |
@@ -521,6 +521,7 @@
 | `workgraph agents improve gaps` | Untested, cross-untested and hidden links |
 | `workgraph agents improve metrics` | Run every feature's quality metrics (H2) |
 | `workgraph agents improve status` | Trend per feature metric; regressions first |
+| `workgraph agents improve golden` | Is each golden set balanced? Cases per use case |
 | `workgraph agents improve schedule` | Add or remove the daily metrics job |
 | `workgraph agents skills` | Housekeeping for hub skills |
 | `workgraph agents skills archive` | Move finished e2e-* skills to ~/.agents/skills-archive |
@@ -6188,12 +6189,13 @@ workgraph agents evolve ideas show id
 Track it: every check must fail today
 
 ```text
-workgraph agents evolve ideas accept id
+workgraph agents evolve ideas accept id [--metric FEATURE:METRIC]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `id` |  |
+| `--metric FEATURE:METRIC` | done only when this metric (`agents improve status`) also rises |
 
 ##### workgraph agents evolve ideas reject
 
@@ -7081,10 +7083,10 @@ workgraph agents adopt [name] [--yes] [--undo] [--launchd] [--as AS_NAME] [--mod
 Feature graph, dependents, cross features and quality metrics (ADR-0080, ADR-0082)
 
 ```text
-workgraph agents improve {graph,show,affected,gaps,metrics,status,schedule}
+workgraph agents improve {graph,show,affected,gaps,metrics,status,golden,schedule}
 ```
 
-Subcommands: `graph`, `show`, `affected`, `gaps`, `metrics`, `status`, `schedule`.
+Subcommands: `graph`, `show`, `affected`, `gaps`, `metrics`, `status`, `golden`, `schedule`.
 
 #### workgraph agents improve graph
 
@@ -7173,6 +7175,19 @@ workgraph agents improve status [--feature FEATURE] [--json]
 | --- | --- |
 | `--feature FEATURE` |  |
 | `--json` |  |
+
+#### workgraph agents improve golden
+
+Is each golden set balanced? Cases per use case
+
+```text
+workgraph agents improve golden [--json] [--strict]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--json` | print JSON |
+| `--strict` | exit 1 on any problem |
 
 #### workgraph agents improve schedule
 

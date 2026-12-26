@@ -298,6 +298,27 @@ EMPTY_KINDS = (
     ("skipped", "skipped"),
 )
 NO_URLS = "no URLs found"
+# ends a guessed address (``siteindex_guess``: /course, /learn ... on every
+# site) may have; they say nothing about the site
+GUESS_ENDS = ("gone", "empty", "duplicate")
+
+
+def guess_ends(con: sqlite3.Connection) -> dict[str, int]:
+    """How many of the site's ``GUESS_ENDS`` pages were only guessed: 32
+    sites read "nothing found: gone" for the crawl's own 19 guesses, though
+    every real page was read and fits no goal (2026-12-26)."""
+    from workgraph.agents.study.siteindex import guess
+
+    marks = ",".join("?" * len(GUESS_ENDS))
+    out: dict[str, int] = {}
+    for url, st in con.execute(
+        f"SELECT url, status FROM pages WHERE status IN ({marks}) "
+        "AND coalesce(bookmarked, 0)=0",
+        GUESS_ENDS,
+    ).fetchall():
+        if guess.only_guessed(con, url):
+            out[st] = out.get(st, 0) + 1
+    return out
 
 
 def finish(row: dict[str, Any]) -> tuple[str, str, str]:
@@ -318,14 +339,15 @@ def finish(row: dict[str, Any]) -> tuple[str, str, str]:
         "gone": int(row.get("gone") or 0),
         "signin": int(row.get("signin") or 0),
     }
-    got = [
-        (k, n, label)
-        for k, label in EMPTY_KINDS
-        if (n := int(have.get(k, outcomes.get(k, 0)) or 0))
-    ]
+    every = {k: int(have.get(k, outcomes.get(k, 0)) or 0) for k, _ in EMPTY_KINDS}
+    guesses = row.get("guess_ends") or {}
+    real = {k: max(0, n - int(guesses.get(k) or 0)) for k, n in every.items()}
+    use = real if any(real.values()) else every  # nothing but guesses: say so
+    got = [(k, n, label) for k, label in EMPTY_KINDS if (n := use[k])]
     if not got:  # tried pages that are none of the known ends
         return NOTHING, "none", NO_URLS
-    got.sort(key=lambda x: -x[1])  # stable: EMPTY_KINDS order on ties
+    # stable: EMPTY_KINDS order on ties; a second copy is never the reason
+    got.sort(key=lambda x: (x[0] == "duplicate", -x[1]))
     if len(got) == 1:
         k, n, label = got[0]
         return NOTHING, k, f"all {n} page{'s' * (n != 1)} {label}"
@@ -354,10 +376,13 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
             con = _state.connect(store.db_path(paths, h), readonly=True, timeout_s=5)
         except (OSError, sqlite3.Error):
             continue
+        ends: dict[str, int] = {}
         try:
             # the counts :func:`status` reads (siteindex_metrics.part), not a
             # formula of its own: before 2026-12-26 they were counted here
             m = metrics.part(con, strict)
+            if not m["indexed"]:
+                ends = guess_ends(con)
         except sqlite3.Error:
             continue
         finally:
@@ -373,6 +398,7 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
             "gone": by.get("gone", 0),
             "signin": by.get("signin", 0),
             "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
+            "guess_ends": ends,
         }
         state, kind, why = finish(row)
         if state == NOTHING:
@@ -437,6 +463,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "refused": m["refused"],
                     "refused_causes": gave,
                     "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
+                    "guess_ends": {} if m["indexed"] else guess_ends(con),
                     "healed": healed,
                     "retrying": retrying,
                     "refreshing": refreshing,

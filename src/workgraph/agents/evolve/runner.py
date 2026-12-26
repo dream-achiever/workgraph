@@ -14,11 +14,11 @@ from typing import Any
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import ideas as ideasmod
-from workgraph.agents.evolve import probes, report, signals, store, track
+from workgraph.agents.evolve import probes, proof, report, resume, signals, store, track
 from workgraph.agents.evolve.config import EvolveConfig, evolve_dir
-from workgraph.agents.hub import feature_hooks
+from workgraph.agents.hub import feature_hooks, metrics
 from workgraph.agents.localmodels.memory import NotEnoughMemory
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 Log = Callable[[str], None]
 DEFAULT_PRODUCT = (
@@ -45,6 +45,28 @@ def last_run(paths: HubPaths, before: str | None = None) -> dict[str, Any] | Non
     except (OSError, ValueError):
         return None
     return data
+
+
+MEASURED_LOOKBACK = 30  # earlier runs read for a probe's last real answer
+
+
+def last_measured(paths: HubPaths, before: str) -> dict[str, dict[str, str]]:
+    """Probe name -> ``{"status", "day"}`` of its last pass or fail before
+    ``before``; a timeout or a command that did not start is no answer."""
+    out: dict[str, dict[str, str]] = {}
+    folder = runs_dir(paths)
+    files = sorted(p for p in folder.glob("*.json") if p.stem < before)
+    for f in reversed(files[-MEASURED_LOOKBACK:]):
+        try:
+            run = read_json(f, default={})
+        except OSError:
+            continue
+        for p in (run.get("probes") or []) if isinstance(run, dict) else []:
+            if p.get("status") in probes.MEASURED:
+                out.setdefault(
+                    str(p.get("name")), {"status": p["status"], "day": f.stem}
+                )
+    return out
 
 
 @contextmanager
@@ -126,6 +148,11 @@ def track_all(
 ) -> dict[str, str]:  # fmt: skip
     where = roots(paths, cfg)
     changes: dict[str, str] = {}
+    rows = (
+        metrics.read(paths)
+        if any(i.get("target") for i in data["ideas"].values())
+        else []
+    )
     for iid, idea in data["ideas"].items():
         if idea.get("status") not in store.TRACKED:
             continue
@@ -133,7 +160,10 @@ def track_all(
         if root is None:
             log(f"track: {iid} repo {idea.get('repo')!r} not configured; skipped")
             continue
-        new = track.update(idea, root, list(where.values()), today, tests=tests)
+        new = track.update(
+            idea, root, list(where.values()), today, tests=tests,
+            measure=lambda i: proof.outcome(i, rows, today),
+        )  # fmt: skip
         if new:
             changes[iid] = new
             log(f"track: {iid} -> {new}")
@@ -179,7 +209,10 @@ def run(
     *,
     with_ideas: bool = True,
     tests: bool = True,
+    resumed: bool = False,
 ) -> tuple[dict[str, Any], Path]:
+    """``resumed``: take today's saved probe results of the same command on
+    the same clean commit (``resume.py``) instead of running them again."""
     with _lock(paths):
         today = now.date()
         prev = last_run(paths, before=today.isoformat()) or {}
@@ -191,12 +224,31 @@ def run(
             **((same_day or {}).get("work") or {}),
         }
         results: list[probes.ProbeResult] = []
+        progress = resume.load(paths, today.isoformat())
+        reused: list[str] = []
         for probe in all_probes(cfg):
+            key = resume.key(probe)
+            old = resume.saved(progress, probe.name, key) if resumed else None
+            if old is not None:
+                log(f"probe {probe.name}: {old.status} (saved earlier today)")
+                reused.append(probe.name)
+                results.append(old)
+                continue
             log(f"probe {probe.name} ...")
             res = probes.run(probe)
             log(f"probe {probe.name}: {res.status} ({res.seconds}s)")
             results.append(res)
-        regressions, recoveries = probes.compare(results, before)
+            if resume.key(probe) == key:  # no commit or edit while it ran
+                resume.save(paths, today.isoformat(), progress, key, res)
+        measured = last_measured(paths, today.isoformat())
+        regressions, recoveries = probes.compare(
+            results, before, {n: m["status"] for n, m in measured.items()}
+        )
+        unmeasured = {
+            r.name: measured.get(r.name, {})
+            for r in results
+            if r.status not in probes.MEASURED
+        }
         work: dict[str, str] = {}
         if cfg.regressions_to_work:
             for name in regressions:
@@ -214,6 +266,11 @@ def run(
         data = store.load(paths)
         changes = track_all(paths, cfg, data, today, tests, log)
         notes: list[str] = []
+        if reused:
+            notes.append(
+                "probe result(s) saved earlier today on the same commit, not run "
+                "again: " + ", ".join(reused)
+            )
         outcome = ideasmod.Outcome()
         deferred = ""  # why the model work must run later (memory)
         if with_ideas and cfg.ideas_per_day and models is not None:
@@ -266,6 +323,8 @@ def run(
             },
             "notes": notes,
         }
+        if unmeasured:  # no answer today: the last real one, never "fine"
+            record["unmeasured"] = unmeasured
         if deferred:  # only then: older readers see the record they knew
             record["deferred"] = deferred
         runs_dir(paths).mkdir(parents=True, exist_ok=True)

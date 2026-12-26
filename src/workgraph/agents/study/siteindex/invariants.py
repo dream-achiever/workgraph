@@ -125,6 +125,7 @@ def i3(con: sqlite3.Connection, ver: str, strict: bool) -> tuple[int, list[str]]
 def i4(con: sqlite3.Connection, strict: bool) -> tuple[int, list[str]]:
     """Indexed goal pages that are an error page, a wall or a listing."""
     from workgraph.agents.study.siteindex import pageaudit, score
+    from workgraph.agents.study.siteindex.extract import own_title
 
     bad: list[str] = []
     rows = con.execute(
@@ -138,7 +139,9 @@ def i4(con: sqlite3.Connection, strict: bool) -> tuple[int, list[str]]:
         if (
             pageaudit.error_page(title, text)
             or pageaudit.walled(text)
-            or score.listing_page(url, title)
+            # the title the scorer judges: "CMS Performance - HTTP Archive" is
+            # a thread of a site whose name ends in "Archive", not a list
+            or score.listing_page(url, own_title(title))
         ):
             bad.append(str(url))
     return len(bad), bad[:SAMPLES]

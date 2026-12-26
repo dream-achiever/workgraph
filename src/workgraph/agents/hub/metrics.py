@@ -327,6 +327,12 @@ def read(paths: HubPaths) -> list[dict[str, Any]]:
     return out
 
 
+def band_of(values: list[float]) -> tuple[float, float]:
+    """Mean and noise band of a metric's runs: a move inside it is noise."""
+    mean = statistics.mean(values)
+    return mean, max(2 * statistics.pstdev(values), REL_NOISE * abs(mean), ABS_NOISE)
+
+
 def trends(rows: list[dict[str, Any]], feature: str = "") -> list[Trend]:
     series: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
@@ -351,9 +357,7 @@ def trends(rows: list[dict[str, Any]], feature: str = "") -> list[Trend]:
         mean = band = None
         regression = False
         if len(prev) >= MIN_HISTORY:
-            mean = statistics.mean(prev)
-            spread = statistics.pstdev(prev)
-            band = max(2 * spread, REL_NOISE * abs(mean), ABS_NOISE)
+            mean, band = band_of(prev)
             regression = last < mean - band if higher else last > mean + band
         if tier == "guardrail" and prev:  # a hard rule: any worsening counts
             regression = last < prev[-1] if higher else last > prev[-1]

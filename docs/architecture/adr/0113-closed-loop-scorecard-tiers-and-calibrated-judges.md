@@ -1,7 +1,7 @@
 # ADR-0113: Closed-loop improvement: scorecard tiers, "not measured" is not "fine", judges proven before they rank
 
-- **Status:** Accepted (decisions 1 and 2); proposed (the "Next" list)
-- **Date:** 2026-12-25
+- **Status:** Accepted (decisions 1 to 8); proposed (the "Next" list)
+- **Date:** 2026-12-25, updated 2026-12-26
 - **Related:** ADR-0079 (evolve loop), ADR-0080 (feature graph), ADR-0082 (quality
   metrics with a trend), ADR-0096/0097 (daily health), ADR-0103 (no silent failures),
   ADR-0104 (output contracts), ADR-0109 (one inbox), ADR-0092 (local models only)
@@ -68,25 +68,47 @@ Both changes add to what exists: old rows, old `feature.toml` files and the JSON
 output keep working (new keys only), and no consumer parses the report's lines (the
 job contract checks only its freshness and size).
 
+## Update (2026-12-26): the loop closes
+
+Five of the six "Next" items are built. Each starts from a fault seen on a real hub.
+
+3. **Resume, never redo** (`evolve/resume.py`). The daily run wrote its record at the
+   end, so a run stopped by a restart, or put off because a model did not fit in memory,
+   ran every probe again; the test probe alone took up to 30 minutes. Each result is now
+   saved as it arrives. A **scheduled** run on the same day takes it when the command and
+   the commit are the same. Never with uncommitted changes, never for the hub's own
+   checks, never for a run started by hand.
+4. **A timeout is no answer** (`evolve/probes.py`, `runner.last_measured`). Runs were
+   compared with the last run only, so pass, timeout, fail was not a regression: the
+   timeout had become the baseline. A failure is now also compared with the last real
+   pass or fail. The report and `evolve status` say `not measured (last real result: pass
+   on DAY)`. A second timeout in a row still opens no second regression.
+5. **Kept only when the score proves it** (`evolve/proof.py`). `evolve ideas accept ID
+   --metric FEATURE:METRIC` freezes the metric's band. The idea is `done` only when its
+   evidence checks pass **and** the mean of at least 3 later runs leaves that band on the
+   good side. Otherwise the report asks whether the idea or the implementation was wrong.
+   Without `--metric` nothing changes. Nothing is reverted by itself.
+6. **The reviewer earns its rank** (`evolve/proof.py`). The report shows how often the
+   reviewer agreed with the developer's accept and reject decisions. Its score orders the
+   waiting ideas only from 8 decisions on, at 75% agreement or more.
+7. **No restarts into the same failure** (`schedule/model.py` `parked`). A failed daily
+   job had 2 retries a day, but each login or wake started it again on top. After 3
+   failures in a row with the same step, exit code and last line, login and wake no longer
+   start it that day; its next slot, a network change, a watched file and a manual run
+   still do. **Interval jobs are never parked**: a crawl or an alert check keeps its own
+   interval.
+8. **Golden set balance** (`improve golden`, `--strict` for a check). Cases per use case
+   in every golden file; flags a use case below 5 cases or above 60% of the set.
+
+Checked and left alone: the study pack's repair loop already keeps a new answer only when
+it has fewer confirmed errors. In 134 recorded re-checks no answer ended with a worse status.
+
 ## Next (proposed, not built)
 
-- **Keep or revert by score.** An accepted idea may name a target metric; it becomes
-  `done` only when its evidence checks pass **and** the metric's runs after the
-  change beat the band of the runs before it. Otherwise the report asks: was the
-  idea wrong, or the implementation? (3 tries before the idea is dropped.)
-- **Calibrate the reviewer against the developer.** Record the reviewer's verdict
-  next to each accept or reject; its score ranks ideas only once it agrees with the
-  developer on enough of them.
-- **Stop on a broken setup.** When a job fails with the same normalised error tail N
-  times in a day, stop retrying it that day and open one health issue with the
-  tail, instead of spending the retries.
-- **Resume, never redo.** A long job step writes its progress through
-  `workgraph.state`; after a timeout or restart the next run continues from it.
-- **Golden set balance.** `improve metrics --list` shows cases per use case in each
-  golden file and flags one below a minimum or above a share cap.
 - **Defaults after a budget.** An inbox item that carries a recommended option and
   waits past its budget may take that option, logged and reversible, never for
-  security, production, money or pay (rule `developer-decides-money`).
+  security, production, money or pay (rule `developer-decides-money`). Not built: it
+  acts in the developer's name, so the developer decides first.
 
 ## Consequences
 

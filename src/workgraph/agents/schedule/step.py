@@ -15,11 +15,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from workgraph import clock
 from workgraph.agents import procgroup
 from workgraph.agents.schedule import deadline as step_deadline
 from workgraph.state import append_text
+from workgraph.textnorm import normalise
 
 TAIL_CHARS = 4000
 
@@ -145,3 +147,25 @@ def step_deferred(res: StepResult) -> str:
         return ""
     found = DEFER_LINE.findall(res.tail)
     return found[-1].strip() if found else ""
+
+
+def failure_sig(steps: list[dict[str, Any]]) -> str:
+    """What failed, without what changes between runs: the failed step, its
+    exit code and the last line it printed."""
+    bad = next((s for s in steps if s["exit"]), None)
+    if bad is None:
+        return ""
+    lines = [ln for ln in str(bad.get("tail") or "").splitlines() if ln.strip()]
+    last = normalise(lines[-1]) if lines else ""
+    argv = " ".join(bad.get("argv") or [])
+    return f"{argv}|{bad['exit']}|{last}"
+
+
+def same_failure(was: Any, day: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """``{"day", "sig", "count"}``: failures in a row on ``day`` that look
+    the same (:func:`failure_sig`). ``model.parked`` reads it (ADR-0113)."""
+    was = was if isinstance(was, dict) else {}
+    sig = failure_sig(steps)
+    again = was.get("day") == day and was.get("sig") == sig
+    count = int(was.get("count", 0)) if again else 0
+    return {"day": day, "sig": sig, "count": count + 1}

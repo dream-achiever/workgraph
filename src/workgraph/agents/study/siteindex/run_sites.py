@@ -12,8 +12,13 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import sqlite3
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
+
+# one site's failure, never the run's: the network, or an index another
+# writer holds ("database is locked" ended three whole runs, 2026-12-25/26)
+SITE_ERRORS = (OSError, sqlite3.OperationalError)
 
 
 def read(c: Any) -> None:
@@ -211,7 +216,7 @@ def read(c: Any) -> None:
             R._remember_renders(con, renderer, s["host"], log)
         return False
 
-    def failed(s: dict[str, Any], exc: OSError) -> None:
+    def failed(s: dict[str, Any], exc: Exception) -> None:
         # one site's failure never stops the run
         out["sites"].setdefault(s["host"], {})["error"] = R._site_error(
             paths, s, exc, today, log
@@ -223,7 +228,7 @@ def read(c: Any) -> None:
         if pool is None:  # one site after the other, as before
             try:
                 again_now = finish(job, crawl_site(job))
-            except OSError as exc:
+            except SITE_ERRORS as exc:
                 failed(job["s"], exc)
                 return
             if again_now:
@@ -239,7 +244,7 @@ def read(c: Any) -> None:
             job = running.pop(fut)
             try:
                 again_now = finish(job, fut.result())
-            except OSError as exc:
+            except SITE_ERRORS as exc:
                 failed(job["s"], exc)
                 continue
             if again_now:
@@ -276,7 +281,7 @@ def read(c: Any) -> None:
                     continue  # never two threads on one site
                 try:
                     job = prepare(s, second)
-                except OSError as exc:
+                except SITE_ERRORS as exc:
                     failed(s, exc)
                     continue
                 if job is not None:

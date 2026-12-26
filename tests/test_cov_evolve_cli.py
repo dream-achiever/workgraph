@@ -232,6 +232,7 @@ def test_status_with_last_run_failing_probes_and_ideas(
     assert "scheduled: yes" in out
     assert "last run 2026-11-20T19:30:00: probes 1/3 pass; regressions: ruff" in out
     assert "failing now: ruff, mypy" in out
+    assert "mypy timeout: not measured (no real result yet)" in out  # ADR-0113
     assert "ideas: 1 done, 2 proposed" in out
     assert "1 regression(s) on 2026-11-20" in out
     assert "2 idea(s) wait for a decision" in out

@@ -36,7 +36,14 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from workgraph.agents.study.siteindex import dedup, publisher, refresh, score, store
+from workgraph.agents.study.siteindex import (
+    dedup,
+    previews,
+    publisher,
+    refresh,
+    score,
+    store,
+)
 from workgraph.agents.study.siteindex import goal as goalmod
 from workgraph.agents.study.siteindex import inventory as inv
 from workgraph.agents.study.siteindex import thin as thinmod
@@ -133,6 +140,8 @@ def _scores(
         vec = semantic.page_vec(con, row["url"], sem.model)
         if vec is not None:
             sem.adjust(goals, scores, vec)
+            score.cap_listing(row, scores)
+    previews.cap(con, row, scores)
     return scores
 
 

@@ -349,6 +349,20 @@ def _failures_on(jstate: dict[str, Any], day: dt.date) -> int:
     return int(rec.get("count", 0)) if rec.get("day") == day.isoformat() else 0
 
 
+def parked(job: Job, jstate: dict[str, Any], day: dt.date) -> bool:
+    """The job failed the same way on every try of its budget today
+    (``same_failure``: ``{"day", "sig", "count"}``): another login or wake
+    gives the same failure, so it waits for its next slot. Never an interval
+    job: its own interval decides (the site index, an alert check)."""
+    rec = jstate.get("same_failure") or {}
+    return (
+        not job.every_minutes
+        and jstate.get("last_status") == "failed"
+        and rec.get("day") == day.isoformat()
+        and int(rec.get("count", 0)) > FAILED_RETRIES_PER_DAY
+    )
+
+
 def watch_signature(patterns: list[str], home: Path | None = None) -> str:
     """A short hash of what ``patterns`` name now: each file's time and size,
     each folder's own time (an entry added or removed), a missing path as
@@ -422,6 +436,8 @@ def due_reason(
     if quiet and job.quiet_hours:  # a deferred slot above still retries
         return _slot(job, now, last_attempt)
     hit = sorted(set(job.on) & events)
+    if hit and parked(job, jstate, now.date()):
+        hit = [e for e in hit if e == "network-change"]  # may be the cure
     if hit:
         return "event " + ",".join(hit)
     if changed and job.watch:

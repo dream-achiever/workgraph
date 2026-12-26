@@ -58,6 +58,7 @@ from workgraph.agents.schedule.step import _resolve as _resolve
 from workgraph.agents.schedule.step import _step_env as _step_env
 from workgraph.agents.schedule.step import memory_gated as memory_gated
 from workgraph.agents.schedule.step import run_step as run_step
+from workgraph.agents.schedule.step import same_failure as same_failure
 from workgraph.agents.schedule.step import step_deferred as step_deferred
 from workgraph.state import append_text, write_text_atomic
 from workgraph.wiring import load_ref
@@ -487,6 +488,9 @@ def _update_state_locked(
             rec = js.get("failures") or {}
             count = int(rec.get("count", 0)) if rec.get("day") == day else 0
             js["failures"] = {"day": day, "count": count + 1}
+            js["same_failure"] = same_failure(js.get("same_failure"), day, r.steps)
+        else:
+            js.pop("same_failure", None)
         js["gaps"] = r.gaps
     save_state(paths, state)
 

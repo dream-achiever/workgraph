@@ -344,6 +344,18 @@ def _not_an_article(url: str, title: str, s: Score) -> None:
         s.why.append(f"{why}, not an article")
 
 
+def cap_listing(row: dict[str, Any], scores: dict[str, Score]) -> None:
+    """``_not_an_article`` once more after the page's meaning moved its scores
+    (``siteindex_semantic.adjust``): it lifted a tag page capped at 0.3 back
+    to 0.6, so 247 lists of posts were indexed as articles (2026-12-26)."""
+    url, title = str(row.get("url") or ""), own_title(str(row.get("title") or ""))
+    if not listing_page(url, title):
+        return
+    for s in scores.values():
+        if not any(w.startswith("marked") for w in s.why):
+            _not_an_article(url, title, s)
+
+
 def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
     """Depth and age (siteindex_quality): neutral at quality 0.5; a thin page
     loses 0.1 more; an old page of an ageing goal loses up to 0.2."""

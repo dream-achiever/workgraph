@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``agents improve metrics|status|schedule``: quality metrics (ADR-0082)."""
+"""``agents improve metrics|status|golden|schedule``: quality metrics (ADR-0082)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,9 @@ def add_parsers(s: Any) -> None:
     st = s.add_parser("status", help="Trend per feature metric; regressions first")
     st.add_argument("--feature", default="")
     st.add_argument("--json", action="store_true")
+    gd = s.add_parser("golden", help="Is each golden set balanced? Cases per use case")
+    gd.add_argument("--json", action="store_true", help="print JSON")
+    gd.add_argument("--strict", action="store_true", help="exit 1 on any problem")
     sc = s.add_parser("schedule", help="Add or remove the daily metrics job")
     add_action_argument(sc)
     sc.add_argument(
@@ -58,6 +61,8 @@ def cmd(args: argparse.Namespace, paths: HubPaths) -> int:
             return _metrics(args, paths)
         if args.improve_cmd == "status":
             return _status(args, paths)
+        if args.improve_cmd == "golden":
+            return _golden(args, paths)
         return _schedule(args, paths)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"improve: {exc}", file=sys.stderr)
@@ -167,6 +172,23 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
             f"band {band:18} best {t.best}  runs {t.runs}"
         )
     return 0
+
+
+def _golden(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.improve import golden
+
+    rows = golden.report(paths)
+    if args.json:
+        print(json.dumps([b.to_json() for b in rows], indent=2))
+    else:
+        for b in rows:
+            counts = ", ".join(
+                f"{k} {n} ({n / b.total:.0%})" for k, n in b.counts.items()
+            )
+            print(f"{b.file}: {b.total} case(s): {counts or '-'}")
+            for p in b.problems:
+                print(f"  unbalanced: {p}")
+    return 1 if args.strict and any(b.problems for b in rows) else 0
 
 
 def metrics_job(at: str = AT) -> Any:

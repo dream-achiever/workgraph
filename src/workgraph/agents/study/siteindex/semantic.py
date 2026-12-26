@@ -305,11 +305,8 @@ def rescore_pages(
         row = frontier._row(con, u)
         if not row:
             continue
-        vec = page_vec(con, u, sem.model)
         before = score.best(score.page(goals, row)).content
-        scores = score.page(goals, row)
-        if vec is not None:
-            sem.adjust(goals, scores, vec)
+        scores = frontier._scores(con, goals, row, sem)
         b = frontier.save_scores(con, u, scores, ver)
         up += int(before < score.RELEVANT <= b.content)
     return up

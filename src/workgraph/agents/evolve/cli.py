@@ -13,8 +13,8 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import config as cfgmod
-from workgraph.agents.evolve import report, runner, store, track
-from workgraph.agents.hub import feature_hooks
+from workgraph.agents.evolve import probes, proof, report, runner, store, track
+from workgraph.agents.hub import feature_hooks, metrics
 from workgraph.agents.schedule.action import add_action_argument
 
 JOB = "evolve"
@@ -49,6 +49,12 @@ def add_evolve_parser(asub: Any) -> None:
     show.add_argument("id")
     acc = isub.add_parser("accept", help="Track it: every check must fail today")
     acc.add_argument("id")
+    acc.add_argument(
+        "--metric",
+        default="",
+        metavar="FEATURE:METRIC",
+        help="done only when this metric (`agents improve status`) also rises",
+    )
     rej = isub.add_parser("reject")
     rej.add_argument("id")
     rej.add_argument("--reason", required=True)
@@ -141,6 +147,7 @@ def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) ->
     rec, path = runner.run(
         paths, cfg, clock.local(), _log, _models(paths, cfg),
         with_ideas=not args.no_ideas, tests=not args.no_tests,
+        resumed=args.scheduled,
     )  # fmt: skip
     ok = sum(1 for p in rec["probes"] if p["status"] == "pass")
     summary = (
@@ -176,6 +183,12 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig)
         bad = [p["name"] for p in rec["probes"] if p["status"] != "pass"]
         if bad:
             print(f"failing now: {', '.join(bad)}")
+        # runs written before ADR-0113's update have no "unmeasured"
+        last = rec.get("unmeasured") or runner.last_measured(paths, rec["day"])
+        for p in rec["probes"]:
+            if p["status"] not in probes.MEASURED:
+                info = last.get(p["name"], {})
+                print(f"{p['name']} {p['status']}: {report.last_answer(info)}")
     else:
         print("no run yet: `workgraph agents evolve run`")
     by: dict[str, int] = {}
@@ -237,7 +250,7 @@ def _ideas(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) 
         for i in sorted(
             rows, key=lambda x: (x["status"], -int(x.get("seen", 1)), x["id"])
         ):
-            n = len(i.get("evidence") or [])
+            n = report.checks_total(i)
             print(f"{i['id']} [{i.get('track', 'product')}/{i['status']}] "
                   f"{i.get('passed', 0)}/{n} checks, "
                   f"seen {i.get('seen', 1)}x: {i['title']}")  # fmt: skip
@@ -277,6 +290,8 @@ def _ideas(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) 
         problem = track.accept_problem(idea, root)
         if problem:
             raise ValueError(f"cannot accept {idea['id']}: {problem}")
+        if args.metric:
+            idea["target"] = proof.target(metrics.read(paths), args.metric)
         idea["status"] = "planned"
         idea["accepted"] = clock.today().isoformat()
         idea.setdefault("history", []).append(

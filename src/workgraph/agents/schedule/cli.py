@@ -30,6 +30,7 @@ from workgraph.agents.schedule.model import (
     builtin_job,
     load_jobs,
     load_state,
+    parked,
     save_jobs,
 )
 
@@ -450,6 +451,12 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
             at = js.get("last_skip_at") or js.get("last_deferred")
             if at:
                 line += f" at {str(at).replace('T', ' ')[:16]}"
+        if jobs[n].enabled and parked(jobs[n], js, clock.today()):
+            line += (
+                f"; parked: failed the same way {js['same_failure']['count']} times "
+                "today, next try at its next slot (now: `workgraph agents schedule "
+                f"run {n}`)"
+            )
         print(line + f"; {contract_verdict(paths, jobs[n], js)}")
     return 0
 

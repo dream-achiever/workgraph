@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.evolve import proof
 from workgraph.agents.evolve.config import evolve_dir
 from workgraph.agents.evolve.store import TRACKED
 from workgraph.state import write_text_atomic
@@ -52,6 +53,19 @@ def _age(created: Any, day: str) -> int | None:
 
 def reports_dir(paths: HubPaths) -> Path:
     return evolve_dir(paths) / "reports"
+
+
+def last_answer(info: dict[str, str]) -> str:
+    """``not measured (last real result: pass on DAY)`` for a probe that
+    timed out or could not start."""
+    if not info:
+        return "not measured (no real result yet)"
+    return f"not measured (last real result: {info['status']} on {info['day']})"
+
+
+def checks_total(idea: dict[str, Any]) -> int:
+    """Evidence checks plus the target metric, when the idea has one."""
+    return len(idea.get("evidence") or []) + bool(idea.get("target"))
 
 
 def _cell(text: Any) -> str:
@@ -106,6 +120,8 @@ def render(run: dict[str, Any], ideas: dict[str, Any]) -> str:
             if p["name"] in run["regressions"]
             else (" (recovered)" if p["name"] in run["recoveries"] else "")
         )
+        if p["name"] in (run.get("unmeasured") or {}):
+            mark += f", {last_answer(run['unmeasured'][p['name']])}"
         lines.append(
             f"| {p['name']} | {p['status']}{mark} | {p['exit']} | {p['seconds']} |"
         )
@@ -119,13 +135,22 @@ def render(run: dict[str, Any], ideas: dict[str, Any]) -> str:
         ]
         changed = run.get("tracked_changes", {})
         for i in sorted(tracked, key=lambda x: (TRACKED.index(x["status"]), x["id"])):
-            n = len(i.get("evidence") or [])
+            n = checks_total(i)
             lines.append(
                 f"| {i['id']} | {_cell(i['title'])} | {i['status']} | "
                 f"{i.get('passed', 0)}/{n} | {len(i.get('commits') or [])} | "
                 f"{changed.get(i['id'], '')} |"
             )
         lines.append("")
+        scored = [
+            f"- {i['id']}: {c['detail']}"
+            for i in tracked
+            if i.get("target")
+            for c in (i.get("checks") or [])[-1:]
+        ]
+        if scored:
+            lines += ["Target metrics (an idea is done only when its metric rose):"]
+            lines += ["", *scored, ""]
     if new:
         lines += ["## New ideas", ""]
         for i in new:
@@ -160,8 +185,19 @@ def render(run: dict[str, Any], ideas: dict[str, Any]) -> str:
         note = calibration(ideas)
         if note:
             lines += [note, ""]
+        agreed = proof.agreement_line(ideas)
+        if agreed:
+            lines += [agreed, ""]
+        ranks = proof.reviewer_ranks(ideas)
         over = 0
-        for i in sorted(waiting, key=lambda x: (-int(x.get("seen", 1)), x["id"])):
+        for i in sorted(
+            waiting,
+            key=lambda x: (
+                -int((x.get("review") or {}).get("value") or 0) if ranks else 0,
+                -int(x.get("seen", 1)),
+                x["id"],
+            ),
+        ):
             age = _age(i.get("created"), str(run.get("day") or ""))
             over += age is not None and age > DECISION_DAYS
             lines.append(

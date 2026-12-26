@@ -22,7 +22,11 @@ settle_bad_urls``), ``thin_reread`` (thin pages and short failures
 read before the page reader last changed: queued to be read again first,
 ``siteindex_reader.queue_thin``) and ``read_bookmark`` (an indexed page
 queued as a bookmark not read yet: a re-read, invariant I2,
-``siteindex_refresh.settle_bookmarks``). Add a rule:
+``siteindex_refresh.settle_bookmarks``). ``old_goal`` (``goal_rule``) is added
+at run time: a site scored for an older goal, or by older scoring rules, is
+scored again offline (invariant I3). The daily audit did that alone, by day
+and not by goal version: a goal changed at 10:04 left 19,173 pages on 309
+sites with the old scores (2026-12-26). Add a rule:
 write its ``count`` and ``fix`` and append it to ``RULES``; the report,
 state and tests pick it up.
 """
@@ -46,6 +50,7 @@ from workgraph.state import write_text_atomic
 
 SECONDS = 120.0  # the hourly share of the heal step (HEAL_SECONDS 300)
 BUSY_WAIT_S = 2.0  # an index another job writes: skipped for the hour
+OLD_GOAL = "pages scored for an older goal version: scored again for the latest one"
 SAMPLES = 5  # URLs kept per rule in the report
 
 
@@ -176,6 +181,52 @@ RULES: tuple[Rule, ...] = (
 )
 
 
+def goal_rule(paths: HubPaths) -> Rule | None:
+    """Score a site again when its scores are for an older goal version; None
+    without goals. Offline: stored text and meaning vectors, no model."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study.siteindex import goal_index as gidx
+    from workgraph.agents.study.siteindex import pageaudit
+
+    cfg = cfgmod.load(paths)
+    goals, ver, sem = pageaudit._context(paths, cfg)
+    if not goals:
+        return None
+
+    def count(con: sqlite3.Connection, _ver: str) -> int:
+        row = con.execute("SELECT value FROM meta WHERE key='goal_ver'").fetchone()
+        had = json.loads(row[0]) if row else ""
+        return int(bool(had) and had != ver)  # never scored: its goal crawl does
+
+    def fix(con: sqlite3.Connection, _today: dt.date) -> list[str]:
+        if not pageaudit.realign(con, goals, ver, sem):
+            return []
+        if gidx.enabled(paths, cfg):
+            gidx.sync(con)
+        return [
+            str(u) for (u,) in con.execute("SELECT url FROM pages WHERE status='ok'")
+        ]
+
+    return Rule(
+        "old_goal",
+        OLD_GOAL,
+        count,
+        fix,
+    )
+
+
+def _recheck(paths: HubPaths, hosts: list[str]) -> None:
+    """Count the invariants of the repaired sites again, so health closes
+    what the repair fixed instead of waiting for the daily doctor."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study.siteindex import invariants
+
+    try:
+        invariants.run(paths, cfgmod.load(paths), hosts)
+    except Exception as exc:  # the repair itself stands
+        _report.exception("study-sites-alive", "repair recheck", exc)
+
+
 def _path(paths: HubPaths) -> Path:
     return store.root(paths) / "repair.json"
 
@@ -246,6 +297,12 @@ def run(
     except Exception as exc:  # no reader fingerprint: the other rules run
         _report.exception("study-sites-alive", "repair", exc)
         ver = ""
+    if rules is RULES:
+        try:
+            rules = (*RULES, *filter(None, [goal_rule(paths)]))
+        except Exception as exc:  # no readable goals: the other rules run
+            _report.exception("study-sites-alive", "repair", exc)
+    touched: list[str] = []
     fixed: dict[str, int] = {r.name: 0 for r in rules}
     samples: dict[str, list[str]] = {r.name: [] for r in rules}
     seen = busy = errors = 0
@@ -264,9 +321,13 @@ def run(
             got = {}
         seen += 1
         cursor = host
+        if got:
+            touched.append(host)
         for name, urls in got.items():
             fixed[name] += len(urls)
             samples[name] = (samples[name] + urls)[:SAMPLES]
+    if touched:
+        _recheck(paths, touched)
     out = {
         "at": now.isoformat(timespec="seconds"),
         "sites": seen,
@@ -302,7 +363,7 @@ def lines(out: dict[str, Any], rules: tuple[Rule, ...] = RULES) -> list[str]:
     if out.get("errors"):
         head += f", {out['errors']} could not be opened"
     rows = [head]
-    what = {r.name: r.what for r in rules}
+    what = {r.name: r.what for r in rules} | {"old_goal": OLD_GOAL}
     for name, n in out.get("fixed", {}).items():
         if n:
             rows.append(f"  {name} {n}: {what.get(name, '')}")

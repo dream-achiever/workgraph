@@ -228,6 +228,17 @@ NOTHING_FOUND = (
 )
 
 
+# why a finished site is empty, when that is not workgraph's fault: its real
+# pages were read and none fits the goal (keep or skip it: you decide), or the
+# site refuses, is gone or wants a login. Any other reason is a defect.
+NOTHING_TYPE = {
+    "offgoal": "decision",
+    "robots": "environment",
+    "gone": "environment",
+    "signin": "environment",
+}
+
+
 def sites_nothing_found(paths: HubPaths, since: dt.date) -> list[Found]:
     """One issue per reason (``query.finish`` kind) for sites whose crawl
     finished with 0 indexed pages, so a site cannot hide behind "100%".
@@ -258,6 +269,7 @@ def sites_nothing_found(paths: HubPaths, since: dt.date) -> list[Found]:
                 hosts + more + "; each: `workgraph agents study site status HOST`",
                 NOTHING_FOUND,
                 sig=f"nothing found {kind}",
+                type=NOTHING_TYPE.get(kind, "defect"),
             )
         )
     return out

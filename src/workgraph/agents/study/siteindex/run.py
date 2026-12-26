@@ -213,7 +213,8 @@ def _site_error(
     with contextlib.suppress(Exception):
         log(f"site {s['host']}: failed ({msg}); on to the next site")
         log("".join(traceback.format_exception(exc)).rstrip())
-    _mark_unreachable(paths, s, today)
+    if not isinstance(exc, sqlite3.Error):  # an index in use is not a dead site
+        _mark_unreachable(paths, s, today)
     return msg
 
 

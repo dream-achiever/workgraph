@@ -264,11 +264,25 @@ def summary_tail(text: str) -> str:
     return "\n".join(_redact(ln) for ln in [*rest, *key])
 
 
+MEASURED = ("pass", "fail")  # timeout and error give no answer about the code
+
+
 def compare(
-    today: list[ProbeResult], before: dict[str, str]
+    today: list[ProbeResult],
+    before: dict[str, str],
+    measured: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
-    """(regressions, recoveries): names that went pass->bad or bad->pass."""
-    reg = [r.name for r in today if r.status != "pass" and before.get(r.name) == "pass"]
+    """(regressions, recoveries): names that went pass->bad or bad->pass.
+
+    ``measured``: each probe's last real answer (pass or fail). A timeout in
+    between is no answer, so pass, timeout, fail is a regression too."""
+    real = measured or {}
+    reg = [
+        r.name
+        for r in today
+        if (r.status != "pass" and before.get(r.name) == "pass")
+        or (r.status == "fail" and real.get(r.name) == "pass")
+    ]
     rec = [
         r.name
         for r in today
