@@ -271,3 +271,34 @@ def test_mcp_recall_is_the_status_goal_share_and_never_100_with_one_left(
     assert f"recall {H}: 99% (1 unread)" in out
     assert metrics.goal_pct(9999, 1) == 99.9 and metrics.goal_pct(5, 0) == 100.0
     assert metrics.pct_text(99.6) == "99%" and metrics.pct_text(100.0) == "100%"
+
+
+# ------------------------------------------------------- G2 (2026-12-26)
+def test_status_takes_every_count_from_the_metrics_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """query.status kept private formulas for indexed, fixable, causes and
+    queued next to metrics.row: a change to one definition would not reach
+    status. Every count of the row must come from metrics.row alone."""
+    from workgraph.agents.study.siteindex import metrics
+
+    paths = HubPaths(tmp_path)
+    _finished_site(paths)
+    real = metrics.row
+
+    def shifted(con: Any, strict: bool) -> dict[str, Any]:
+        m = real(con, strict)
+        m.update(indexed=m["indexed"] + 7, failed_fixable=5, refused=2)
+        m.update(failures={"short": 7}, refused_causes={"network": 2})
+        m.update(outcomes={**m["outcomes"], "ok": 40}, waiting=11)
+        return m
+
+    monkeypatch.setattr(metrics, "row", shifted)
+    (r,) = query.status(paths)
+    assert (r["indexed"], r["ok"], r["queued"]) == (10, 40, 13)
+    assert (r["fixable"], r["failed_fixable"], r["refused"]) == (5, 5, 2)
+    assert (r["causes"], r["refused_causes"], r["failed"]) == (
+        {"short": 7},
+        {"network": 2},
+        7,
+    )

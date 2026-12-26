@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.2] - 2026-12-26
+
+- fix(siteindex): site status takes every count from the metrics row, with no formula of its own
+
 ## [0.191.1] - 2026-12-26
 
 - fix(siteindex): the MCP goal recall uses the status goal counts and never shows 100% with goal pages left

@@ -190,6 +190,8 @@ def row(con: sqlite3.Connection, strict: bool) -> dict[str, Any]:
         "failed_fixable": sum(fails.values()) - sum(gave.values()),
         "refused": sum(gave.values()),
         "outcomes": by,
+        "failures": fails,  # :func:`failures` by status (row reads pages once)
+        "refused_causes": gave,  # :func:`refused` by cause
         "goal_indexed": g_in,
         "goal_unread": g_left,
         "goal_pct": goal_pct(g_in, g_left),

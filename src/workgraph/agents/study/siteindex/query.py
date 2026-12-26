@@ -399,10 +399,11 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             # old keys below stay as aliases because consumers read them
             m = metrics.row(con, strict)
             offgoal = m["offgoal_dormant"]
-            tried = sum(c["pages"].values())
+            by = m["outcomes"]  # stored pages by status
+            tried = sum(by.values())
             # failures by cause; duplicates, robots.txt refusals and skipped
             # pages are outcomes, not failures (they never come back)
-            causes = {s: n for s, n in c["pages"].items() if s not in NOT_FAILED and n}
+            causes = m["failures"]
             since = (clock.today() - dt.timedelta(days=7)).isoformat()
             healed = con.execute(
                 "SELECT COUNT(*) FROM pages WHERE via='retry' AND status='ok' "
@@ -415,17 +416,18 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             # a good page queued for its weekly re-read (siteindex_refresh) is
             # handled already: it must not lower the progress bar every week
             refreshing = m["waiting_reread"]
-            gave = refused(con)
+            gave = m["refused_causes"]
             out.append(
                 {
                     "host": h,
-                    "ok": c["pages"].get("ok", 0),
+                    "ok": by.get("ok", 0),
                     # read pages that fit no goal: kept out of the index
                     "offgoal": offgoal,
-                    "indexed": c["pages"].get("ok", 0) - offgoal,
-                    "queued": c["queued"],
-                    "signin": c["pages"].get("signin", 0),
-                    "gone": c["pages"].get("gone", 0),
+                    "indexed": m["indexed"],
+                    # every queue row (metrics.queued): waiting + re-reads
+                    "queued": m["waiting"] + m["waiting_reread"],
+                    "signin": by.get("signin", 0),
+                    "gone": by.get("gone", 0),
                     "nodes": sum(c["nodes"].values()),
                     "edges": c["edges"],
                     "signed": c["signed"],
@@ -436,12 +438,10 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "causes": causes,
                     # failures workgraph can still fix, and those the site
                     # refuses after every fix ("failed" stays the sum of both)
-                    "fixable": sum(causes.values()) - sum(gave.values()),
-                    "refused": sum(gave.values()),
+                    "fixable": m["failed_fixable"],
+                    "refused": m["refused"],
                     "refused_causes": gave,
-                    "outcomes": {
-                        s: c["pages"][s] for s in OUTCOMES if c["pages"].get(s)
-                    },
+                    "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
                     "healed": healed,
                     "retrying": retrying,
                     "refreshing": refreshing,
@@ -458,7 +458,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "waiting": m["waiting"],
                     "waiting_reread": m["waiting_reread"],
                     "offgoal_dormant": offgoal,
-                    "failed_fixable": sum(causes.values()) - sum(gave.values()),
+                    "failed_fixable": m["failed_fixable"],
                     "goal_indexed": m["goal_indexed"],
                     "goal_unread": m["goal_unread"],
                     "goal_pct": m["goal_pct"],
