@@ -227,8 +227,10 @@ def _coverage(
     print(
         f"\n{'site':30} {'relevant':>8} {'unread':>6} {'recall':>6}  saturated sections"
     )
+    from workgraph.agents.study.siteindex import metrics
+
     for h, s in out["sites"].items():
-        rec = f"{s['recall']:.0%}" if s["recall"] is not None else "-"
+        rec = metrics.pct_text(100.0 * s["recall"]) if s["recall"] is not None else "-"
         print(
             f"{h[:30]:30} {s['relevant_read']:>8} {s['relevant_unread']:>6} {rec:>6}  "
             + (", ".join(s["saturated"][:4]) or "-")

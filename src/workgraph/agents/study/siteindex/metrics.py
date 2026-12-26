@@ -143,9 +143,20 @@ def goal_unread(con: sqlite3.Connection) -> int:
 
 
 def goal_pct(goal_in: int, goal_left: int) -> float:
-    """Share of known goal pages indexed, 0-100 (one decimal; 100 when none)."""
+    """Share of known goal pages indexed, 0-100 (one decimal; 100 only when
+    none is left: 9999 of 10000 is 99.9, as :func:`crawl_pct` does)."""
     total = goal_in + goal_left
-    return 100.0 if not total else round(100.0 * goal_in / total, 1)
+    if not total:
+        return 100.0
+    share = round(100.0 * goal_in / total, 1)
+    return min(share, 99.9) if goal_left else 100.0
+
+
+def pct_text(pct: float) -> str:
+    """A 0-100 share as a whole percent for a column or a line: "100%" only
+    for 100 itself (99.6 shows "99%", never "100%" with pages left)."""
+    p = float(pct)
+    return "100%" if p >= 100.0 else f"{min(round(p), 99)}%"
 
 
 def crawl_pct(done: int, all_known: int, left: int) -> float:

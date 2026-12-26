@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.1] - 2026-12-26
+
+- fix(siteindex): the MCP goal recall uses the status goal counts and never shows 100% with goal pages left
+
 ## [0.191.0] - 2026-12-26
 
 - feat(siteindex): career growth counts as a goal area, and a preset change in the code reaches the stored site plan

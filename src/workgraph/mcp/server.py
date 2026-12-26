@@ -683,7 +683,7 @@ def _goal_cover(paths: HubPaths, goal: str, host: str) -> str:
     """One line per goal: topics covered and per-site recall."""
     from workgraph.agents.study import config as cfgmod
     from workgraph.agents.study.siteindex import coverage as cov
-    from workgraph.agents.study.siteindex import frontier
+    from workgraph.agents.study.siteindex import frontier, metrics
 
     goals = [
         g
@@ -700,7 +700,8 @@ def _goal_cover(paths: HubPaths, goal: str, host: str) -> str:
     for h, s in got["sites"].items():
         if s["recall"] is not None:
             lines.append(
-                f"recall {h}: {s['recall']:.0%} ({s['relevant_unread']} unread)"
+                f"recall {h}: {metrics.pct_text(100.0 * s['recall'])} "
+                f"({s['relevant_unread']} unread)"
             )
     return "\n".join(lines) + "\n"
 

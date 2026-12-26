@@ -451,7 +451,9 @@ def _goal_cell(r: dict[str, Any], days: int) -> str:
     or "-" when its goal pages were not audited in ``days`` days."""
     if "goal_pct" not in r or not _goal_fresh(r, days):
         return "-"
-    return f"{float(r['goal_pct']):.0f}%"
+    from workgraph.agents.study.siteindex import metrics
+
+    return metrics.pct_text(float(r["goal_pct"]))  # 99.6 is "99%", not "100%"
 
 
 def _goal_note(r: dict[str, Any], days: int) -> str:

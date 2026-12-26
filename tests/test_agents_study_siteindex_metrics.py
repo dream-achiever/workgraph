@@ -241,3 +241,33 @@ def test_d04_status_audit_block_carries_every_sites_last_audit(
 def test_site_goal_audit_days_defaults_to_three() -> None:
     assert cfgmod._from_raw({}).site_goal_audit_days == 3
     assert cfgmod._from_raw({"site_goal_audit_days": 0}).site_goal_audit_days == 1
+
+
+# ------------------------------------------------------- G1 (2026-12-26)
+def test_mcp_recall_is_the_status_goal_share_and_never_100_with_one_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The MCP goal line had its own formula: 299 goal pages read and one
+    goal link queued showed "recall 100% (0 unread)" while status said 99.7%."""
+    from workgraph.agents.study import siteindex_goal as gm
+    from workgraph.agents.study.siteindex import coverage as cov
+    from workgraph.agents.study.siteindex import metrics
+    from workgraph.mcp.server import build_site_explore
+
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, H) as con:
+        for i in range(299):
+            _ok(con, f"/g{i}", goal=0.9)
+        con.execute("UPDATE pages SET content=0.9")
+        store.enqueue(con, f"{B}/goal-left", 2, 0.9, "link")
+    (r,) = query.status(paths)
+    assert r["goal_pct"] == 99.7
+    site = cov.coverage(paths, [], H)["sites"][H]
+    assert (site["relevant_read"], site["relevant_unread"]) == (299, 1)
+    assert site["recall"] == r["goal_pct"] / 100
+    goal = gm.from_text("g", "caching")
+    monkeypatch.setattr(frontier, "for_run", lambda *a, **k: [goal])
+    out = build_site_explore("zzzz", goal="*", paths=paths)
+    assert f"recall {H}: 99% (1 unread)" in out
+    assert metrics.goal_pct(9999, 1) == 99.9 and metrics.goal_pct(5, 0) == 100.0
+    assert metrics.pct_text(99.6) == "99%" and metrics.pct_text(100.0) == "100%"

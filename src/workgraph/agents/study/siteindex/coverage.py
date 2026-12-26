@@ -66,16 +66,24 @@ def _about(
 
 
 def _site(con: sqlite3.Connection) -> dict[str, Any]:
-    read = con.execute(
-        "SELECT COUNT(*) FROM pages WHERE status='ok' AND content>=?", (score.RELEVANT,)
-    ).fetchone()[0]
-    unread = len(inv.unread(con, score.RELEVANT))
+    """One site's goal coverage. read, unread and recall are the counts of
+    ``site status`` (``metrics.goal_indexed``, ``goal_unread``, ``goal_pct``):
+    before 2026-12-26 they had their own formula and rounding, so a site with
+    one goal page left showed "recall 100% (1 unread)". ``listed_unread`` keeps
+    the old unread count: listed links at RELEVANT not read yet (inventory)."""
+    from workgraph.agents.study.siteindex import metrics
+
+    read, unread = metrics.goal_indexed(con), metrics.goal_unread(con)
     sat = [r[0] for r in con.execute("SELECT area FROM sections WHERE saturated=1")]
     total = read + unread
+    pct = metrics.goal_pct(read, unread)
     return {
         "relevant_read": read,
         "relevant_unread": unread,
-        "recall": round(read / total, 2) if total else None,
+        "listed_unread": len(inv.unread(con, score.RELEVANT)),
+        "goal_pct": pct,
+        # 0-1 as before; 1.0 only when no goal page is left
+        "recall": round(pct / 100.0, 3) if total else None,
         "saturated": sat,
         "dormant": con.execute("SELECT COUNT(*) FROM pages WHERE dormant=1").fetchone()[
             0
