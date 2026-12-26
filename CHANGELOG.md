@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.9] - 2026-12-26
+
+- fix(siteindex): move pageaudit.current into audit_days so pageaudit.py fits the 800-line limit again
+
 ## [0.191.8] - 2026-12-26
 
 - fix(siteindex): each invariant check gets its own health issue, nothing_found reads metrics.part, and the audit counts only sites still indexed
