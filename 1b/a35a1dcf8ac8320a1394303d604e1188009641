@@ -1,0 +1,21 @@
+src/workgraph/agents/study/siteindex/audit_days.py
+  s_65a82d564688bc::t_c9a6d68ad4c340 141-161
+src/workgraph/agents/study/siteindex/pageaudit.py
+  s_65a82d564688bc::t_8e33991f6573d9 75,491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ba35a1dcf8ac8320a1394303d604e1188009641",
+  "prompts": {},
+  "sessions": {
+    "s_65a82d564688bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3c6c2654-ea90-4441-b9f9-37b3a0cd473a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
