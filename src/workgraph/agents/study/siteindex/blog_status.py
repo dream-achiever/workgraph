@@ -32,7 +32,6 @@ from workgraph.agents.study.siteindex.company_posts import (
     _ai_brand,
     is_blog_host,
 )
-from workgraph.agents.study.siteindex.query import NOT_FAILED
 from workgraph.agents.study.siteindex.seedpacks import PACKS
 
 AI_PACKS = frozenset({"agentic-ai", "inference", "ai-engineer", "ai-era"})
@@ -89,37 +88,35 @@ def publications(paths: HubPaths) -> list[dict[str, Any]]:
         s: {"host": f"{MEDIUM}/{s}", "ok": 0, "queued": 0, "failed": 0, "done": 0}
         for s in slugs
     }
+    from workgraph.agents.study.siteindex import goal_index as gidx
     from workgraph.agents.study.siteindex import metrics
 
+    strict = gidx.enabled(paths)
     with store.connect(paths, MEDIUM, create=False) as con:
-        queue = dict(con.execute("SELECT url, coalesce(via, '') FROM queue"))
-        # a page queued for its weekly re-read is handled (siteindex_metrics)
-        queued = {u for u, via in queue.items() if via != metrics.REREAD_VIA}
-        for u, via in queue.items():
-            r = rows.get(_slug(u))
-            if r is None:
-                continue
-            r["queued"] += 1
-            key = "waiting_reread" if via == metrics.REREAD_VIA else "waiting"
-            r[key] = int(r.get(key, 0)) + 1
-        for u, status in con.execute("SELECT url, status FROM pages"):
-            r = rows.get(_slug(u))
-            if r is None:
-                continue
-            r["ok"] += int(status == "ok")
-            r["tried"] = int(r.get("tried", 0)) + 1
-            r["failed"] += int(status not in NOT_FAILED)
-            r["done"] += int(u not in queued)
-    for r in rows.values():
-        wait = int(r.get("waiting", 0))
-        r["waiting"], r["waiting_reread"] = wait, int(r.get("waiting_reread", 0))
-        r["known"] = r["done"] + wait
-        r["handled"] = r["done"]
-        r["progress"] = (
-            metrics.crawl_pct(r["done"], r["known"], wait) if r["known"] else 0.0
-        )
-        if r["known"]:  # a publication never seen is "not read yet", not empty
-            query.set_finish(r)
+        # one publication = the addresses whose first path segment is its
+        # slug, counted by the site definitions (siteindex_metrics.part):
+        # before 2026-12-26 they were counted here by hand and ``ok`` kept
+        # off-goal pages in the publication's pages
+        con.create_function("wg_slug", 1, _slug, deterministic=True)
+        for s, r in rows.items():
+            m = metrics.part(con, strict, ("wg_slug(url) = ?", (s,)))
+            by = m["outcomes"]
+            r.update(
+                ok=by.get("ok", 0),
+                indexed=m["indexed"],
+                offgoal_dormant=m["offgoal_dormant"],
+                queued=m["waiting"] + m["waiting_reread"],
+                waiting=m["waiting"],
+                waiting_reread=m["waiting_reread"],
+                failed=sum(m["failures"].values()),
+                done=m["handled"],
+                handled=m["handled"],
+                known=m["known"],
+                tried=sum(by.values()),
+            )
+            r["progress"] = m["crawl_pct"] if r["known"] else 0.0
+            if r["known"]:  # a publication never seen is "not read yet"
+                query.set_finish(r)
     return sorted(rows.values(), key=lambda r: (-r["ok"], r["host"]))
 
 

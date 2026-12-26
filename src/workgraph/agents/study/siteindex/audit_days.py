@@ -87,6 +87,39 @@ def overdue(
     return [h for h in hosts if str((seen.get(h) or {}).get("day") or "") <= since]
 
 
+def due(
+    seen: dict[str, dict[str, Any]], hosts: list[str], today: dt.date, days: int
+) -> list[str]:
+    """Sites that must be audited today to stay within ``days`` days: never
+    audited, or last audited ``days - 1`` or more days ago (tomorrow their
+    ``goal`` column in ``site status`` would turn "-")."""
+    return overdue(seen, hosts, today, max(1, days - 1))
+
+
+def must(
+    seen: dict[str, dict[str, Any]], hosts: list[str], today: dt.date, cfg: Any
+) -> frozenset[str]:
+    """:func:`due` with the config's ``site_goal_audit_days``."""
+    days = int(getattr(cfg, "site_goal_audit_days", 0) or AUDIT_DAYS)
+    return frozenset(due(seen, hosts, today, days))
+
+
+DUE_MARGIN = 300  # seconds kept before the scheduler's stop when a due site
+# runs past the audit's own deadline (sign-in share, stop margin, report)
+
+
+def hard_room() -> bool:
+    """Time left before the scheduler stops the step for one more due site.
+    A due site is audited past the doctor's share of a run, so every site is
+    audited within ``site_goal_audit_days`` whatever that share (2026-12-26).
+    False without a scheduler limit: only a scheduled run has a deadline, and
+    an unknown limit is never run into."""
+    from workgraph.agents.schedule import deadline as step
+
+    left = step.seconds_left()
+    return left is not None and left > DUE_MARGIN
+
+
 def carried(
     seen: dict[str, dict[str, Any]], hosts: list[str], today: dt.date, days: int
 ) -> dict[str, Any]:

@@ -568,7 +568,9 @@ def run(
     moves on. ``resume``: today's partial summary; its sites are not audited
     again. Without them every site is audited in one go (``site doctor``)."""
     goals, ver, sem = _context(paths, cfg)
-    hosts = audit_days.order(store.hosts(paths), audit_days.audited(paths))
+    seen = audit_days.audited(paths)
+    hosts = audit_days.order(store.hosts(paths), seen)
+    must = audit_days.must(seen, hosts, today, cfg)
     reread = int(getattr(cfg, "site_reread_per_day", 0) or 0) if cfg else 0
     if reread and not getattr(cfg, "site_goal_limits", True):
         reread = reader_all()  # no count limit on goal pages: all stale ones
@@ -576,7 +578,7 @@ def run(
     if have is not None:
         have["sites"] = len(hosts)
         return _audit_hosts(
-            paths, have, hosts, goals, ver, sem, today, log, deadline, reread
+            paths, have, hosts, goals, ver, sem, today, log, deadline, reread, must
         )
     out: dict[str, Any] = {
         "day": today.isoformat(),
@@ -601,7 +603,7 @@ def run(
         "partial": False,
     }
     return _audit_hosts(
-        paths, out, hosts, goals, ver, sem, today, log, deadline, reread
+        paths, out, hosts, goals, ver, sem, today, log, deadline, reread, must
     )
 
 
@@ -616,10 +618,11 @@ def _audit_hosts(
     log: Any,
     deadline: float | None,
     reread: int = 0,
+    must: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Audit the sites not in ``out["done"]`` until ``deadline``. ``reread``
-    > 0: also queue up to that many goal pages per site read by an older
-    page reader (``siteindex_reader``)."""
+    > 0: also queue that many goal pages per site read by an older reader
+    (``siteindex_reader``). Due sites (``must``) go on past ``deadline``."""
     from workgraph.agents.study.siteindex import inventory as inv
     from workgraph.agents.study.siteindex import reader
 
@@ -637,8 +640,9 @@ def _audit_hosts(
         if host in seen:
             continue
         if deadline is not None and ran and time.monotonic() >= deadline:
-            out["partial"] = True
-            break
+            if host not in must or not audit_days.hard_room():
+                out["partial"] = True
+                break
         ran += 1
         done.append(host)
         try:

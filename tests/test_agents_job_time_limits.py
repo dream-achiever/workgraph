@@ -112,6 +112,29 @@ def test_a_partial_audit_from_another_day_starts_again(hub: HubPaths) -> None:
     assert nxt["done"] == [*HOSTS[1:], HOSTS[0]]
 
 
+def test_due_sites_are_audited_past_the_doctors_share_within_the_step_limit(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D0.4 (2026-12-26): past the doctor's share a run audited one site, so
+    sites waited days for a goal audit (314 of 483 had one). A site due for
+    its audit (never audited, or ``site_goal_audit_days`` - 1 days ago) goes
+    on while the scheduler's own limit leaves room."""
+    past = time.monotonic() - 1
+    run_ = lambda day, **kw: pa.run(  # noqa: E731
+        hub, SimpleNamespace(**kw), day, lambda m: None, deadline=past
+    )
+    monkeypatch.setenv(deadline.DEADLINE_ENV, f"{time.time() + 3600:.0f}")
+    first = run_(DAY)
+    assert not first["partial"] and first["done"] == HOSTS  # never audited
+    nxt = run_(DAY + dt.timedelta(days=1), site_goal_audit_days=3)
+    assert nxt["partial"] and len(nxt["done"]) == 1  # none due: the share holds
+    later = run_(DAY + dt.timedelta(days=2), site_goal_audit_days=3)
+    assert later["partial"] and later["done"] == HOSTS[1:]  # the 2 due ones
+    monkeypatch.setenv(deadline.DEADLINE_ENV, f"{time.time() + 100:.0f}")
+    near = run_(DAY + dt.timedelta(days=9))  # the step's own stop is near
+    assert near["partial"] and len(near["done"]) == 1
+
+
 def test_audit_without_deadline_is_unchanged(hub: HubPaths) -> None:
     got = pa.run(hub, SimpleNamespace(), DAY, lambda m: None)
     assert not got["partial"] and got["audited"] == 3 and got["pages"] == 3

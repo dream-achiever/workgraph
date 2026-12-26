@@ -302,3 +302,31 @@ def test_status_takes_every_count_from_the_metrics_row(
         {"network": 2},
         7,
     )
+
+
+# ------------------------------------------------------- G3 (2026-12-26)
+def test_medium_publication_is_counted_by_the_site_definitions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Medium publication was counted by hand: its pages kept off-goal
+    pages (``ok``), unlike every site row (``indexed``)."""
+    from workgraph.agents.study import siteindex_blog_status as bs
+    from workgraph.agents.study import siteindex_goal_index as gidx
+
+    monkeypatch.setattr(gidx, "enabled", lambda *a, **k: True)
+    monkeypatch.setattr(bs, "_medium_slugs", lambda: ["big_co", "bigxco"])
+    paths = HubPaths(tmp_path)
+    m = "https://medium.com/big_co"
+    with store.connect(paths, "medium.com") as con:
+        for u in (f"{m}/on", f"{m}/off", "https://medium.com/bigxco/x"):
+            store.save_page(con, {"url": u, "status": "ok", "text": LONG})
+        con.execute("UPDATE pages SET content=0.9")
+        con.execute(f"UPDATE pages SET dormant=1 WHERE url='{m}/off'")
+        store.enqueue(con, f"{m}/on", 1, 0.3, "refresh")
+    rows = {r["host"]: r for r in bs.publications(paths)}
+    big = rows["medium.com/big_co"]
+    assert big.get("indexed", big["ok"]) == 1  # was 2: the off-goal page
+    assert (big["ok"], big["offgoal_dormant"]) == (2, 1)
+    assert (big["waiting"], big["waiting_reread"], big["known"]) == (0, 1, 2)
+    assert big["progress"] == 1.0 and big["queued"] == 1
+    assert rows["medium.com/bigxco"]["ok"] == 1  # "_" is not a wildcard

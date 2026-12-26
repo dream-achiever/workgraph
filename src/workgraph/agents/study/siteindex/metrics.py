@@ -40,63 +40,92 @@ SNAPSHOT_KEYS = (
 )
 
 
+# a filter on the ``url`` column (SQL, args) that every count below takes,
+# so a part of one index (a Medium publication) is counted by the same
+# definitions as a whole site; ALL = no filter
+Where = tuple[str, tuple[Any, ...]]
+ALL: Where = ("", ())
+
+
+def _and(where: Where) -> str:
+    return f" AND ({where[0]})" if where[0] else ""
+
+
 def _one(con: sqlite3.Connection, sql: str, args: tuple[Any, ...] = ()) -> int:
     return int(con.execute(sql, args).fetchone()[0] or 0)
 
 
-def _stored_not_queued(con: sqlite3.Connection) -> int:
+def _stored_not_queued(con: sqlite3.Connection, where: Where = ALL) -> int:
     return _one(
-        con, "SELECT COUNT(*) FROM pages WHERE url NOT IN (SELECT url FROM queue)"
+        con,
+        "SELECT COUNT(*) FROM pages WHERE url NOT IN (SELECT url FROM queue)"
+        + _and(where),
+        where[1],
     )
 
 
-def queued(con: sqlite3.Connection) -> int:
+def queued(con: sqlite3.Connection, where: Where = ALL) -> int:
     """Every queue row: waiting plus waiting_reread (the old ``queued``)."""
-    return _one(con, "SELECT COUNT(*) FROM queue")
+    return _one(con, "SELECT COUNT(*) FROM queue WHERE 1" + _and(where), where[1])
 
 
-def waiting(con: sqlite3.Connection) -> int:
+def waiting(con: sqlite3.Connection, where: Where = ALL) -> int:
     """Addresses waiting in the queue for a first read or a retry (not a re-read)."""
     return _one(
-        con, "SELECT COUNT(*) FROM queue WHERE coalesce(via, '') != ?", (REREAD_VIA,)
+        con,
+        "SELECT COUNT(*) FROM queue WHERE coalesce(via, '') != ?" + _and(where),
+        (REREAD_VIA, *where[1]),
     )
 
 
-def waiting_reread(con: sqlite3.Connection) -> int:
+def waiting_reread(con: sqlite3.Connection, where: Where = ALL) -> int:
     """Indexed pages queued for their weekly re-read (handled already)."""
-    return _one(con, "SELECT COUNT(*) FROM queue WHERE via = ?", (REREAD_VIA,))
+    return _one(
+        con,
+        "SELECT COUNT(*) FROM queue WHERE via = ?" + _and(where),
+        (REREAD_VIA, *where[1]),
+    )
 
 
-def known(con: sqlite3.Connection) -> int:
+def known(con: sqlite3.Connection, where: Where = ALL) -> int:
     """Addresses a site knows: stored pages not queued plus every queue row."""
-    return _stored_not_queued(con) + queued(con)
+    return _stored_not_queued(con, where) + queued(con, where)
 
 
-def handled(con: sqlite3.Connection) -> int:
+def handled(con: sqlite3.Connection, where: Where = ALL) -> int:
     """Known addresses not waiting: pages with an end state, re-reads included."""
-    return _stored_not_queued(con) + waiting_reread(con)
+    return _stored_not_queued(con, where) + waiting_reread(con, where)
 
 
-def offgoal_dormant(con: sqlite3.Connection, strict: bool) -> int:
+def offgoal_dormant(con: sqlite3.Connection, strict: bool, where: Where = ALL) -> int:
     """Read ``ok`` pages kept out of the index for the goal (goal_only, else 0)."""
     if not strict:
         return 0
     from workgraph.agents.study.siteindex import goal_index as gidx
 
-    return int(gidx.count(con))
+    if not where[0]:
+        return int(gidx.count(con))
+    return _one(
+        con,
+        f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {gidx.OUT}" + _and(where),
+        where[1],
+    )
 
 
-def indexed(con: sqlite3.Connection, strict: bool) -> int:
+def indexed(con: sqlite3.Connection, strict: bool, where: Where = ALL) -> int:
     """Pages in the index: status ``ok`` minus :func:`offgoal_dormant`."""
-    ok = _one(con, "SELECT COUNT(*) FROM pages WHERE status = 'ok'")
-    return ok - offgoal_dormant(con, strict)
+    ok = _one(
+        con, "SELECT COUNT(*) FROM pages WHERE status = 'ok'" + _and(where), where[1]
+    )
+    return ok - offgoal_dormant(con, strict, where)
 
 
-def outcomes(con: sqlite3.Connection) -> dict[str, int]:
+def outcomes(con: sqlite3.Connection, where: Where = ALL) -> dict[str, int]:
     """Stored pages by status (every terminal outcome kind, ``ok`` included)."""
+    sql = "SELECT status, COUNT(*) FROM pages"
+    sql += f" WHERE {where[0]}" if where[0] else ""
     return {
-        str(s): int(n)
-        for s, n in con.execute("SELECT status, COUNT(*) FROM pages GROUP BY status")
+        str(s): int(n) for s, n in con.execute(sql + " GROUP BY status", where[1])
     }
 
 
@@ -109,11 +138,15 @@ def outcomes_by_end(con: sqlite3.Connection) -> dict[str, int]:
     return out
 
 
-def failures(con: sqlite3.Connection) -> dict[str, int]:
-    """Stored pages that failed, by status (duplicates, robots ... are not)."""
+def _failed(by: dict[str, int]) -> dict[str, int]:
     from workgraph.agents.study.siteindex import query
 
-    return {s: n for s, n in outcomes(con).items() if s not in query.NOT_FAILED and n}
+    return {s: n for s, n in by.items() if s not in query.NOT_FAILED and n}
+
+
+def failures(con: sqlite3.Connection, where: Where = ALL) -> dict[str, int]:
+    """Stored pages that failed, by status (duplicates, robots ... are not)."""
+    return _failed(outcomes(con, where))
 
 
 def refused(con: sqlite3.Connection) -> dict[str, int]:
@@ -167,19 +200,16 @@ def crawl_pct(done: int, all_known: int, left: int) -> float:
     return min(share, 0.999) if left else 1.0
 
 
-def row(con: sqlite3.Connection, strict: bool) -> dict[str, Any]:
-    """Every count of one site, under its glossary name."""
-    rest = _stored_not_queued(con)
-    q_all, reread = queued(con), waiting_reread(con)
+def part(con: sqlite3.Connection, strict: bool, where: Where = ALL) -> dict[str, Any]:
+    """The crawl counts of one site, or of the addresses ``where`` picks
+    (one Medium publication): known, handled, waiting, waiting_reread,
+    indexed, offgoal_dormant, outcomes, failures, crawl_pct."""
+    rest = _stored_not_queued(con, where)
+    q_all, reread = queued(con, where), waiting_reread(con, where)
     wait = q_all - reread
     k, h = rest + q_all, rest + reread
-    off = offgoal_dormant(con, strict)
-    by = outcomes(con)
-    from workgraph.agents.study.siteindex import query
-
-    fails = {s: n for s, n in by.items() if s not in query.NOT_FAILED and n}
-    gave = refused(con)
-    g_in, g_left = goal_indexed(con), goal_unread(con)
+    off = offgoal_dormant(con, strict, where)
+    by = outcomes(con, where)
     return {
         "known": k,
         "handled": h,
@@ -187,15 +217,26 @@ def row(con: sqlite3.Connection, strict: bool) -> dict[str, Any]:
         "waiting_reread": reread,
         "indexed": by.get("ok", 0) - off,
         "offgoal_dormant": off,
+        "outcomes": by,
+        "failures": _failed(by),  # :func:`failures` (pages read once)
+        "crawl_pct": crawl_pct(h, k, wait),
+    }
+
+
+def row(con: sqlite3.Connection, strict: bool) -> dict[str, Any]:
+    """Every count of one site, under its glossary name."""
+    m = part(con, strict)
+    fails = m["failures"]
+    gave = refused(con)
+    g_in, g_left = goal_indexed(con), goal_unread(con)
+    return {
+        **m,
         "failed_fixable": sum(fails.values()) - sum(gave.values()),
         "refused": sum(gave.values()),
-        "outcomes": by,
-        "failures": fails,  # :func:`failures` by status (row reads pages once)
         "refused_causes": gave,  # :func:`refused` by cause
         "goal_indexed": g_in,
         "goal_unread": g_left,
         "goal_pct": goal_pct(g_in, g_left),
-        "crawl_pct": crawl_pct(h, k, wait),
     }
 
 
