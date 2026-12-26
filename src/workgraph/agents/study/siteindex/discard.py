@@ -102,15 +102,56 @@ def sweep(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, int]:
     return discard(paths, leftovers(paths), now)
 
 
+# A company site must be missing from every run's site list this long before
+# its index goes (2026-12-26): one run with a cut-down list (a test script that
+# patched ``crawl.candidates``, a site waiting for review) once sent the indexes
+# of 15 company sites (1,360+ pages, mistral.ai's /news posts) to the Trash.
+COMPANY_GRACE_HOURS = 24.0
+
+
+def missing_file(paths: HubPaths) -> Path:
+    """host -> when it was first missing from the site list (``company_leftovers``)."""
+    return store.root(paths) / "company-missing.json"
+
+
+def _missing_long_enough(
+    paths: HubPaths, drop: list[str], now: dt.datetime, grace_hours: float
+) -> list[str]:
+    """The hosts of ``drop`` missing for ``grace_hours``; the others are noted
+    with the time first seen missing. A host back in the list is forgotten."""
+    now = now.replace(tzinfo=None)
+    seen = _state.read_json(missing_file(paths), default={})
+    seen = seen if isinstance(seen, dict) else {}
+    since: dict[str, dt.datetime] = {}
+    for h in drop:
+        try:
+            since[h] = dt.datetime.fromisoformat(str(seen[h])).replace(tzinfo=None)
+        except (KeyError, ValueError):
+            since[h] = now
+    ripe = [h for h in drop if now - since[h] >= dt.timedelta(hours=grace_hours)]
+    left = {
+        h: t.isoformat(timespec="seconds") for h, t in since.items() if h not in ripe
+    }
+    if left != seen:
+        _state.write_json_atomic(missing_file(paths), left)
+    return ripe
+
+
 def company_leftovers(
-    paths: HubPaths, sites: list[dict[str, Any]], now: dt.datetime | None = None
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    now: dt.datetime | None = None,
+    grace_hours: float = COMPANY_GRACE_HOURS,
 ) -> dict[str, int]:
     """Drop the index of each product/AI company website that is no longer
-    in ``sites`` (no engineering post of it is left to read)."""
+    in ``sites`` (no engineering post of it is left to read) and has not been
+    for ``grace_hours`` (0 = at once, as before 2026-12-26)."""
     from workgraph.agents.study.siteindex import company_posts as cposts
 
     keep = {store.folder(paths, s["host"]).name for s in sites}
     drop = [
         h for h in store.hosts(paths) if h not in keep and cposts.is_company_site(h)
     ]
+    if grace_hours > 0:
+        drop = _missing_long_enough(paths, drop, now or clock.local(), grace_hours)
     return discard(paths, drop, now)

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.189.1] - 2026-12-26
+
+- fix(siteindex): keep a company site's index until it has been missing from the site list for a day
+
 ## [0.189.0] - 2026-12-25
 
 - feat(improve): add metric tiers, a not-measured status and an uncalibrated-reviewer note (ADR-0113)

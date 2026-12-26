@@ -149,6 +149,6 @@ def test_company_subdomain_or_known_blog_brand_without_posts_is_dropped(
     for h in ("support.microsoft.com", "gist.github.com", "baeldung.com"):
         with store.connect(paths, h) as con:
             store.save_page(con, {"url": f"https://{h}/", "status": "ok", "text": "t"})
-    gone = discard.company_leftovers(paths, out)
+    gone = discard.company_leftovers(paths, out, grace_hours=0)
     assert list(gone) == ["support.microsoft.com"]
     assert store.hosts(paths) == ["baeldung.com", "gist.github.com"]
