@@ -104,6 +104,36 @@ def must(
     return frozenset(due(seen, hosts, today, days))
 
 
+def reopen(paths: Any, cfg: Any, today: dt.date) -> bool:
+    """Open today's finished audit again (``partial``) for the sites that
+    must be audited and it has not: indexed after it ended, or gone from the
+    index and back (no record). True when ``pageaudit.run`` has sites to go on
+    with. Before, a site added after the day's audit had none until the next
+    day (192 of 677 sites, 2026-12-26). A site the audit could not open
+    (``failed``) is not tried again the same day."""
+    from workgraph.state import read_json, write_json_atomic
+
+    p = sites_file(paths).with_name("page_audit.json")
+    try:
+        got = read_json(p, default={})
+    except OSError:
+        return False
+    if not isinstance(got, dict) or got.get("day") != today.isoformat():
+        return False
+    done = got.get("done")
+    if not isinstance(done, list):
+        return False
+    seen, hosts = audited(paths), store.hosts(paths)
+    bad = {str(f).split(" ", 1)[0] for f in got.get("failed") or []}
+    new = {
+        h for h in must(seen, hosts, today, cfg) - bad if h not in done or h not in seen
+    }
+    if new:
+        left = [h for h in done if h not in new]
+        write_json_atomic(p, {**got, "done": left, "partial": True}, indent=1)
+    return bool(new or got.get("partial"))
+
+
 DUE_MARGIN = 300  # seconds kept before the scheduler's stop when a due site
 # runs past the audit's own deadline (sign-in share, stop margin, report)
 

@@ -57,7 +57,7 @@ from typing import Any
 from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.siteindex import lifecycle, metrics, store
+from workgraph.agents.study.siteindex import audit_days, lifecycle, metrics, store
 from workgraph.state import append_text, read_json, write_text_atomic
 
 Log = Callable[[str], None]
@@ -556,6 +556,8 @@ def run(
                         daily(paths, state, today, log)
                     with featurelog.span("random-audit"):
                         random_picks(paths, cfg, today, log)
+            elif audit_days.reopen(paths, cfg, today):  # sites added since
+                goal_audit(paths, cfg, state, today, log, deadline)
             if deadline is None or time.monotonic() < deadline:
                 with featurelog.span("meaning"):
                     meaning(paths, cfg, state, log, embedder)

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.13] - 2026-12-26
+
+- fix(siteindex): a site added after the day's goal audit is audited the same day
+
 ## [0.191.12] - 2026-12-26
 
 - fix(siteindex): the hourly repair turns a read bookmark's old queue row into a re-read

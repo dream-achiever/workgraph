@@ -161,6 +161,64 @@ def test_doctor_marks_the_day_only_when_the_audit_is_complete(
     assert not any("goal page audit" in m for m in logs[before:])
 
 
+def _add(paths: HubPaths, host: str) -> None:
+    with store.connect(paths, host) as con:
+        store.save_page(
+            con,
+            {"url": f"https://{host}/kv", "title": "kv", "text": LONG,
+             "status": "ok", "depth": 2, "fetched": "2026-12-01", "kind": "page"},
+        )  # fmt: skip
+
+
+def test_a_site_added_after_the_days_audit_is_audited_the_same_day(
+    hub: HubPaths,
+) -> None:
+    """D0.4 (2026-12-26): the audit ended at 10:47 and 192 sites indexed later
+    that day stayed "not audited yet" until the next day."""
+    from workgraph.agents.study.siteindex import audit_days
+
+    cfg = SimpleNamespace()
+    logs: list[str] = []
+    done = doctor.run(hub, cfg, DAY, logs.append)
+    assert done["day"] == DAY.isoformat()
+    picks = sum("random pages" in m for m in logs)
+    _add(hub, "d.example.com")
+    _add(hub, "e.example.com")
+    past = time.monotonic() - 1
+    doctor.run(hub, cfg, DAY, logs.append, deadline=past)  # cut short: one site
+    assert set(audit_days.audited(hub)) == {*HOSTS, "d.example.com"}
+    last = doctor.run(hub, cfg, DAY, logs.append, deadline=past)  # goes on
+    assert set(audit_days.audited(hub)) == {*HOSTS, "d.example.com", "e.example.com"}
+    assert last["page_audit"]["audited"] == 5 and last["page_audit"]["sites"] == 5
+    assert last["page_audit"]["pages"] == 3  # the first sites are not counted twice
+    assert sum("random pages" in m for m in logs) == picks  # daily part: once
+    before = len(logs)
+    doctor.run(hub, cfg, DAY, logs.append, deadline=past)
+    assert not any("goal page audit" in m for m in logs[before:])
+
+
+def test_reopen_only_for_sites_without_an_audit(hub: HubPaths) -> None:
+    from workgraph.agents.study.siteindex import audit_days
+
+    cfg = SimpleNamespace()
+    assert not audit_days.reopen(hub, cfg, DAY)  # no audit yet: the daily part's
+    doctor.run(hub, cfg, DAY, lambda m: None)
+    assert not audit_days.reopen(hub, cfg, DAY)
+    assert not audit_days.reopen(hub, cfg, DAY + dt.timedelta(days=1))
+    # an index no audit can open is named once a day, never tried every run
+    bad = store.db_path(hub, "bad.example.com")
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a database" * 100)
+    assert audit_days.reopen(hub, cfg, DAY)
+    doctor.run(hub, cfg, DAY, lambda m: None, deadline=time.monotonic() - 1)
+    assert not audit_days.reopen(hub, cfg, DAY)
+    # a site that left the index and came back lost its record: audited again
+    seen = audit_days.audited(hub)
+    seen.pop(HOSTS[0])
+    audit_days.write(hub, seen, HOSTS)
+    assert audit_days.reopen(hub, cfg, DAY)
+
+
 # ---------------------------------------------------------------- job
 def _job(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, left: float | None
