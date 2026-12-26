@@ -7,7 +7,8 @@ health check ``providers.site_invariants`` raises one issue per broken check
 and closes it once a fresh result has the check passing again.
 
 - I1 crawl_pct is 100% only when nothing waits (``metrics.crawl_pct``).
-- I2 the outcome counts add up to known, each one a ``lifecycle`` state.
+- I2 no ``ok`` page is also queued as waiting (only a ``refresh`` re-read
+  may queue it), and every status is a ``lifecycle`` state.
 - I3 every indexed page carries the current goal version (``goal_ver``).
 - I4 no indexed goal page is an error page, a sign-in or paywall preview, or
   a listing page (``pageaudit.error_page``/``walled``, ``score.listing_page``).
@@ -29,7 +30,7 @@ FILE = "invariants.json"
 SAMPLES = 3  # addresses kept per check and site
 CHECKS = {
     "I1": "crawl 100% while pages still wait",
-    "I2": "outcome counts do not add up to known pages",
+    "I2": "indexed pages also queued as waiting, or a status outside the lifecycle",
     "I3": "indexed pages scored for an older goal version",
     "I4": "indexed goal pages that are error, sign-in or listing pages",
     "I5": "site status and site doctor totals differ on the same snapshot",
@@ -65,18 +66,28 @@ def i1(m: dict[str, Any]) -> int:
     return int(m["waiting"]) if float(m["crawl_pct"]) >= 1.0 else 0
 
 
+_WAITING_OK = (
+    "FROM pages p JOIN queue q ON q.url = p.url "
+    "WHERE p.status = 'ok' AND coalesce(q.via, '') != ?"
+)
+
+
 def i2(con: sqlite3.Connection) -> tuple[int, list[str]]:
-    """(gap, unknown states): stored pages by status plus queued-only
-    addresses minus known; statuses outside ``lifecycle.STATES``."""
-    by = metrics.outcomes(con)
-    only_queued = int(
-        con.execute(
-            "SELECT COUNT(*) FROM queue WHERE url NOT IN (SELECT url FROM pages)"
-        ).fetchone()[0]
-    )
-    gap = sum(by.values()) + only_queued - metrics.known(con)
-    odd = sorted(str(s) for s in by if s not in lifecycle.STATES)
-    return gap, odd
+    """(count, samples): ``ok`` pages also queued as waiting (any ``via`` but
+    ``metrics.REREAD_VIA``), which ``known`` counts as not read yet, plus
+    statuses outside ``lifecycle.STATES`` ("status X" samples). Before
+    2026-12-26 I2 was outcomes + queue-only - known: 0 by algebra, since
+    ``pages.url`` and ``queue.url`` are both keys, so it could never break."""
+    args = (metrics.REREAD_VIA,)
+    n = int(con.execute(f"SELECT COUNT(*) {_WAITING_OK}", args).fetchone()[0])
+    urls = [
+        str(u)
+        for (u,) in con.execute(
+            f"SELECT p.url {_WAITING_OK} ORDER BY p.url LIMIT {SAMPLES}", args
+        )
+    ]
+    odd = sorted(str(s) for s in metrics.outcomes(con) if s not in lifecycle.STATES)
+    return n + len(odd), urls + [f"status {s}" for s in odd]
 
 
 def _indexed_where(strict: bool) -> str:
@@ -129,18 +140,18 @@ def site(
 ) -> dict[str, Any]:
     """I1-I4 for one site: count per check (0 = holds) and sample addresses."""
     m = metrics.row(con, strict)
-    gap, odd = i2(con)
+    n2, s2 = i2(con)
     n3, s3 = i3(con, ver, strict)
     n4, s4 = i4(con, strict) if i4_on else (0, [])
     out: dict[str, Any] = {
         "I1": i1(m),
-        "I2": abs(gap) + len(odd),
+        "I2": n2,
         "I3": n3,
         "I4": n4,
         "samples": {},
     }
-    if odd:
-        out["samples"]["I2"] = odd
+    if s2:
+        out["samples"]["I2"] = s2
     if s3:
         out["samples"]["I3"] = s3
     if s4:

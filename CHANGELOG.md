@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.4] - 2026-12-26
+
+- fix(siteindex): invariant I2 flags an indexed page also queued as waiting, so it can break at all
+
 ## [0.191.3] - 2026-12-26
 
 - fix(siteindex): a Medium publication is counted by the site definitions, so its pages leave off-goal pages out

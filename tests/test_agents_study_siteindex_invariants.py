@@ -71,9 +71,27 @@ def test_i2_breaks_on_a_status_outside_the_lifecycle(tmp_path: Path) -> None:
     _clean(paths)
     with store.connect(paths, H) as con:
         con.execute(f"UPDATE pages SET status='weird' WHERE url='{B}/b'")
-        gap, odd = inv.i2(con)
-    assert gap == 0 and odd == ["weird"]
+        n, samples = inv.i2(con)
+    assert n == 1 and samples == ["status weird"]
     assert _check(paths)["I2"] == 1
+
+
+def test_i2_breaks_on_an_indexed_page_also_queued_as_waiting(tmp_path: Path) -> None:
+    """G5a (2026-12-26): the old I2 (outcomes + queue-only - known) is 0 by
+    algebra (pages.url and queue.url are keys), so it never broke. An ``ok``
+    page queued as waiting (any via but the weekly re-read) is counted as
+    not read yet: crawl progress counts a read page as waiting."""
+    paths = HubPaths(tmp_path)
+    _clean(paths)  # /a is queued for its re-read (via refresh): holds
+    assert _check(paths)["I2"] == 0
+    with store.connect(paths, H) as con:
+        store.enqueue(con, f"{B}/b", 0, 3.0, "bookmark")
+        store.enqueue(con, f"{B}/new", 1, 1.0, "link")  # not read yet: fine
+        n, samples = inv.i2(con)
+    assert (n, samples) == (1, [f"{B}/b"])
+    got = _check(paths)
+    assert got["I2"] == 1 and got["samples"]["I2"] == [f"{B}/b"]
+    assert "queued as waiting" in inv.CHECKS["I2"]
 
 
 def test_i3_breaks_on_a_page_scored_for_an_older_goal(tmp_path: Path) -> None:
