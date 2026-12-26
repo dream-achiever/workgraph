@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.189.2] - 2026-12-26
+
+- fix(siteindex): give the first-read slot to goal sites instead of skipped ones, and run finished sites again weekly
+
 ## [0.189.1] - 2026-12-26
 
 - fix(siteindex): keep a company site's index until it has been missing from the site list for a day

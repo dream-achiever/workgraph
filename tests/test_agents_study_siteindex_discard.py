@@ -135,8 +135,10 @@ def _deck(paths: HubPaths, sources: list[str]) -> None:
 
     deck = {
         "title": "From your websites",
-        "questions": [{"q": f"q{i}", "source": u, "day": "2026-12-20"}
-                      for i, u in enumerate(sources)],
+        "questions": [
+            {"q": f"q{i}", "source": u, "day": "2026-12-20"}
+            for i, u in enumerate(sources)
+        ],
     }
     practice.deck_path(paths).parent.mkdir(parents=True, exist_ok=True)
     practice.deck_path(paths).write_text(json.dumps(deck), encoding="utf-8")
@@ -146,7 +148,11 @@ def _deck(paths: HubPaths, sources: list[str]) -> None:
     srs.add_pack(state, practice.DECK_KEY, len(sources), dt.date(2026, 12, 20))
     srs.save(paths, state)
     prog = practice.progress(paths)
-    prog["carded"] = {"spam.example|c:1": 1, "star|spam.example|u": 2, "good.example|c:1": 3}
+    prog["carded"] = {
+        "spam.example|c:1": 1,
+        "star|spam.example|u": 2,
+        "good.example|c:1": 3,
+    }
     prog["star_seen"] = {"spam.example": "2026-12-20", "good.example": "2026-12-20"}
     practice._write(practice.progress_path(paths), prog)
 
@@ -157,8 +163,14 @@ def test_skip_retires_the_sites_cards_and_keeps_card_numbers(tmp_path: Path) -> 
 
     paths = HubPaths(home=tmp_path)
     _index(paths, "spam.example")
-    _deck(paths, ["https://www.spam.example/a", "https://spam.example/b",
-                  "https://good.example/c"])
+    _deck(
+        paths,
+        [
+            "https://www.spam.example/a",
+            "https://spam.example/b",
+            "https://good.example/c",
+        ],
+    )
     signin.choose(paths, "spam.example", "skip")
     qs = practice._read(practice.deck_path(paths))["questions"]
     assert len(qs) == 3  # card 3 is still card 3
@@ -181,7 +193,13 @@ def test_skip_drops_the_site_from_topics(tmp_path: Path) -> None:
     paths = HubPaths(home=tmp_path)
     _index(paths, "spam.example")
     p = graph.topics_path(paths)
-    p.write_text(json.dumps({"social posts": {"spam.example": 4},
-                             "hashing": {"spam.example": 1, "good.example": 2}}))
+    p.write_text(
+        json.dumps(
+            {
+                "social posts": {"spam.example": 4},
+                "hashing": {"spam.example": 1, "good.example": 2},
+            }
+        )
+    )
     signin.choose(paths, "spam.example", "skip")
     assert json.loads(p.read_text()) == {"hashing": {"good.example": 2}}

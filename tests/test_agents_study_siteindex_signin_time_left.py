@@ -105,7 +105,9 @@ def test_step_scans_only_sites_with_an_index_or_in_the_queue(
     none can never be opened, so its cookies are not read (2240 of 2658)."""
     c = Calls()
     out = _step(paths, c, left=None)
-    assert sorted(checked) == WALLED
+    # the sign-in advice also checks the sites it judges (signin_job.on_goal):
+    # the same walled sites, never one without an index
+    assert sorted(set(checked)) == WALLED
     assert sorted(out["opened"]) == WALLED  # the same sites as before
 
 
