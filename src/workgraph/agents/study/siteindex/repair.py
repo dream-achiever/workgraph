@@ -18,9 +18,11 @@ Rules today: ``guess_shell`` (a guessed well-known path stored with the
 site's empty shell: ``empty``, out of search, ``siteindex_guess``),
 ``guess_failed`` (the same kept as a ``short`` failure),
 ``bad_address`` (``/undefined`` or a doubled path: ``siteindex_outage.
-settle_bad_urls``) and ``thin_reread`` (thin pages and short failures
+settle_bad_urls``), ``thin_reread`` (thin pages and short failures
 read before the page reader last changed: queued to be read again first,
-``siteindex_reader.queue_thin``). Add a rule:
+``siteindex_reader.queue_thin``) and ``read_bookmark`` (an indexed page
+queued as a bookmark not read yet: a re-read, invariant I2,
+``siteindex_refresh.settle_bookmarks``). Add a rule:
 write its ``count`` and ``fix`` and append it to ``RULES``; the report,
 state and tests pick it up.
 """
@@ -124,6 +126,18 @@ def _junk_fix(con: sqlite3.Connection, _today: dt.date) -> list[str]:
     return urls
 
 
+def _bookmark_count(con: sqlite3.Connection, _ver: str) -> int:
+    from workgraph.agents.study.siteindex import refresh
+
+    return len(refresh.read_bookmarks(con))
+
+
+def _bookmark_fix(con: sqlite3.Connection, _today: dt.date) -> list[str]:
+    from workgraph.agents.study.siteindex import refresh
+
+    return refresh.settle_bookmarks(con)
+
+
 RULES: tuple[Rule, ...] = (
     Rule(
         "guess_shell",
@@ -152,6 +166,12 @@ RULES: tuple[Rule, ...] = (
         "changed: queued to be read again first",
         _thin_count,
         _thin_fix,
+    ),
+    Rule(
+        "read_bookmark",
+        "indexed pages queued as bookmarks not read yet: queued as re-reads",
+        _bookmark_count,
+        _bookmark_fix,
     ),
 )
 

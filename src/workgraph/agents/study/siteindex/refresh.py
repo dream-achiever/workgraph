@@ -135,6 +135,25 @@ def bookmark(con: sqlite3.Connection, url: str, prio: float = 3.0) -> str:
     return via
 
 
+_READ_BOOKMARK = "via=? AND url IN (SELECT url FROM pages WHERE status='ok')"
+
+
+def read_bookmarks(con: sqlite3.Connection) -> list[str]:
+    """Indexed pages an older version queued as ``bookmark`` (:func:`bookmark`)."""
+    sql = f"SELECT url FROM queue WHERE {_READ_BOOKMARK} ORDER BY url"
+    return [str(r[0]) for r in con.execute(sql, (BOOKMARK,))]
+
+
+def settle_bookmarks(con: sqlite3.Connection) -> list[str]:
+    """:func:`read_bookmarks` turned into re-reads, same place in the queue;
+    the URLs changed. The hourly repair runs it, so invariant I2 does not
+    wait for the site's next crawl (2026-12-26)."""
+    urls = read_bookmarks(con)
+    if urls:
+        con.execute(f"UPDATE queue SET via=? WHERE {_READ_BOOKMARK}", (VIA, BOOKMARK))
+    return urls
+
+
 def settle_order(con: sqlite3.Connection) -> int:
     """Move re-reads queued by an older version (all at 1.9-2.0, before every
     unread page) behind the unread goal pages; start pages and thin pages keep

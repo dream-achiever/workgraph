@@ -455,3 +455,32 @@ def test_failed_guesses_no_page_links_to_are_empty_not_failures(
         assert f"{h}/cheatsheet" not in queued
         for path in ("/blog", "/learn", "/posts/raft"):
             assert _status(con, h + path) == "short"
+
+
+def test_repair_turns_a_read_bookmarks_row_into_a_re_read(tmp_path: Path) -> None:
+    """Invariant I2 (ambitionbox.com, 10 pages, 2026-12-26): rows an older
+    version queued as ``bookmark`` for indexed pages waited for the site's
+    next crawl; the hourly repair settles them."""
+    from workgraph.agents.study.siteindex import invariants
+
+    paths = HubPaths(home=tmp_path)
+    h = "a.example.com"
+    read, failed, new, link = (f"https://{h}/{p}" for p in ("r", "f", "n", "l"))
+    with store.connect(paths, h) as con:
+        _goal_page(con, read, LONG)
+        _goal_page(con, link, LONG)
+        store.save_page(con, {"url": failed, "status": "blocked", "text": ""})
+        for u in (read, failed, new):
+            store.enqueue(con, u, 0, 3.0, "bookmark")
+        store.enqueue(con, link, 1, 0.5, "link")
+        assert invariants.i2(con)[0] == 2
+    out = repair.run(paths, NOW)
+    assert out["fixed"]["read_bookmark"] == 1
+    assert out["samples"]["read_bookmark"] == [read]
+    with store.connect(paths, h) as con:
+        got = {r["url"]: (r["via"], r["prio"]) for r in con.execute(
+            "SELECT url, via, prio FROM queue")}  # fmt: skip
+        assert got[read] == ("refresh", 3.0)
+        assert got[failed][0] == got[new][0] == "bookmark"  # not read: still wait
+        assert invariants.i2(con) == (1, [link])  # any other via stays red
+    assert repair.run(paths, NOW)["fixed"]["read_bookmark"] == 0
