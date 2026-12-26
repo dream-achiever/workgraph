@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.7] - 2026-12-26
+
+- fix(siteindex): blog_status keeps NOT_FAILED for old importers
+
 ## [0.191.6] - 2026-12-26
 
 - fix(siteindex): one site doctor run at a time, so a late run never rewrites a newer report

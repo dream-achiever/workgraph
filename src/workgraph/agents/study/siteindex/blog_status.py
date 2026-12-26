@@ -32,6 +32,9 @@ from workgraph.agents.study.siteindex.company_posts import (
     _ai_brand,
     is_blog_host,
 )
+from workgraph.agents.study.siteindex.query import (
+    NOT_FAILED,  # noqa: F401 - old importers
+)
 from workgraph.agents.study.siteindex.seedpacks import PACKS
 
 AI_PACKS = frozenset({"agentic-ai", "inference", "ai-engineer", "ai-era"})
