@@ -64,6 +64,18 @@ SALES = frozenset(
         "contact-sales", "talk-to-sales", "affiliate", "affiliates",
         "affiliate-program", "partner-program", "sponsor", "sponsors",
         "sponsorship", "advertise", "press-releases", "newsroom",
+        # a person's paid time (igotanoffer.com, 2026-12-26)
+        "resume-service", "resume-services", "interview-coaching",
+        "career-coaching", "salary-negotiation-service",
+    }
+)  # fmt: skip
+# the site's own legal pages, as the last step of the address
+POLICY = frozenset(
+    {
+        "privacy", "privacy-policy", "privacy-notice", "privacy-statement",
+        "terms", "terms-of-service", "terms-of-use", "terms-and-conditions",
+        "tos", "cookie-policy", "cookies-policy", "acceptable-use-policy",
+        "imprint", "impressum",
     }
 )  # fmt: skip
 # first path segment of documentation: its pages name commands and APIs
@@ -112,7 +124,10 @@ def url_why(url: str, lesson: bool = False) -> str:
     if lesson or (segs and segs[0] in DOCS):
         return ""
     hit = next((s for s in segs if s in SALES), "")
-    return f"promotional page (/{hit}/)" if hit else ""
+    if hit:
+        return f"promotional page (/{hit}/)"
+    last = re.sub(r"\.(?:html?|php|aspx)$", "", segs[-1]) if segs else ""
+    return f"site policy page (/{last})" if last in POLICY else ""
 
 
 def title_why(title: str, video: bool = False) -> str:
@@ -155,8 +170,21 @@ def preview_why(text: str) -> str:
     return "paid content: a members-only preview" if short else ""
 
 
+# a page that sells sessions with a coach: 207 of the 382 "goal pages" of
+# igotanoffer.com were its coach lists, one per company and role (2026-12-26).
+# An article on mock interviews or a coach's advice has no such list.
+_BOOKING = re.compile(
+    r"\bpick\s+an?\s+(?:[\w-]+\s+){0,3}(?:coach|mentor|tutor)\s+to\s+get\s+started\b|"
+    r"\b\d[\d,]*\s+(?:coaches|mentors|tutors)\s+available\b",
+    re.I,
+)
+BOOKING_HEAD = 1500  # the list opens the page
+
+
 def paid_why(text: str) -> str:
     body = text or ""
+    if _BOOKING.search(body[:BOOKING_HEAD]):
+        return "paid service: a list of coaches to book"
     if len(body) < TEASER_CHARS and _PAYWALL.search(body):
         return "paid content: only a teaser is public"
     return preview_why(body)

@@ -303,3 +303,76 @@ def test_a_mark_for_any_goal_teaches_only_the_goal_it_fits(tmp_path: Path) -> No
     assert dsa.useful == [odd, tree] and career.useful == [odd]
     # one word that names no topic on its own is never learned
     assert not {"solution", "file"} & {t["label"] for t in dsa.topics}
+
+
+def test_a_list_of_coaches_to_book_is_promotional() -> None:
+    from workgraph.agents.study.core import promo
+
+    url = "https://x.example.org/en/mock-interviews/company/adobe"
+    sells = (
+        "# Practice mock interviews\n24,647 clients coached\n"
+        "## Pick a mock interview coach to get started\n68 coaches available\n"
+    )
+    assert promo.why(url, "Adobe mock interviews", sells + "coach " * 2000)
+    assert promo.why("https://x.example.org/en/resume-service/role/sre")
+    lesson = "Mock interviews: how to practise with a peer or a coach. " * 40
+    assert promo.why(url, "Best mock interview platforms", lesson) == ""
+
+
+@pytest.mark.parametrize(
+    ("preset", "title"),
+    [
+        ("system-design", "Retries with Exponential Backoff and Jitter"),
+        ("system-design", "Change Data Capture: Streaming Database Changes"),
+        ("system-design", "Two Phase Commit and Sagas"),
+        ("cs-fundamentals", "Write-Ahead Logging"),
+        ("backend", "API Authorization"),
+    ],
+)
+def test_core_topics_are_named_by_their_preset(preset: str, title: str) -> None:
+    g = goalmod.from_text(preset, goalmod.PRESETS[preset]["text"])
+    row = {"url": "https://x.example.org/p", "title": title, "text": title * 9}
+    assert score.best(score.page([g], row)).content >= score.RELEVANT
+
+
+def test_a_bare_level_is_not_a_career_page() -> None:
+    from workgraph.agents.study.siteindex import presets
+
+    g = goalmod.from_text("career", presets.EXTRA["career"]["text"])
+    title = "Adding level control to pretty-print in json"
+    row = {"url": "https://x.example.org/p", "title": title, "text": title * 9}
+    assert score.best(score.page([g], row)).content < score.RELEVANT
+
+
+def test_a_site_policy_page_is_not_a_goal_page() -> None:
+    from workgraph.agents.study.core import promo
+
+    for u in ("about/privacy.html", "terms-of-service", "legal/cookie-policy/"):
+        assert promo.why(f"https://x.example.org/{u}")
+    for u in ("blog/privacy-engineering", "docs/glossary/terms", "privacy/budget"):
+        assert promo.why(f"https://x.example.org/{u}") == ""
+
+
+def test_a_host_with_no_index_is_an_answer_not_a_defect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+
+    from workgraph import featurelog
+    from workgraph.agents.study.commands import cli_site_status as status
+    from workgraph.agents.study.siteindex import left_out
+
+    paths, said = HubPaths(tmp_path), []
+    monkeypatch.setattr(featurelog, "verdict", said.append)
+    monkeypatch.setattr(query, "status", lambda *a, **k: [{"host": HOST}])
+    monkeypatch.setattr(left_out, "left_out", lambda *a, **k: [])
+    monkeypatch.setattr(status, "_no_longer_read", lambda *a: set())
+    monkeypatch.setattr(status._base(), "_not_started", lambda *a: [])
+    args = argparse.Namespace(host="nope.example.org", blogs=False)
+    assert status._status(args, paths, cfgmod.StudyConfig()) == 1  # as before
+    assert status._status_blogs([], "nope.example.org", paths) == 1
+    assert [s.split(" matches")[0] for s in said] == [
+        "no indexed website",
+        "no blog indexed yet",
+    ]
+    assert "no indexed website matches 'nope.example.org'" in capsys.readouterr().out

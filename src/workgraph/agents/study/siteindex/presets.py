@@ -100,7 +100,8 @@ EXTRA: dict[str, dict[str, Any]] = {
     "cs-fundamentals": {
         "text": "operating systems, processes and threads, virtual memory, "
         "scheduling, file systems, computer networks, TCP/IP, DNS, HTTP, "
-        "database internals, B-trees, transactions and isolation, compilers, "
+        "database internals, B-trees, write ahead log, write ahead logging, "
+        "transactions and isolation, semaphores, deadlocks, compilers, "
         "computer architecture, CPU caches",
         "kinds": [
             "course",
@@ -156,7 +157,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "AI pair programming, reviewing AI generated code, evaluating LLM "
         "tools, developer productivity with AI, model context protocol, "
         "spec driven development, engineering with LLMs, context engineering, "
-        "agent skills, agent harness",
+        "agent skills, agent harness, agents md",
         "kinds": ["blog", "post", "tutorial", "lesson", "course", "docs", "paper"],
         "targets": {"read": 2, "learn": 1},
         "half_life": 365,
@@ -322,7 +323,8 @@ EXTRA: dict[str, dict[str, Any]] = {
     "career": {
         "text": "software engineer resume, job offer negotiation, salary "
         "negotiation, compensation, "
-        "job levels, engineering levels, referrals, interview process, hiring process, "
+        "job levels, leveling expectations, levels fyi, promotion process, ATS resume, "
+        "resume bullets, referrals, interview process, hiring process, "
         "mock interview, career growth, career ladder, staff engineer, staff plus "
         "engineering, engineering promotion, promotion packet, brag document, "
         "technical leadership, influence without authority, mentoring engineers, "

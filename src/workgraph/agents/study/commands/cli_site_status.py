@@ -53,8 +53,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         pending = [h for h in pending if want in h.lower()]
         left = [(h, why) for h, why in left if want in h.lower()]
         if not rows and not pending and not left:
-            print(f"no indexed website matches {want!r}")
-            return 1
+            return _no_match(f"no indexed website matches {want!r}")
     # full host names, never cut: the column fits the longest one (30 to 50
     # wide); a rare longer name pushes only its own row to the right
     w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
@@ -184,6 +183,16 @@ def _blog_summary(rows: list[dict[str, Any]], paths: HubPaths) -> None:
     print("each blog: workgraph agents study site status --blogs")
 
 
+def _no_match(answer: str) -> int:
+    """Exit 1 for scripts, but an answer and not a fault: health filed a
+    typed host with no index as a defect (crossmint.com, 2026-12-26)."""
+    from workgraph import featurelog
+
+    print(answer)
+    featurelog.verdict(answer)
+    return 1
+
+
 NOT_A_SITE = "not a study website any more"
 
 
@@ -209,8 +218,10 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         groups = {g: [r for r in v if want in r["host"]] for g, v in groups.items()}
         pubs = [r for r in pubs if want in r["host"]]
     if not any(groups.values()) and not pubs:
-        print("no blog indexed yet" + (f" matches {want!r}" if want else ""))
-        return 1 if want else 0
+        if want:
+            return _no_match(f"no blog indexed yet matches {want!r}")
+        print("no blog indexed yet")
+        return 0
     every = [r for v in groups.values() for r in v] + pubs
     w = min(50, max([30, *(len(r["host"]) for r in every)]))
     days = _audit_days(paths)

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.1] - 2026-12-26
+
+- fix(siteindex): name core topics in the goals and keep coach-booking and policy pages out
+
 ## [0.192.0] - 2026-12-26
 
 - feat(evolve): resume runs, prove ideas by metric and stop repeat job failures (ADR-0113)

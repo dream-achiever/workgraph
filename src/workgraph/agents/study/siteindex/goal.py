@@ -57,7 +57,13 @@ PRESETS: dict[str, dict[str, Any]] = {
         "text": "system design, distributed systems, scalability, caching, "
         "sharding, partitioning, replication, consistent hashing, load "
         "balancing, message queues, rate limiting, database indexing, CAP "
-        "theorem, consensus, high availability, design docs",
+        "theorem, consensus, high availability, design docs, "
+        "exponential backoff, circuit breaker, cascading failures, distributed "
+        "locks, optimistic locking, pessimistic locking, fencing tokens, race "
+        "conditions, two phase commit, change data capture, stream processing, "
+        "batch processing, materialized views, read replicas, object storage, "
+        "horizontal scaling, vertical scaling, stateless servers, high level "
+        "design, mapreduce, lambda architecture, OLTP OLAP, latency throughput",
         "kinds": [
             "course",
             "lesson",
@@ -102,7 +108,8 @@ PRESETS: dict[str, dict[str, Any]] = {
     "backend": {
         "text": "backend engineering, API design, REST, gRPC, SQL databases, "
         "transactions, concurrency, microservices, kafka, redis, caching, "
-        "MongoDB, MySQL, PostgreSQL, observability, OpenTelemetry, performance",
+        "MongoDB, MySQL, PostgreSQL, observability, OpenTelemetry, performance, "
+        "API authentication, API authorization, API pagination",
         "kinds": list(LEARN_KINDS),
     },
     "ai-engineer": {
@@ -593,7 +600,7 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 7  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 8  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
