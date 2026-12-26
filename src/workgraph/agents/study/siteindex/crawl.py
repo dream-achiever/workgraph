@@ -450,7 +450,7 @@ def crawl(
             again = set(_bookmark_retries(con, list(bookmarked), today))
             for u in bookmarked:
                 if u in again or _due(site, store.page(con, u), today, u):
-                    store.enqueue(con, u, 0, 3.0, "bookmark")
+                    refresh.bookmark(con, u)  # an indexed one as a re-read (I2)
         # the bookmarks that fit the goals best are read first, not URL order
         bmrank.rank(con, goals or [], bmrank.info_of(site))
         total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[

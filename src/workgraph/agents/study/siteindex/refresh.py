@@ -115,6 +115,26 @@ def queue(
     return len(got)
 
 
+BOOKMARK = "bookmark"  # crawl's via for a bookmark not read yet or failed
+
+
+def bookmark(con: sqlite3.Connection, url: str, prio: float = 3.0) -> str:
+    """Queue a bookmark to read now (a daily start page, a retry); the via
+    used. An indexed (``ok``) page goes as a re-read (:data:`VIA`): it counts
+    as read and waiting for its re-read, and a refused re-read keeps the good
+    copy (:func:`keeps_copy`). As ``bookmark`` it counted as not read yet,
+    so invariant I2 broke (ambitionbox.com, 10 pages, 2026-12-26); a row an
+    older version queued so for an indexed page becomes a re-read too."""
+    page = store.page(con, url)
+    via = VIA if page is not None and page["status"] == "ok" else BOOKMARK
+    store.enqueue(con, url, 0, prio, via)
+    if via == VIA:
+        con.execute(
+            "UPDATE queue SET via=? WHERE url=? AND via=?", (VIA, url, BOOKMARK)
+        )
+    return via
+
+
 def settle_order(con: sqlite3.Connection) -> int:
     """Move re-reads queued by an older version (all at 1.9-2.0, before every
     unread page) behind the unread goal pages; start pages and thin pages keep

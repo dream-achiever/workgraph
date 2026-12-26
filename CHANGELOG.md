@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.10] - 2026-12-26
+
+- fix(siteindex): a read daily bookmark is queued as a re-read, so invariant I2 holds
+
 ## [0.191.9] - 2026-12-26
 
 - fix(siteindex): move pageaudit.current into audit_days so pageaudit.py fits the 800-line limit again

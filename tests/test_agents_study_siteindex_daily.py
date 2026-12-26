@@ -72,3 +72,55 @@ def test_daily_start_page_is_read_again_the_next_day_not_the_same_day(
     assert calls.count(START) == 2  # day 1, again on day 2, not twice on day 1
     with store.connect(paths, H, create=False) as con:
         assert store.page(con, START)["fetched"][:10] == "2026-12-02"
+
+
+def _read_day_one(paths: HubPaths) -> None:
+    def web(url: str, private: dict[str, str] | None = None) -> bytes:
+        return (
+            b"<html><head><title>Interviews</title></head><body>"
+            + (b"<p>Amazon SDE 2 interview experience, system design round.</p>" * 20)
+            + b"</body></html>"
+        )
+
+    crawl.crawl(paths, _site(paths), max_pages=5, get=web, pause=0, today=DAY)
+
+
+def test_a_read_daily_start_page_waits_as_a_re_read_so_i2_holds(
+    tmp_path: Path,
+) -> None:
+    """An indexed daily start page queued again is a re-read, not a page not
+    read yet; a row an older version queued as ``bookmark`` turns one too
+    (I2 broke on ambitionbox.com, 10 pages, 2026-12-26)."""
+    from workgraph.agents.study.siteindex import invariants, refresh
+
+    paths = HubPaths(home=tmp_path)
+    _read_day_one(paths)
+    with store.connect(paths, H, create=False) as con:
+        store.enqueue(con, START, 0, 3.0, "bookmark")  # as an older version did
+
+    def offline(url: str, private: dict[str, str] | None = None) -> bytes:
+        raise AssertionError(f"read {url}: max_pages=0 reads nothing")
+
+    day = DAY + dt.timedelta(days=1)  # queues the start pages, reads none
+    crawl.crawl(paths, _site(paths), max_pages=0, get=offline, pause=0, today=day)
+    with store.connect(paths, H, create=False) as con:
+        via = con.execute("SELECT via FROM queue WHERE url=?", (START,)).fetchone()
+        assert via is not None and via[0] == refresh.VIA
+        assert invariants.i2(con)[0] == 0
+
+
+def test_a_refused_daily_re_read_keeps_the_good_copy(tmp_path: Path) -> None:
+    from test_agents_study_siteindex import _http
+
+    paths = HubPaths(home=tmp_path)
+    _read_day_one(paths)
+
+    def refused(url: str, private: dict[str, str] | None = None) -> bytes:
+        raise _http(url, 403)
+
+    day = DAY + dt.timedelta(days=1)
+    crawl.crawl(paths, _site(paths), max_pages=5, get=refused, pause=0, today=day)
+    with store.connect(paths, H, create=False) as con:
+        row = store.page(con, START)
+        assert row is not None and row["status"] == "ok"
+        assert row["fetched"][:10] == DAY.isoformat()
