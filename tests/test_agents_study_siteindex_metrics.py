@@ -330,3 +330,27 @@ def test_medium_publication_is_counted_by_the_site_definitions(
     assert (big["waiting"], big["waiting_reread"], big["known"]) == (0, 1, 2)
     assert big["progress"] == 1.0 and big["queued"] == 1
     assert rows["medium.com/bigxco"]["ok"] == 1  # "_" is not a wildcard
+
+
+# ------------------------------------------------- crawl share (2026-12-26)
+@pytest.mark.parametrize(
+    ("handled", "waiting", "shown"),
+    [(263, 1, "99%"), (1999, 1, "99%"), (264, 0, "100%"), (38, 62, "38%")],
+)
+def test_the_total_lines_never_say_crawl_100_with_a_page_waiting(
+    handled: int, waiting: int, shown: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """blog.sentry.io: 99% on its row, "crawl 100%" below it with 1 waiting."""
+    from workgraph.agents.study.commands import cli_site_status as css
+    from workgraph.agents.study.siteindex import metrics
+
+    row = {
+        "host": "a.example.com",
+        "known": handled + waiting,
+        "handled": handled,
+        "waiting": waiting,
+        "queued": waiting,
+    }
+    assert f"; crawl {shown} (" in metrics.line(metrics.totals([row]))
+    css._status_total([row])
+    assert f"\ncrawl {shown} of known pages handled" in capsys.readouterr().out

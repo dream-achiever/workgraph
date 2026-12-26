@@ -336,7 +336,8 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
             if reread
             else ""
         )
-        + f"\ncrawl {round(100 * float(t['crawl_pct']))}% of known pages handled; "
+        + f"\ncrawl {metrics.pct_text(100 * float(t['crawl_pct']))} of known pages "
+        "handled; "
         f"goal {t['goal_pct']}% of known goal pages indexed "
         f"({t['goal_indexed']} indexed, {t['goal_unread']} found and not read yet)"
         + (

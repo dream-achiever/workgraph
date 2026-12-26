@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.11] - 2026-12-26
+
+- fix(siteindex): the total lines never say crawl 100% while a page waits
+
 ## [0.191.10] - 2026-12-26
 
 - fix(siteindex): a read daily bookmark is queued as a re-read, so invariant I2 holds

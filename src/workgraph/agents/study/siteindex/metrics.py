@@ -274,7 +274,7 @@ def line(t: dict[str, Any]) -> str:
     """The one totals line (brief, health, doctor): same words everywhere."""
     return (
         f"{t['sites']} sites; {t['indexed']} pages indexed; "
-        f"crawl {round(100 * float(t['crawl_pct']))}% "
+        f"crawl {pct_text(100 * float(t['crawl_pct']))} "
         f"({t['waiting']} waiting, {t['waiting_reread']} waiting for a re-read); "
         f"goal {t['goal_pct']}% of known goal pages indexed "
         f"({t['goal_indexed']} indexed, {t['goal_unread']} not read yet)"
