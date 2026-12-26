@@ -60,13 +60,20 @@ def load(paths: HubPaths, today: dt.date | None = None) -> dict[str, Any]:
     picks = _read(audit.day_path(paths, today))
     return {
         "state": _read(d / "state.json"),
-        "pages": _read(d / "page_audit.json"),
+        "pages": _current(paths, _read(d / "page_audit.json")),
         "unread": _read(d / "unread.json"),
         "marks": {u: r for u, r in marks.items() if r.get("via") == audit.VIA},
         "picks": [p for p in picks.get("pages") or [] if p.get("url") not in marks],
         "today": today.isoformat(),
         **_carried(paths, today),
     }
+
+
+def _current(paths: HubPaths, pa: dict[str, Any]) -> dict[str, Any]:
+    """The audit summary over the sites indexed now (``pageaudit.current``)."""
+    from workgraph.agents.study.siteindex import pageaudit, store
+
+    return pageaudit.current(pa, store.hosts(paths)) if pa else pa
 
 
 def _carried(paths: HubPaths, today: dt.date) -> dict[str, Any]:

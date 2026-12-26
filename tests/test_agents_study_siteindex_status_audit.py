@@ -277,3 +277,40 @@ def test_stored_chrome_error_pages_are_read_again_once(tmp_path: Path) -> None:
         (url,) = [r[0] for r in con.execute("SELECT url FROM queue")]
         assert url == "https://praxistao.com/interview"
         assert render.requeue_chrome_errors(con, "2026-12-16") == 0  # once per index
+
+
+def test_audit_line_counts_only_sites_still_indexed(tmp_path: Path) -> None:
+    """A resumed audit kept hosts that left the index in ``done``, so status
+    read "audited on 487 of 485 sites" (2026-12-26)."""
+    from workgraph.agents.study.siteindex import store
+
+    paths = HubPaths(tmp_path)
+    for h in ("a.com", "b.org"):
+        with store.connect(paths, h):
+            pass
+    _write(
+        doctor.folder(paths) / "page_audit.json",
+        {
+            "day": DAY.isoformat(),
+            "pages": 90,
+            "unread": 10,
+            "sites": 2,
+            "audited": 3,
+            "done": ["a.com", "gone.net", "b.org"],
+            "failed": [],
+            "complete": {
+                "a.com": {"indexed": 40, "pct": 80.0, "unread": 10},
+                "gone.net": {"indexed": 5, "pct": 50.0, "unread": 5},
+            },
+        },
+    )
+    got = sa.load(paths, DAY)
+    assert got["pages"]["audited"] == 2 and got["pages"]["sites"] == 2
+    text = "\n".join(sa.lines(got))
+    assert "audited on 2 of 2 sites" in text and "1 sites complete" in text
+    # an old summary without ``done`` stays as it was
+    old = {"audited": 3, "sites": 2}
+    assert pageaudit.current(old, ["a.com"]) is old
+    # a failed site is in ``done`` but not audited
+    fail = {"done": ["a.com", "b.org"], "failed": ["b.org (DatabaseError: x)"]}
+    assert pageaudit.current(fail, ["a.com", "b.org"])["audited"] == 1

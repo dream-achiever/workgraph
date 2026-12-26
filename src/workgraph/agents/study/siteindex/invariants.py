@@ -35,6 +35,15 @@ CHECKS = {
     "I4": "indexed goal pages that are error, sign-in or listing pages",
     "I5": "site status and site doctor totals differ on the same snapshot",
 }
+# one word per check for the health issue's id: ``issue_id`` folds digits,
+# so "site invariant I3" and "... I4" gave one id (dad1d5) for all five
+WORDS = {
+    "I1": "crawl-done-waiting",
+    "I2": "indexed-queued",
+    "I3": "goal-version",
+    "I4": "bad-goal-page",
+    "I5": "totals-differ",
+}
 TOTAL_KEYS = ("sites", "indexed", "known", "handled", "waiting", "waiting_reread")
 
 

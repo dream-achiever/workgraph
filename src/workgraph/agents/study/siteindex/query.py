@@ -345,6 +345,7 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
     ``host``, ``kind``, ``why``, ``tried``. For the health check."""
     from workgraph import state as _state
     from workgraph.agents.study.siteindex import goal_index as gidx
+    from workgraph.agents.study.siteindex import metrics
 
     strict = gidx.enabled(paths)
     out = []
@@ -354,30 +355,24 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
         except (OSError, sqlite3.Error):
             continue
         try:
-            pages = dict(
-                con.execute("SELECT status, COUNT(*) FROM pages GROUP BY status")
-            )
-            queued, refreshing = con.execute(
-                "SELECT COUNT(*), COALESCE(SUM(via='refresh'), 0) FROM queue"
-            ).fetchone()
-            offgoal = gidx.count(con) if strict else 0
+            # the counts :func:`status` reads (siteindex_metrics.part), not a
+            # formula of its own: before 2026-12-26 they were counted here
+            m = metrics.part(con, strict)
         except sqlite3.Error:
             continue
         finally:
             con.close()
-        if queued > refreshing:
-            continue
-        ok = int(pages.get("ok", 0))
+        by = m["outcomes"]
         row = {
-            "progress": 1.0,
-            "ok": ok,
-            "indexed": ok - offgoal,
-            "offgoal": offgoal,
-            "tried": sum(pages.values()),
-            "failed": sum(n for s, n in pages.items() if s not in NOT_FAILED),
-            "gone": pages.get("gone", 0),
-            "signin": pages.get("signin", 0),
-            "outcomes": {s: pages[s] for s in OUTCOMES if pages.get(s)},
+            "progress": m["crawl_pct"],
+            "ok": by.get("ok", 0),
+            "indexed": m["indexed"],
+            "offgoal": m["offgoal_dormant"],
+            "tried": sum(by.values()),
+            "failed": sum(m["failures"].values()),
+            "gone": by.get("gone", 0),
+            "signin": by.get("signin", 0),
+            "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
         }
         state, kind, why = finish(row)
         if state == NOTHING:

@@ -550,6 +550,27 @@ def _resumed(resume: dict[str, Any] | None, today: dt.date) -> dict[str, Any] | 
     return resume
 
 
+def current(got: dict[str, Any], hosts: list[str]) -> dict[str, Any]:
+    """The audit summary over the sites indexed now: ``done``, ``failed``
+    and ``complete`` lose hosts that left the index, ``audited`` is counted
+    again from ``done`` and ``sites`` is ``len(hosts)``. A resumed audit kept
+    them, so status read "audited on 487 of 485 sites" (2026-12-26). A
+    summary without ``done`` (an old one) is returned as it is."""
+    done = got.get("done") if isinstance(got, dict) else None
+    if not isinstance(done, list):
+        return got
+    now = set(hosts)
+    failed = [f for f in got.get("failed") or [] if str(f).split(" ", 1)[0] in now]
+    bad = {str(f).split(" ", 1)[0] for f in failed}
+    out = dict(got)
+    out["done"] = [h for h in done if h in now]
+    out["failed"] = failed
+    out["audited"] = sum(1 for h in out["done"] if h not in bad)
+    out["sites"] = len(now)
+    out["complete"] = {h: v for h, v in (got.get("complete") or {}).items() if h in now}
+    return out
+
+
 @featurelog.feature("page-audit")
 def run(
     paths: Any,
@@ -576,7 +597,7 @@ def run(
         reread = reader_all()  # no count limit on goal pages: all stale ones
     have = _resumed(resume, today)
     if have is not None:
-        have["sites"] = len(hosts)
+        have = current(have, hosts)
         return _audit_hosts(
             paths, have, hosts, goals, ver, sem, today, log, deadline, reread, must
         )

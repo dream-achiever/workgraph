@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.8] - 2026-12-26
+
+- fix(siteindex): each invariant check gets its own health issue, nothing_found reads metrics.part, and the audit counts only sites still indexed
+
 ## [0.191.7] - 2026-12-26
 
 - fix(siteindex): blog_status keeps NOT_FAILED for old importers

@@ -104,3 +104,25 @@ def test_health_raises_one_issue_per_reason(tmp_path: Path) -> None:
     assert providers.sites_nothing_found in providers.DEEP
     # the id stays the same while the site list changes
     assert got[0].sig == "nothing found offscope"
+
+
+def test_nothing_found_uses_the_status_counts(tmp_path: Path) -> None:
+    """``nothing_found`` reads ``metrics.part``, as ``status`` does: the
+    same sites, kinds and reasons on one index (one with only a weekly
+    re-read waiting is finished in both)."""
+    paths = HubPaths(tmp_path)
+    _hub(paths)
+    reread = "reread.example.org"
+    with store.connect(paths, reread) as con:
+        store.mark(con, f"https://{reread}/old", "gone", "2026-12-24")
+        store.enqueue(con, f"https://{reread}/old", 1, 1.0, "refresh")
+    want = [
+        {"host": r["host"], "kind": r["empty_kind"], "why": r["empty_why"],
+         "tried": r["tried"]}
+        for r in query.status(paths)
+        if r["state"] == query.NOTHING
+    ]  # fmt: skip
+    got = query.nothing_found(paths)
+    key = lambda r: r["host"]  # noqa: E731
+    assert sorted(got, key=key) == sorted(want, key=key)
+    assert {r["host"] for r in got} == {EMPTY, reread}

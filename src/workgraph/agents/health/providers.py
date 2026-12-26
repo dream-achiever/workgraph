@@ -307,7 +307,7 @@ def site_invariants(paths: HubPaths, since: dt.date) -> list[Found]:
                 + "; ".join(got["samples"][:3])
                 + "; check now: `workgraph agents study site doctor`",
                 INVARIANT_WHY,
-                sig=f"site invariant {check}",
+                sig=f"site invariant {getattr(inv, 'WORDS', {}).get(check, check)}",
             )
         )
     return out

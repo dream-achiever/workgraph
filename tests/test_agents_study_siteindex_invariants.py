@@ -259,3 +259,24 @@ def test_i5_and_the_doctor_line_use_the_status_view_of_sites_no_longer_read(
     doctor.report(paths, state)
     text = (doctor.folder(paths) / "latest.md").read_text()
     assert f"- {metrics.line(want)}" in text  # the doctor line = status totals
+
+
+def test_each_broken_check_has_its_own_health_issue_id() -> None:
+    """``issue_id`` folds digits: "site invariant I3" and "... I4" gave one
+    id (dad1d5) for all five checks until each got a check word."""
+    from workgraph.agents.health import issues, providers
+
+    assert set(inv.WORDS) == set(inv.CHECKS)
+    data = {
+        "checked": "2026-12-26T10:00:00",
+        "hosts": {H: {k: 1 for k in ("I1", "I2", "I3", "I4")}},
+        "I5": {"diff": ["indexed: 1 != 2"]},
+    }
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(inv, "load", lambda _p: data)
+        found = providers.site_invariants(
+            HubPaths(Path("/nonexistent")), dt.date(2026, 12, 20)
+        )
+    assert len(found) == 5
+    assert len({f.id for f in found}) == 5
+    assert all(issues.issue_id(f.feature, f.name, f.sig) == f.id for f in found)

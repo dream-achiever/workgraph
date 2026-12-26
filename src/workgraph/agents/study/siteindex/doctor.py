@@ -693,7 +693,7 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
 
     audited = _read(folder(paths) / "page_audit.json", {})
     if audited.get("day") == day:
-        lines += pageaudit.lines(audited)
+        lines += pageaudit.lines(pageaudit.current(audited, store.hosts(paths)))
     if progress:
         lines += _daily_lines(paths)
     else:
