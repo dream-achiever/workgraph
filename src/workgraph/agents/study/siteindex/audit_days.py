@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Each site's last goal page audit, kept across runs and days (2026-12-26).
+
+``doctor/page_audit_sites.json``: host -> ``{"day", "pages", "unread"}``.
+``pageaudit.run`` audits the sites never audited first, then the oldest
+audit first, and records each site it audits. Before, an audit cut short by
+the run's time was dropped at midnight and the next day began again at the
+first host by name: ``site status`` then had a fresh goal % for the sites
+audited so far today only (168 of 479 on 2026-12-26).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.study.siteindex import metrics, store
+
+SITES_FILE = "page_audit_sites.json"
+AUDIT_DAYS = 3  # config site_goal_audit_days: every site audited this often
+
+
+def sites_file(paths: Any) -> Path:
+    """``doctor/page_audit_sites.json``: each site's last goal audit."""
+    return Path(store.root(paths)) / "doctor" / SITES_FILE
+
+
+def audited(paths: Any) -> dict[str, dict[str, Any]]:
+    """Host -> its last goal audit ``{"day", "pages", "unread"}``."""
+    from workgraph.state import read_json
+
+    try:
+        got = read_json(sites_file(paths), default={})
+    except OSError:
+        return {}
+    if not isinstance(got, dict):
+        return {}
+    return {str(h): v for h, v in got.items() if isinstance(v, dict)}
+
+
+def record(
+    seen: dict[str, dict[str, Any]], host: str, today: dt.date, got: dict[str, Any]
+) -> None:
+    """One site's audit of ``today`` (``pageaudit.audit`` result)."""
+    seen[host] = {
+        "day": today.isoformat(),
+        "pages": int(got.get("pages") or 0),
+        "unread": int(got.get("unread") or 0),
+    }
+
+
+def write(paths: Any, seen: dict[str, dict[str, Any]], hosts: list[str]) -> None:
+    """Save ``seen`` for the sites that still have an index."""
+    from workgraph.state import write_json_atomic
+
+    keep = set(hosts)
+    p = sites_file(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(p, {h: v for h, v in sorted(seen.items()) if h in keep}, indent=1)
+
+
+def save(
+    paths: Any,
+    seen: dict[str, dict[str, Any]],
+    hosts: list[str],
+    log: Callable[[str], None],
+) -> None:
+    """:func:`write`, logged instead of raised (the audit itself stands)."""
+    try:
+        write(paths, seen, hosts)
+    except OSError as exc:
+        log(f"goal page audit: per-site days not saved ({exc})")
+
+
+def order(hosts: list[str], seen: dict[str, dict[str, Any]]) -> list[str]:
+    """Sites never audited first, then the oldest audit first (ties by name)."""
+    return sorted(hosts, key=lambda h: (str((seen.get(h) or {}).get("day") or ""), h))
+
+
+def overdue(
+    seen: dict[str, dict[str, Any]], hosts: list[str], today: dt.date, days: int
+) -> list[str]:
+    """Sites whose last goal audit is ``days`` or more days old (or none)."""
+    since = (today - dt.timedelta(days=max(1, days))).isoformat()
+    return [h for h in hosts if str((seen.get(h) or {}).get("day") or "") <= since]
+
+
+def carried(
+    seen: dict[str, dict[str, Any]], hosts: list[str], today: dt.date, days: int
+) -> dict[str, Any]:
+    """The goal audit over every site, each from its own last audit."""
+    have = [seen[h] for h in hosts if h in seen]
+    late = overdue(seen, hosts, today, days)
+    pages = sum(int(v.get("pages") or 0) for v in have)
+    unread = sum(int(v.get("unread") or 0) for v in have)
+    return {
+        "sites": len(hosts),
+        "fresh": len(hosts) - len(late),
+        "never": sum(1 for h in hosts if h not in seen),
+        "oldest": min((str(v.get("day") or "") for v in have), default=""),
+        "pages": pages,
+        "unread": unread,
+        "pct": metrics.goal_pct(pages, unread),
+        "days": days,
+    }

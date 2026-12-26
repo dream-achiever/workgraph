@@ -89,11 +89,19 @@ def publications(paths: HubPaths) -> list[dict[str, Any]]:
         s: {"host": f"{MEDIUM}/{s}", "ok": 0, "queued": 0, "failed": 0, "done": 0}
         for s in slugs
     }
+    from workgraph.agents.study.siteindex import metrics
+
     with store.connect(paths, MEDIUM, create=False) as con:
-        queued = {u for (u,) in con.execute("SELECT url FROM queue")}
-        for u in queued:
-            if _slug(u) in rows:
-                rows[_slug(u)]["queued"] += 1
+        queue = dict(con.execute("SELECT url, coalesce(via, '') FROM queue"))
+        # a page queued for its weekly re-read is handled (siteindex_metrics)
+        queued = {u for u, via in queue.items() if via != metrics.REREAD_VIA}
+        for u, via in queue.items():
+            r = rows.get(_slug(u))
+            if r is None:
+                continue
+            r["queued"] += 1
+            key = "waiting_reread" if via == metrics.REREAD_VIA else "waiting"
+            r[key] = int(r.get(key, 0)) + 1
         for u, status in con.execute("SELECT url, status FROM pages"):
             r = rows.get(_slug(u))
             if r is None:
@@ -103,8 +111,13 @@ def publications(paths: HubPaths) -> list[dict[str, Any]]:
             r["failed"] += int(status not in NOT_FAILED)
             r["done"] += int(u not in queued)
     for r in rows.values():
-        r["known"] = r["done"] + r["queued"]
-        r["progress"] = round(r["done"] / r["known"], 3) if r["known"] else 0.0
+        wait = int(r.get("waiting", 0))
+        r["waiting"], r["waiting_reread"] = wait, int(r.get("waiting_reread", 0))
+        r["known"] = r["done"] + wait
+        r["handled"] = r["done"]
+        r["progress"] = (
+            metrics.crawl_pct(r["done"], r["known"], wait) if r["known"] else 0.0
+        )
         if r["known"]:  # a publication never seen is "not read yet", not empty
             query.set_finish(r)
     return sorted(rows.values(), key=lambda r: (-r["ok"], r["host"]))
@@ -122,15 +135,21 @@ def split(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
 
 def total(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """One group's sites, pages, waiting, failed and overall progress."""
+    from workgraph.agents.study.siteindex import metrics
+
     done = sum(int(r.get("done") or 0) for r in rows)
     known = sum(int(r.get("known") or 0) for r in rows)
+    waiting = sum(int(r.get("waiting", r.get("queued", 0)) or 0) for r in rows)
     return {
         "sites": len(rows),
-        "finished": sum(1 for r in rows if r.get("queued", 0) == 0),
+        "finished": sum(
+            1 for r in rows if int(r.get("waiting", r.get("queued", 0)) or 0) == 0
+        ),
         # finished with nothing indexed (``query.finish``): not done
         "nothing": sum(1 for r in rows if r.get("state") == "nothing found"),
         "ok": sum(r.get("ok", 0) for r in rows),
         "queued": sum(r.get("queued", 0) for r in rows),
+        "waiting": waiting,
         "failed": sum(r.get("fixable", r.get("failed", 0)) for r in rows),
-        "progress": round(done / known, 3) if known else 1.0,
+        "progress": metrics.crawl_pct(done, known, waiting) if known else 1.0,
     }

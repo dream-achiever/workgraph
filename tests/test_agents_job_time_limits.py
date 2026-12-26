@@ -106,7 +106,10 @@ def test_a_partial_audit_from_another_day_starts_again(hub: HubPaths) -> None:
                  deadline=time.monotonic() - 1)  # fmt: skip
     nxt = pa.run(hub, SimpleNamespace(), DAY + dt.timedelta(days=1),
                  lambda m: None, resume=old)  # fmt: skip
-    assert nxt["done"] == HOSTS and nxt["pages"] == 3
+    assert sorted(nxt["done"]) == HOSTS and nxt["pages"] == 3
+    # 2026-12-26: the sites yesterday's audit missed go first, the one it
+    # audited last (siteindex_audit_days.order)
+    assert nxt["done"] == [*HOSTS[1:], HOSTS[0]]
 
 
 def test_audit_without_deadline_is_unchanged(hub: HubPaths) -> None:

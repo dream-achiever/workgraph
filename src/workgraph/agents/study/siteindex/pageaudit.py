@@ -70,8 +70,8 @@ from typing import Any
 
 from workgraph import featurelog
 from workgraph.agents.study.core import ads
+from workgraph.agents.study.siteindex import audit_days, metrics, store
 from workgraph.agents.study.siteindex import pagefaults as faults
-from workgraph.agents.study.siteindex import store
 from workgraph.agents.study.siteindex.pagefix import _CONT as _CONT
 from workgraph.agents.study.siteindex.pagefix import _ENTITY as _ENTITY
 from workgraph.agents.study.siteindex.pagefix import _MOJI as _MOJI
@@ -488,9 +488,8 @@ def completeness(con: sqlite3.Connection) -> float:
 
 
 def complete_pct(indexed: int, left: int) -> float:
-    """Share of a site's known goal pages that are indexed (0-100)."""
-    total = indexed + left
-    return 100.0 if not total else round(100.0 * indexed / total, 1)
+    """Share of a site's known goal pages indexed (0-100): ``metrics.goal_pct``."""
+    return metrics.goal_pct(indexed, left)
 
 
 def waiting(con: sqlite3.Connection) -> bool:
@@ -569,7 +568,7 @@ def run(
     moves on. ``resume``: today's partial summary; its sites are not audited
     again. Without them every site is audited in one go (``site doctor``)."""
     goals, ver, sem = _context(paths, cfg)
-    hosts = store.hosts(paths)
+    hosts = audit_days.order(store.hosts(paths), audit_days.audited(paths))
     reread = int(getattr(cfg, "site_reread_per_day", 0) or 0) if cfg else 0
     if reread and not getattr(cfg, "site_goal_limits", True):
         reread = reader_all()  # no count limit on goal pages: all stale ones
@@ -633,6 +632,7 @@ def _audit_hosts(
     from workgraph.agents.study.siteindex import goal_index as gidx
 
     strict = bool(goals) and gidx.enabled(paths)  # goal_only: goal pages only
+    seen_days = audit_days.audited(paths)
     for host in hosts:
         if host in seen:
             continue
@@ -662,6 +662,7 @@ def _audit_hosts(
             out["failed"].append(f"{host} ({type(exc).__name__}: {exc})")
             continue
         out["audited"] += 1
+        audit_days.record(seen_days, host, today, got)
         out["pages"] += got["pages"]
         out["waiting"] += got["waiting"]
         out["healed"] += got["healed"]
@@ -682,6 +683,7 @@ def _audit_hosts(
                 k: got[k] for k in ("pages", "fixed", "queued", "wrong")
             }
     out["fixed"], out["queued"] = dict(fixed), dict(queued)
+    audit_days.save(paths, seen_days, hosts, log)  # survives the run and the day
     if out["partial"]:
         log(
             f"goal page audit: {len(done)} of {len(hosts)} sites so far "

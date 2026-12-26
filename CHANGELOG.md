@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.189.3] - 2026-12-26
+
+- fix(siteindex): one definition per count, so status shows crawl, goal, queue and reread apart and the doctor counts like status
+
 ## [0.189.2] - 2026-12-26
 
 - fix(siteindex): give the first-read slot to goal sites instead of skipped ones, and run finished sites again weekly

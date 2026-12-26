@@ -386,21 +386,20 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
 
 
 def status(paths: HubPaths) -> list[dict[str, Any]]:
+    from workgraph.agents.study.siteindex import audit_days, metrics
     from workgraph.agents.study.siteindex import goal_index as gidx
 
     out = []
     strict = gidx.enabled(paths)  # goal_only: off-goal pages are not indexed
+    audits = audit_days.audited(paths)  # host -> its last goal audit
     for h in store.hosts(paths):
         with store.connect(paths, h, create=False) as con:
             c = store.counts(con)
-            offgoal = gidx.count(con) if strict else 0
-            # Progress = pages handled / (handled + still waiting in the queue).
-            # A failed page put back in the queue counts as waiting, not handled.
-            done = con.execute(
-                "SELECT COUNT(*) FROM pages WHERE url NOT IN (SELECT url FROM queue)"
-            ).fetchone()[0]
+            # every count under its one definition (siteindex_metrics); the
+            # old keys below stay as aliases because consumers read them
+            m = metrics.row(con, strict)
+            offgoal = m["offgoal_dormant"]
             tried = sum(c["pages"].values())
-            known = done + c["queued"]
             # failures by cause; duplicates, robots.txt refusals and skipped
             # pages are outcomes, not failures (they never come back)
             causes = {s: n for s, n in c["pages"].items() if s not in NOT_FAILED and n}
@@ -415,10 +414,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             ).fetchone()[0]
             # a good page queued for its weekly re-read (siteindex_refresh) is
             # handled already: it must not lower the progress bar every week
-            refreshing = con.execute(
-                "SELECT COUNT(*) FROM queue WHERE via='refresh'"
-            ).fetchone()[0]
-            done += refreshing
+            refreshing = m["waiting_reread"]
             gave = refused(con)
             out.append(
                 {
@@ -452,10 +448,22 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "refreshed": str(
                         (store.get_meta(con, "refresh") or {}).get("last") or ""
                     ),
-                    "progress": round(done / known, 3) if known else 1.0,
+                    # crawl_pct (1.0 only when nothing waits: I1)
+                    "progress": m["crawl_pct"],
                     # the two counts behind progress, so groups add up exactly
-                    "done": done,
-                    "known": known,
+                    "done": m["handled"],
+                    "known": m["known"],
+                    # glossary names (siteindex_metrics); queued = both below
+                    "handled": m["handled"],
+                    "waiting": m["waiting"],
+                    "waiting_reread": m["waiting_reread"],
+                    "offgoal_dormant": offgoal,
+                    "failed_fixable": sum(causes.values()) - sum(gave.values()),
+                    "goal_indexed": m["goal_indexed"],
+                    "goal_unread": m["goal_unread"],
+                    "goal_pct": m["goal_pct"],
+                    "crawl_pct": m["crawl_pct"],
+                    "goal_audit": str((audits.get(h) or {}).get("day") or ""),
                 }
             )
             set_finish(out[-1])

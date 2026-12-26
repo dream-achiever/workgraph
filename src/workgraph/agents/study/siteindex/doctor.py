@@ -57,7 +57,7 @@ from typing import Any
 from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.siteindex import lifecycle, store
+from workgraph.agents.study.siteindex import lifecycle, metrics, store
 from workgraph.state import append_text, read_json, write_text_atomic
 
 Log = Callable[[str], None]
@@ -135,14 +135,19 @@ _KEYS = (
     "state",  # query.finish: "", done, nothing found
     "empty_why",
     "last",  # the site's last crawl day (why_stuck: retries wait for it)
+    *metrics.SNAPSHOT_KEYS,  # totals as site status shows them (2026-12-26)
 )
 
 
-def snapshot(paths: HubPaths, day: str) -> dict[str, dict[str, Any]]:
-    """Today's ``site status`` per site, saved as ``days/<day>.json``."""
+def snapshot(
+    paths: HubPaths, day: str, status_rows: list[dict[str, Any]] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Today's ``site status`` per site, saved as ``days/<day>.json``
+    (``status_rows``: rows ``query.status`` already gave, else read now)."""
     from workgraph.agents.study.siteindex import query
 
-    rows = {r["host"]: {k: r.get(k) for k in _KEYS} for r in query.status(paths)}
+    got = query.status(paths) if status_rows is None else status_rows
+    rows = {r["host"]: {k: r.get(k) for k in _KEYS} for r in got}
     days = folder(paths) / "days"
     _write(days / f"{day}.json", rows)
     for old in sorted(days.glob("*.json"))[:-KEEP_DAYS]:
@@ -370,7 +375,10 @@ def _each(
 def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> None:
     """Snapshot, stuck sites, junk pages: once a day."""
     day = today.isoformat()
-    rows = snapshot(paths, day)
+    from workgraph.agents.study.siteindex import query
+
+    full = query.status(paths)
+    rows = snapshot(paths, day, full)
     past = history(paths, day, STUCK_DAYS - 1)
     hosts = stuck(rows, past)
     pushed = push_stuck(paths, hosts, state, today)
@@ -596,8 +604,9 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     refused = sum(int(r.get("refused", 0) or 0) for r in now.values())
     healed = sum(int(r["healed"]) for r in now.values())
     lines += [
-        f"- sites: {len(now)}; pages indexed: "
-        f"{sum(int(r['ok']) for r in now.values())}",
+        # the same totals as site status, brief and health (siteindex_metrics);
+        # before 2026-12-26 "pages indexed" summed ``ok`` (off-goal included)
+        f"- {metrics.line(metrics.totals(list(now.values())))}",
         f"- failed pages: {failed}" + (f" (yesterday {before})" if prev else ""),
         f"- pages the site refuses after every fix (still read again): {refused}",
         f"- healed by a retry in the last 7 days: {healed}; "

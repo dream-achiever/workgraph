@@ -230,6 +230,10 @@ class StudyConfig:
     # goal pages per site read again each day after a release changes how
     # pages become text (siteindex_reader: ads left out, new readers); 0 = off
     site_reread_per_day: int = 20
+    # every site's goal pages audited at least once in this many days
+    # (siteindex_pageaudit: oldest audit first, carried across runs); site
+    # status shows "-" in the goal column for a site audited longer ago
+    site_goal_audit_days: int = 3
     # True: the old page caps on goal pages (pages per day, per run, per
     # site, refresh 40 a week, re-reads per day, retries per run). False
     # (default): goal pages are read and read again with no count limit,
@@ -537,6 +541,7 @@ class StudyConfig:
             "site_keep_awake": self.site_keep_awake,
             "site_parallel_sites": self.site_parallel_sites,
             "site_reread_per_day": self.site_reread_per_day,
+            "site_goal_audit_days": self.site_goal_audit_days,
             "site_goal_limits": self.site_goal_limits,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
@@ -676,6 +681,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_keep_awake=_bool(raw, "site_keep_awake", False),
         site_parallel_sites=min(6, max(1, _int(raw, "site_parallel_sites", 3))),
         site_reread_per_day=max(0, _int(raw, "site_reread_per_day", 20)),
+        site_goal_audit_days=max(1, _int(raw, "site_goal_audit_days", 3)),
         site_goal_limits=_bool(raw, "site_goal_limits", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")

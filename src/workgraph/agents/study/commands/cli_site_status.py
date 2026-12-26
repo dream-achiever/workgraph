@@ -60,22 +60,24 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
     w = min(50, max([w, *(len(h) for h, _ in left)]))
     dash = (
-        f"{'-':>5} {'-':>5} {'-':>4} {'-':>7} {'-':>4} {'-':>4} {'-':>6} "
-        f"{'-':>6} {'-':>6}"
+        f"{'-':>6} {'-':>5} {'-':>5} {'-':>6} {'-':>4} {'-':>7} {'-':>4} "
+        f"{'-':>4} {'-':>6} {'-':>6} {'-':>6}"
     )
+    days = int(getattr(cfg, "site_goal_audit_days", 3) or 3)
     print(
-        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
-        f"{'refused':>7} {'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} "
-        f"{'signed':>6}  last"
+        f"{'site':{w}} {'crawl':>15} {'goal':>6} {'pages':>5} {'queue':>5} "
+        f"{'reread':>6} {'fail':>4} {'refused':>7} {'wall':>4} {'gone':>4} "
+        f"{'nodes':>6} {'edges':>6} {'signed':>6}  last"
     )
     for r in rows:
         print(
-            f"{r['host']:{w}} {_done_cell(r):>15} "
+            f"{r['host']:{w}} {_done_cell(r):>15} {_goal_cell(r, days):>6} "
             f"{r.get('indexed', r['ok']):>5} "
-            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+            f"{_waiting(r):>5} {r.get('waiting_reread', 0):>6} "
+            f"{r.get('fixable', r['failed']):>4} "
             f"{r.get('refused', 0):>7} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
-            f"{r['signed']:>6}  {r['last']}{_empty_note(r)}"
+            f"{r['signed']:>6}  {r['last']}{_goal_note(r, days)}{_empty_note(r)}"
         )
     for h in pending:
         print(f"{h:{w}} {_base()._bar(0.0):>15} {dash}  not started")
@@ -152,7 +154,7 @@ def _blog_line(name: str, t: dict[str, Any]) -> str:
         f"({t['finished']} with nothing left"
         + (f", {t['nothing']} of them with nothing found" if t.get("nothing") else "")
         + f"), {t['ok']} pages read, "
-        f"{t['queued']} waiting, {t['failed']} failed"
+        f"{t.get('waiting', t['queued'])} waiting, {t['failed']} failed"
     )
 
 
@@ -206,6 +208,7 @@ def _no_longer_read(paths: HubPaths, rows: list[dict[str, Any]]) -> set[str]:
     for r in rows:
         if r["host"] in gone:
             r["dropped"], r["queued"] = r["queued"], 0
+            r["waiting"], r["waiting_reread"] = 0, 0
             r["known"] = r.get("done", 0)
             r["progress"] = 1.0
             r["last"] = "no longer read"
@@ -226,9 +229,10 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         return 1 if want else 0
     every = [r for v in groups.values() for r in v] + pubs
     w = min(50, max([30, *(len(r["host"]) for r in every)]))
+    days = _audit_days(paths)
     head = (
-        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
-        f"{'refused':>7}  last"
+        f"{'site':{w}} {'crawl':>15} {'goal':>6} {'pages':>5} {'queue':>5} "
+        f"{'reread':>6} {'fail':>4} {'refused':>7}  last"
     )
     sections = [
         (bs.GROUPS["ai"], groups["ai"]),
@@ -242,12 +246,13 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         print(f"{_base()._blog_line(name, bs.total(rs))}\n{head}")
         for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
             print(
-                f"{r['host']:{w}} {_done_cell(r):>15} "
+                f"{r['host']:{w}} {_done_cell(r):>15} {_goal_cell(r, days):>6} "
                 f"{r.get('indexed', r['ok']):>5} "
-                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+                f"{_waiting(r):>5} {r.get('waiting_reread', 0):>6} "
+                f"{r.get('fixable', r['failed']):>4} "
                 f"{r.get('refused', 0):>7}  "
                 f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
-                f"{_empty_note(r)}"
+                f"{_goal_note(r, days)}{_empty_note(r)}"
             )
         print()
     eng = bs.total(groups["engineering"] + pubs)
@@ -305,15 +310,22 @@ def _status_causes(r: dict[str, Any]) -> None:
 def _bar(share: float, width: int = 10) -> str:
     """'████░░░░░░  40%': how much of a site's known pages are handled."""
     full = min(width, max(0, round(share * width)))
-    return "█" * full + "░" * (width - full) + f" {round(share * 100):>3}%"
+    pct = round(share * 100)
+    if share < 1.0:  # 100% only when nothing waits (0.996 showed 100%)
+        full, pct = min(full, width - 1), min(pct, 99)
+    return "█" * full + "░" * (width - full) + f" {pct:>3}%"
 
 
 def _status_total(rows: list[dict[str, Any]]) -> None:
-    pages = sum(r.get("indexed", r["ok"]) for r in rows)
+    from workgraph.agents.study.siteindex import metrics
+
+    t = metrics.totals(rows)  # the one set of totals (doctor, brief, health)
+    pages = t["indexed"]
     offgoal = sum(r.get("offgoal", 0) for r in rows)
-    queued = sum(r["queued"] for r in rows)
-    failed = sum(r.get("fixable", r["failed"]) for r in rows)
-    finished = sum(1 for r in rows if r["queued"] == 0)
+    queued = sum(_waiting(r) for r in rows)
+    reread = sum(int(r.get("waiting_reread", 0) or 0) for r in rows)
+    failed = t["failed_fixable"]
+    finished = sum(1 for r in rows if _waiting(r) == 0)
     nothing = [r for r in rows if r.get("state") == _q().NOTHING]
     causes: dict[str, int] = {}
     gave: dict[str, int] = {}
@@ -335,6 +347,14 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
         f"\n{len(rows)} sites, {finished} with nothing left to read; "
         f"{pages} pages indexed, {queued} waiting, {failed} failed"
         + (f" ({why})" if why else "")
+        + (
+            f"; {reread} indexed pages queued for their weekly re-read"
+            if reread
+            else ""
+        )
+        + f"\ncrawl {round(100 * float(t['crawl_pct']))}% of known pages handled; "
+        f"goal {t['goal_pct']}% of known goal pages indexed "
+        f"({t['goal_indexed']} indexed, {t['goal_unread']} found and not read yet)"
         + (
             f"\n{len(nothing)} finished sites have nothing found (0 pages "
             f"indexed: {_nothing_kinds(nothing)}): not done, the reason is on "
@@ -362,8 +382,10 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
             if outcomes
             else ""
         )
-        + "\ndone = pages handled / (handled + waiting); "
-        "the queue grows as new links are found\n"
+        + "\ncrawl = pages handled / (handled + waiting), a re-read counts as "
+        "handled; goal = goal pages indexed / (indexed + goal pages found and "
+        "not read yet); queue = waiting, reread = indexed pages waiting for "
+        "their weekly re-read; the queue grows as new links are found\n"
         "one site's failures and what repairs them: "
         "workgraph agents study site status HOST"
     )
@@ -387,6 +409,45 @@ def _done_cell(r: dict[str, Any]) -> str:
     if r.get("state") == _q().NOTHING:
         return str(_q().NOTHING)
     return str(_base()._bar(r["progress"]))
+
+
+def _waiting(r: dict[str, Any]) -> int:
+    """The ``queue`` column: addresses waiting for a first read or a retry,
+    never re-reads (rows without the key: the old raw queue)."""
+    return int(r.get("waiting", r.get("queued", 0)) or 0)
+
+
+def _audit_days(paths: HubPaths) -> int:
+    try:
+        return int(cfgmod.load(paths).site_goal_audit_days)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 3
+
+
+def _goal_fresh(r: dict[str, Any], days: int) -> bool:
+    import datetime as dt
+
+    from workgraph import clock
+
+    day = str(r.get("goal_audit") or "")
+    since = (clock.today() - dt.timedelta(days=max(1, days))).isoformat()
+    return bool(day) and day > since
+
+
+def _goal_cell(r: dict[str, Any], days: int) -> str:
+    """The ``goal`` column: share of the site's known goal pages indexed,
+    or "-" when its goal pages were not audited in ``days`` days."""
+    if "goal_pct" not in r or not _goal_fresh(r, days):
+        return "-"
+    return f"{float(r['goal_pct']):.0f}%"
+
+
+def _goal_note(r: dict[str, Any], days: int) -> str:
+    """Why the goal column is "-", after the ``last`` column."""
+    if "goal_pct" not in r or _goal_fresh(r, days):
+        return ""
+    day = str(r.get("goal_audit") or "")
+    return f"  goal not audited since {day}" if day else "  goal not audited yet"
 
 
 def _empty_note(r: dict[str, Any]) -> str:

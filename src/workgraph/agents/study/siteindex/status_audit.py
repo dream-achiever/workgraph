@@ -65,6 +65,27 @@ def load(paths: HubPaths, today: dt.date | None = None) -> dict[str, Any]:
         "marks": {u: r for u, r in marks.items() if r.get("via") == audit.VIA},
         "picks": [p for p in picks.get("pages") or [] if p.get("url") not in marks],
         "today": today.isoformat(),
+        **_carried(paths, today),
+    }
+
+
+def _carried(paths: HubPaths, today: dt.date) -> dict[str, Any]:
+    """Each site's last goal audit (``audit_days.audited``), over every site
+    with an index: the goal % does not drop to the sites audited so far
+    today (168 of 479 on 2026-12-26)."""
+    from workgraph.agents.study.siteindex import audit_days, store
+
+    try:
+        from workgraph.agents.study import config as cfgmod
+
+        days = int(cfgmod.load(paths).site_goal_audit_days)
+    except (OSError, ValueError, AttributeError, TypeError):
+        days = audit_days.AUDIT_DAYS
+    seen = audit_days.audited(paths)
+    hosts = store.hosts(paths)
+    return {
+        "sites": seen,
+        "carried": audit_days.carried(seen, hosts, today, days) if seen else {},
     }
 
 
@@ -100,6 +121,17 @@ def lines(got: dict[str, Any]) -> list[str]:
             f"{complete_pct(pages, left)}% of known goal pages indexed, "
             f"{left} found and not read yet; {full} sites complete"
         )
+    ca = got.get("carried") or {}
+    if ca:
+        out.append(
+            f"  every site's last goal audit: {ca['fresh']} of {ca['sites']} sites "
+            f"audited in the last {ca['days']} days"
+            + (f", {ca['never']} never" if ca.get("never") else "")
+            + (f" (oldest {ca['oldest']})" if ca.get("oldest") else "")
+            + f"; {ca['pct']}% of known goal pages indexed over them "
+            f"({ca['pages']} indexed, {ca['unread']} not read yet)"
+        )
+    if pa:
         if pa.get("listed"):
             out.append(
                 f"  {pa['listed']} more listed addresses look like goal pages "
@@ -168,6 +200,9 @@ def host_lines(got: dict[str, Any], host: str) -> list[str]:
     """The audit lines for one indexed site (``site status HOST``)."""
     st, pa, un = got["state"], got["pages"], got["unread"]
     out: list[str] = []
+    last = (got.get("sites") or {}).get(host) or {}
+    if last:
+        out.append(f"  last goal audit: {last.get('day')}")
     r = (pa.get("hosts") or {}).get(host) or {}
     c = (pa.get("complete") or {}).get(host)
     if r or c:
