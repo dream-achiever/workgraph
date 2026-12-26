@@ -63,6 +63,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -451,14 +452,41 @@ def run(root: Path, *, dry_run: bool = False) -> str:
             if new_text != old_text:
                 path.write_text(new_text, encoding="utf-8")
                 touched.append(name)
-    git(root, "add", "--", *touched)
-    env = {**os.environ, "WORKGRAPH_BUMPING": "1", "GRAPHIFY_SKIP_HOOK": "1"}
-    subprocess.run(
-        ["git", "-C", str(root), "commit", "--amend", "--no-edit", "--no-verify"],
-        env=env, check=True, capture_output=True, text=True,
-    )  # fmt: skip
+    amend_only(root, touched)
     tag = tag_version(root, new, subject)
     return f"bumped {current} -> {new} ({kind}); tagged {tag}"
+
+
+def amend_only(root: Path, touched: list[str]) -> None:
+    """Amend HEAD with ``touched`` and nothing else. ``git commit --amend``
+    takes the whole index: files another session staged while the gate ran
+    (~10 s) went into the release commit (2026-12-25/26, several agent
+    sessions sharing one checkout). A private index built from HEAD holds
+    only the commit and the version files; the shared index gets the version
+    files too, so they do not show as staged changes afterwards."""
+    git_dir = Path(git(root, "rev-parse", "--absolute-git-dir").strip())
+    fd, name = tempfile.mkstemp(prefix="workgraph-bump-", suffix=".index", dir=git_dir)
+    os.close(fd)
+    private = Path(name)
+    env = {
+        **os.environ,
+        "GIT_INDEX_FILE": str(private),
+        "WORKGRAPH_BUMPING": "1",
+        "GRAPHIFY_SKIP_HOOK": "1",
+    }
+    try:
+        for args in (
+            ["read-tree", "HEAD"],
+            ["add", "--", *touched],
+            ["commit", "--amend", "--no-edit", "--no-verify", "--quiet"],
+        ):
+            subprocess.run(
+                ["git", "-C", str(root), *args],
+                env=env, check=True, capture_output=True, text=True,
+            )  # fmt: skip
+    finally:
+        private.unlink(missing_ok=True)
+    git(root, "add", "--", *touched)
 
 
 def main(argv: list[str] | None = None) -> int:
