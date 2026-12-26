@@ -124,9 +124,7 @@ def outcomes(con: sqlite3.Connection, where: Where = ALL) -> dict[str, int]:
     """Stored pages by status (every terminal outcome kind, ``ok`` included)."""
     sql = "SELECT status, COUNT(*) FROM pages"
     sql += f" WHERE {where[0]}" if where[0] else ""
-    return {
-        str(s): int(n) for s, n in con.execute(sql + " GROUP BY status", where[1])
-    }
+    return {str(s): int(n) for s, n in con.execute(sql + " GROUP BY status", where[1])}
 
 
 def outcomes_by_end(con: sqlite3.Connection) -> dict[str, int]:

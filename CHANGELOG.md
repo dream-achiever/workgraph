@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.3] - 2026-12-26
+
+- fix(siteindex): a Medium publication is counted by the site definitions, so its pages leave off-goal pages out
+- fix(siteindex): a site due for its goal audit is audited past the doctor's share, so every site gets one within site_goal_audit_days
+
 ## [0.191.2] - 2026-12-26
 
 - fix(siteindex): site status takes every count from the metrics row, with no formula of its own
