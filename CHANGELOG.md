@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.190.0] - 2026-12-26
+
+- feat(siteindex): check index invariants I1-I5 after each site run and in the doctor, and report them to health and the brief
+
 ## [0.189.3] - 2026-12-26
 
 - fix(siteindex): one definition per count, so status shows crawl, goal, queue and reread apart and the doctor counts like status

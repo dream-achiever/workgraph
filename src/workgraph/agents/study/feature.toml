@@ -41,6 +41,10 @@ name = "study.siteindex_query"
 entry = "workgraph.agents.study.siteindex.query"
 
 [[hooks]]
+name = "study.siteindex_invariants"
+entry = "workgraph.agents.study.siteindex.invariants"
+
+[[hooks]]
 name = "study.gate"
 entry = "workgraph.agents.study.gate"
 

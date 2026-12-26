@@ -332,7 +332,20 @@ def _study_items(paths: HubPaths) -> list[Item]:
         line = ""
     if line:
         items.append(Item("study", line, "workgraph agents study today"))
-    return items + _site_goal_items(paths)
+    return items + _site_goal_items(paths) + _site_total_items(paths)
+
+
+def _site_total_items(paths: HubPaths) -> list[Item]:
+    """The website index totals of the last ``site status`` or site doctor
+    snapshot: the same line ``health status study-sites`` shows."""
+    try:
+        inv = feature_hooks.load("study.siteindex_invariants")
+        line = inv.totals_line(paths)
+    except (OSError, ValueError, feature_hooks.MissingHook):
+        return []
+    if not line:
+        return []
+    return [Item("study", line, "workgraph agents study site status")]
 
 
 def _site_goal_items(paths: HubPaths) -> list[Item]:

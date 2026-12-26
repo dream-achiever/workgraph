@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Checks that catch broken index numbers on every run (Phase 0, 2026-12-26).
+
+Run after each site run (the sites read) and in the daily site doctor
+(every site, plus I5). Results go to ``siteindex/invariants.json``; the
+health check ``providers.site_invariants`` raises one issue per broken check
+and closes it once a fresh result has the check passing again.
+
+- I1 crawl_pct is 100% only when nothing waits (``metrics.crawl_pct``).
+- I2 the outcome counts add up to known, each one a ``lifecycle`` state.
+- I3 every indexed page carries the current goal version (``goal_ver``).
+- I4 no indexed goal page is an error page, a sign-in or paywall preview, or
+  a listing page (``pageaudit.error_page``/``walled``, ``score.listing_page``).
+- I5 status and doctor totals match on the same snapshot.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from collections.abc import Callable
+from typing import Any
+
+from workgraph import clock
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study.siteindex import lifecycle, metrics, store
+
+FILE = "invariants.json"
+SAMPLES = 3  # addresses kept per check and site
+CHECKS = {
+    "I1": "crawl 100% while pages still wait",
+    "I2": "outcome counts do not add up to known pages",
+    "I3": "indexed pages scored for an older goal version",
+    "I4": "indexed goal pages that are error, sign-in or listing pages",
+    "I5": "site status and site doctor totals differ on the same snapshot",
+}
+TOTAL_KEYS = ("sites", "indexed", "known", "handled", "waiting", "waiting_reread")
+
+
+def path(paths: HubPaths) -> Any:
+    return store.root(paths) / FILE
+
+
+def load(paths: HubPaths) -> dict[str, Any]:
+    from workgraph.state import read_json
+
+    try:
+        got = read_json(path(paths), default={})
+    except OSError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _save(paths: HubPaths, data: dict[str, Any]) -> None:
+    from workgraph.state import write_json_atomic
+
+    p = path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(p, data, indent=1)
+
+
+# ------------------------------------------------------------ one site
+def i1(m: dict[str, Any]) -> int:
+    """Pages waiting on a site whose crawl shows 100% (0 = holds)."""
+    return int(m["waiting"]) if float(m["crawl_pct"]) >= 1.0 else 0
+
+
+def i2(con: sqlite3.Connection) -> tuple[int, list[str]]:
+    """(gap, unknown states): stored pages by status plus queued-only
+    addresses minus known; statuses outside ``lifecycle.STATES``."""
+    by = metrics.outcomes(con)
+    only_queued = int(
+        con.execute(
+            "SELECT COUNT(*) FROM queue WHERE url NOT IN (SELECT url FROM pages)"
+        ).fetchone()[0]
+    )
+    gap = sum(by.values()) + only_queued - metrics.known(con)
+    odd = sorted(str(s) for s in by if s not in lifecycle.STATES)
+    return gap, odd
+
+
+def _indexed_where(strict: bool) -> str:
+    from workgraph.agents.study.siteindex import goal_index as gidx
+
+    return "status = 'ok'" + (f" AND NOT {gidx.OUT}" if strict else "")
+
+
+def i3(con: sqlite3.Connection, ver: str, strict: bool) -> tuple[int, list[str]]:
+    """Indexed pages whose ``goal_ver`` is not ``ver`` (none when no goals)."""
+    if not ver:
+        return 0, []
+    where = f"{_indexed_where(strict)} AND coalesce(goal_ver, '') != ?"
+    n = int(
+        con.execute(f"SELECT COUNT(*) FROM pages WHERE {where}", (ver,)).fetchone()[0]
+    )
+    urls = [
+        str(u)
+        for (u,) in con.execute(
+            f"SELECT url FROM pages WHERE {where} ORDER BY url LIMIT {SAMPLES}", (ver,)
+        )
+    ]
+    return n, urls
+
+
+def i4(con: sqlite3.Connection, strict: bool) -> tuple[int, list[str]]:
+    """Indexed goal pages that are an error page, a wall or a listing."""
+    from workgraph.agents.study.siteindex import pageaudit, score
+
+    bad: list[str] = []
+    rows = con.execute(
+        f"SELECT p.url, coalesce(p.title, ''), coalesce(p.text, '') FROM pages p "
+        f"WHERE {_indexed_where(strict).replace('status', 'p.status')} "
+        "AND coalesce(p.xcanon, '') = '' AND EXISTS (SELECT 1 FROM page_goal g "
+        "WHERE g.url = p.url AND g.content >= ?)",
+        (score.RELEVANT,),
+    )
+    for url, title, text in rows:
+        if (
+            pageaudit.error_page(title, text)
+            or pageaudit.walled(text)
+            or score.listing_page(url, title)
+        ):
+            bad.append(str(url))
+    return len(bad), bad[:SAMPLES]
+
+
+def site(
+    con: sqlite3.Connection, ver: str, strict: bool, i4_on: bool = True
+) -> dict[str, Any]:
+    """I1-I4 for one site: count per check (0 = holds) and sample addresses."""
+    m = metrics.row(con, strict)
+    gap, odd = i2(con)
+    n3, s3 = i3(con, ver, strict)
+    n4, s4 = i4(con, strict) if i4_on else (0, [])
+    out: dict[str, Any] = {
+        "I1": i1(m),
+        "I2": abs(gap) + len(odd),
+        "I3": n3,
+        "I4": n4,
+        "samples": {},
+    }
+    if odd:
+        out["samples"]["I2"] = odd
+    if s3:
+        out["samples"]["I3"] = s3
+    if s4:
+        out["samples"]["I4"] = s4
+    if out["I1"]:
+        out["samples"]["I1"] = [f"{m['waiting']} waiting at {m['crawl_pct']}"]
+    return out
+
+
+# ------------------------------------------------------------- totals
+def i5(status_rows: list[dict[str, Any]], snapshot: dict[str, Any]) -> list[str]:
+    """Totals that differ between the status rows and the doctor's saved
+    snapshot of them (``doctor/days/<day>.json``), as "key status!=doctor"."""
+    a = metrics.totals(status_rows)
+    b = metrics.totals(list(snapshot.values()))
+    return [f"{k} {a[k]}!={b[k]}" for k in TOTAL_KEYS if a[k] != b[k]]
+
+
+def goal_version(paths: HubPaths, cfg: Any) -> str:
+    """The current goal version, "" without goals (I3 then holds)."""
+    from workgraph.agents.study.siteindex import frontier
+    from workgraph.agents.study.siteindex import goal as goalmod
+
+    goals = frontier.for_run(paths, cfg) if cfg is not None else []
+    return goalmod.version(goals) if goals else ""
+
+
+def run(
+    paths: HubPaths,
+    cfg: Any,
+    hosts: list[str] | None = None,
+    *,
+    status_rows: list[dict[str, Any]] | None = None,
+    snapshot: dict[str, Any] | None = None,
+    log: Callable[[str], None] = lambda m: None,
+    ver: str | None = None,
+) -> dict[str, Any]:
+    """Check ``hosts`` (None = every site) and merge the result into
+    ``invariants.json``. With ``status_rows`` and ``snapshot`` (the doctor)
+    I5 is checked too and the saved totals are refreshed. Never raises for
+    one broken site (it is named under ``failed``)."""
+    from workgraph.agents.study.siteindex import goal_index as gidx
+
+    every = store.hosts(paths)
+    want = every if hosts is None else [h for h in hosts if h in set(every)]
+    ver = goal_version(paths, cfg) if ver is None else ver
+    strict = gidx.enabled(paths, cfg) if cfg is not None else gidx.enabled(paths)
+    data = load(paths)
+    sites = {h: v for h, v in (data.get("hosts") or {}).items() if h in set(every)}
+    now = clock.local().replace(microsecond=0).isoformat()
+    failed = []
+    for h in want:
+        try:
+            with store.connect(paths, h, create=False) as con:
+                got = site(con, ver, strict)
+        except sqlite3.Error as exc:
+            failed.append(f"{h} ({type(exc).__name__})")
+            continue
+        got["at"] = now
+        sites[h] = got
+    data.update(hosts=sites, ver=ver, checked=now, failed=failed)
+    if hosts is None:
+        data["full"] = now
+    if status_rows is not None and snapshot is not None:
+        diff = i5(status_rows, snapshot)
+        data["I5"] = {"diff": diff, "at": now}
+        data["totals"] = metrics.totals(status_rows)
+        data["totals_at"] = now
+    _save(paths, data)
+    red = broken(data)
+    if red:
+        log(
+            "site invariants broken: "
+            + "; ".join(f"{k} {CHECKS[k]}: {v['count']}" for k, v in red.items())
+        )
+    return data
+
+
+def after_snapshot(
+    paths: HubPaths, full: list[dict[str, Any]], saved: Any, log: Callable[[str], None]
+) -> dict[str, Any]:
+    """The daily site doctor's check: I1-I5 on every site, I5 against the
+    snapshot file just saved (``saved``). Never fails the doctor."""
+    from workgraph import report
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.state import read_json
+
+    try:
+        snap = read_json(saved, default={})
+        snap = snap if isinstance(snap, dict) else {}
+        cfg = cfgmod.load(paths)
+        return run(paths, cfg, None, status_rows=full, snapshot=snap, log=log)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        report.exception("study-sites", "site invariants", exc)
+        log(f"site doctor: invariants not checked ({type(exc).__name__}: {exc})")
+        return {}
+
+
+def broken(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Check -> {"count", "hosts", "samples"} for every broken check."""
+    out: dict[str, dict[str, Any]] = {}
+    for h, got in sorted((data.get("hosts") or {}).items()):
+        for k in ("I1", "I2", "I3", "I4"):
+            n = int(got.get(k) or 0)
+            if not n:
+                continue
+            e = out.setdefault(k, {"count": 0, "hosts": [], "samples": []})
+            e["count"] += n
+            e["hosts"].append(f"{h} ({n})")
+            e["samples"] += [f"{h}: {s}" for s in (got.get("samples") or {}).get(k, [])]
+    diff = (data.get("I5") or {}).get("diff") or []
+    if diff:
+        out["I5"] = {"count": len(diff), "hosts": [], "samples": list(diff)}
+    return out
+
+
+def fresh(data: dict[str, Any], now: dt.datetime, hours: int = 26) -> bool:
+    """A full check ran in the last ``hours`` hours (its result is the truth)."""
+    try:
+        at = dt.datetime.fromisoformat(str(data.get("full") or ""))
+    except ValueError:
+        return False
+    return now.replace(tzinfo=None) - at.replace(tzinfo=None) <= dt.timedelta(
+        hours=hours
+    )
+
+
+def totals_line(paths: HubPaths) -> str:
+    """The index totals of the last doctor or status snapshot, with its time."""
+    data = load(paths)
+    t = data.get("totals")
+    if not isinstance(t, dict) or not t:
+        return ""
+    return f"index ({str(data.get('totals_at') or '')[:16]}): {metrics.line(t)}"
+
+
+def remember_totals(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
+    """Save the totals of ``site status`` rows (brief and health read them)."""
+    data = load(paths)
+    data["totals"] = metrics.totals(rows)
+    data["totals_at"] = clock.local().replace(microsecond=0).isoformat()
+    _save(paths, data)

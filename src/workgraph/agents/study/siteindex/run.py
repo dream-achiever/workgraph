@@ -387,6 +387,7 @@ def run(
     from workgraph import featurelog
     from workgraph.agents.study.siteindex import budget
 
+    _check_invariants(paths, sorted(out.get("sites") or {}), goals, log)
     out["cards"] = 0
     if late := _upkeep_late(paths):
         # the crawl used the run's time: upkeep and cards are resumable and
@@ -419,6 +420,32 @@ def run(
         with budget.timed(paths, "list"):
             siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
+
+
+INVARIANT_SECONDS = 15  # floor for the post-run checks (budget learns the rest)
+
+
+def _check_invariants(paths: HubPaths, hosts: list[str], goals: Any, log: Log) -> None:
+    """I1-I4 (``siteindex_invariants``) on the sites this run read; waits
+    for the next run when the run's time is short. Never fails a run."""
+    from workgraph import featurelog
+    from workgraph.agents.study.siteindex import budget, invariants
+    from workgraph.agents.study.siteindex import goal as goalmod
+
+    if not hosts:
+        return
+    if late := budget.late(
+        paths, "invariants", INVARIANT_SECONDS, _left(), STOP_MARGIN
+    ):
+        log(f"site invariants wait for the next run: {late}")
+        return
+    try:
+        with budget.timed(paths, "invariants"), featurelog.span("invariants"):
+            ver = goalmod.version(goals) if goals else ""
+            invariants.run(paths, None, hosts, log=log, ver=ver)
+    except Exception as exc:  # c) the checks never fail a run: record it
+        _report.exception("study-sites", "site invariants", exc)
+        log(f"site invariants not checked: {type(exc).__name__}: {exc}")
 
 
 def _now() -> float:

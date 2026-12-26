@@ -41,6 +41,8 @@ class Row:
     deferred_at: dt.datetime | None = None  # ... and when it was
     found: list[Found] = field(default_factory=list)
     state: str = "ok"
+    # one line of what the feature holds (providers.SUMMARY), "" = none
+    summary: str = ""
 
 
 @dataclass
@@ -226,9 +228,12 @@ def build(
         [f for r in rows.values() for f in r.found],
         now,
         ok_runs=ok_runs(runs, hand),
-        live=LIVE if hub_at else set(),
+        live=(LIVE if hub_at else set()) | providers.live_checks(paths),
         passes=passes(checks),
     )
+    for name, summary in providers.summaries(paths).items():
+        if name in rows:
+            rows[name].summary = summary
     for e in ledger.values():  # a hub area whose findings are all gone
         if hub_at and e.name in LIVE and e.feature not in rows:
             rows[e.feature] = Row(e.feature, schedule="agents doctor")
@@ -480,6 +485,8 @@ def render_feature(st: Status, name: str) -> str:
         + (f", mostly {row.skip}" if row.skip else "")
         + f"); last ok {_when(row.last_ok)}; last failure {_when(row.last_bad)}",
     ]
+    if row.summary:
+        out.append(f"  {row.summary}")
     if row.deferred:
         out.append(f"  {_deferral(row)}")
     found = sorted(row.found, key=lambda f: (ORDER[st.state(f)], -f.last.timestamp()))

@@ -263,6 +263,79 @@ def sites_nothing_found(paths: HubPaths, since: dt.date) -> list[Found]:
     return out
 
 
+INVARIANT = "site-invariant"
+INVARIANT_WHY = (
+    "A count of the website index broke one of its own rules "
+    "(siteindex_invariants, checked after each site run and by the daily site "
+    "doctor). I1 crawl 100% with pages waiting; I2 outcomes not adding up to "
+    "known pages; I3 indexed pages scored for an older goal version (the "
+    "daily goal audit rescores a site); I4 an error, sign-in or listing page "
+    "kept as an indexed goal page; I5 site status and site doctor totals "
+    "differ. The issue closes by itself once a fresh daily check passes."
+)
+
+
+def site_invariants(paths: HubPaths, since: dt.date) -> list[Found]:
+    """One issue per broken index invariant (I1-I5), from the last check's
+    ``siteindex/invariants.json``; :func:`live_checks` closes it once the
+    daily check passes again."""
+    inv = feature_hooks.load("study.siteindex_invariants")
+    data = inv.load(paths)
+    if not data:
+        return []
+    try:
+        at = dt.datetime.fromisoformat(str(data.get("checked") or ""))
+    except ValueError:
+        at = clock.local().replace(tzinfo=None)
+    at = at.replace(tzinfo=None)
+    out = []
+    for check, got in sorted(inv.broken(data).items()):
+        hosts = ", ".join(got["hosts"][:8]) + (
+            f" and {len(got['hosts']) - 8} more" if len(got["hosts"]) > 8 else ""
+        )
+        out.append(
+            Found(
+                "study-sites",
+                INVARIANT,
+                f"{check} {inv.CHECKS[check]}: {got['count']}",
+                int(got["count"]),
+                at,
+                at,
+                (hosts + "; " if hosts else "")
+                + "e.g. "
+                + "; ".join(got["samples"][:3])
+                + "; check now: `workgraph agents study site doctor`",
+                INVARIANT_WHY,
+                sig=f"site invariant {check}",
+            )
+        )
+    return out
+
+
+def live_checks(paths: HubPaths) -> set[str]:
+    """Issue names whose last check is the whole truth now, so a missing
+    finding closes the issue (``issues._verify`` ``live``): the index
+    invariants once a full check ran within a day."""
+    try:
+        inv = feature_hooks.load("study.siteindex_invariants")
+        data = inv.load(paths)
+        return {INVARIANT} if inv.fresh(data, clock.local()) else set()
+    except (OSError, ValueError, feature_hooks.MissingHook):
+        return set()
+
+
+def summaries(paths: HubPaths) -> dict[str, str]:
+    """Feature -> one line of what it holds (``health status FEATURE``)."""
+    out: dict[str, str] = {}
+    try:
+        line = feature_hooks.load("study.siteindex_invariants").totals_line(paths)
+    except (OSError, ValueError, feature_hooks.MissingHook):
+        line = ""
+    if line:
+        out["study-sites"] = line
+    return out
+
+
 def talks(paths: HubPaths, since: dt.date) -> list[Found]:
     talks_mod = feature_hooks.load("study.talks")
 
@@ -680,6 +753,7 @@ def pack_gate(paths: HubPaths, _since: dt.date) -> list[Found]:
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     site_pages,
     sites_nothing_found,
+    site_invariants,
     talks,
     lead_sources,
     dead_boards,

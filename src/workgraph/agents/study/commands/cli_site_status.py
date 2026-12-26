@@ -85,6 +85,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         print(f"{h:{w}} {'-':>15} {dash}  {why}")
     _base()._status_total(rows)
     if not want:
+        _remember_totals(paths, rows)
         _base()._blog_summary(rows, paths)
     if pending:
         print(
@@ -409,6 +410,17 @@ def _done_cell(r: dict[str, Any]) -> str:
     if r.get("state") == _q().NOTHING:
         return str(_q().NOTHING)
     return str(_base()._bar(r["progress"]))
+
+
+def _remember_totals(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
+    """The totals just shown, saved for the brief and ``health status``
+    (``siteindex_invariants.remember_totals``). Status never fails on it."""
+    from workgraph.agents.study.siteindex import invariants
+
+    try:
+        invariants.remember_totals(paths, rows)
+    except OSError as exc:
+        report.exception("study-sites", "remember status totals", exc)
 
 
 def _waiting(r: dict[str, Any]) -> int:

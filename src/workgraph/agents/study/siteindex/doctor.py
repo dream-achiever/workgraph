@@ -379,6 +379,9 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
 
     full = query.status(paths)
     rows = snapshot(paths, day, full)
+    from workgraph.agents.study.siteindex import invariants
+
+    invariants.after_snapshot(paths, full, folder(paths) / "days" / f"{day}.json", log)
     past = history(paths, day, STUCK_DAYS - 1)
     hosts = stuck(rows, past)
     pushed = push_stuck(paths, hosts, state, today)

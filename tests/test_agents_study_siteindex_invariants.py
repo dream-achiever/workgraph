@@ -1,0 +1,178 @@
+"""Index invariants I1-I5 (siteindex_invariants, Phase 0, 2026-12-26): each
+breaks on a fixture database, holds on a clean one, reaches health as one
+issue per check, and closes once a fresh check passes again."""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex import invariants as inv
+from workgraph.agents.study.siteindex import metrics
+
+H = "inv.example.org"
+B = f"https://{H}"
+LONG = "a real lesson about sharding and replication " * 60
+VER = "v-now"
+
+
+def _page(con: Any, path: str, *, title: str = "Sharding", text: str = LONG,
+          ver: str = VER, goal: float = 0.9) -> str:  # fmt: skip
+    url = f"{B}{path}"
+    store.save_page(
+        con,
+        {"url": url, "title": title, "text": text, "status": "ok", "depth": 1,
+         "fetched": "2026-12-20", "kind": "page"},
+    )  # fmt: skip
+    con.execute("UPDATE pages SET goal_ver=?, content=? WHERE url=?", (ver, goal, url))
+    con.execute(
+        "INSERT OR REPLACE INTO page_goal(url, goal, content, hub, why) "
+        "VALUES (?, 'g', ?, 0, '')",
+        (url, goal),
+    )
+    return url
+
+
+def _clean(paths: HubPaths) -> None:
+    with store.connect(paths, H) as con:
+        _page(con, "/a")
+        _page(con, "/b")
+        store.enqueue(con, f"{B}/a", 1, 0.3, "refresh")
+
+
+def _check(paths: HubPaths) -> dict[str, Any]:
+    with store.connect(paths, H, create=False) as con:
+        return inv.site(con, VER, strict=False)
+
+
+def test_a_clean_site_holds_every_check(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    got = _check(paths)
+    assert {k: got[k] for k in ("I1", "I2", "I3", "I4")} == dict.fromkeys(
+        ("I1", "I2", "I3", "I4"), 0
+    )
+
+
+def test_i1_breaks_when_crawl_is_100_with_pages_waiting() -> None:
+    assert inv.i1({"waiting": 4, "crawl_pct": 1.0}) == 4
+    assert inv.i1({"waiting": 4, "crawl_pct": 0.999}) == 0
+    # metrics never gives 100% with pages waiting
+    assert metrics.crawl_pct(2000, 2001, 1) == 0.999
+
+
+def test_i2_breaks_on_a_status_outside_the_lifecycle(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    with store.connect(paths, H) as con:
+        con.execute(f"UPDATE pages SET status='weird' WHERE url='{B}/b'")
+        gap, odd = inv.i2(con)
+    assert gap == 0 and odd == ["weird"]
+    assert _check(paths)["I2"] == 1
+
+
+def test_i3_breaks_on_a_page_scored_for_an_older_goal(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    with store.connect(paths, H) as con:
+        _page(con, "/old", ver="v-before")
+    got = _check(paths)
+    assert got["I3"] == 1 and got["samples"]["I3"] == [f"{B}/old"]
+    with store.connect(paths, H, create=False) as con:
+        assert inv.site(con, "", strict=False)["I3"] == 0  # no goals: holds
+
+
+def test_i4_breaks_on_error_wall_and_listing_goal_pages(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    with store.connect(paths, H) as con:
+        _page(con, "/gone", title="404 Not Found")
+        _page(con, "/tag/sharding", title="Sharding")
+        _page(con, "/low", title="404 Not Found", goal=0.1)  # not a goal page
+    got = _check(paths)
+    assert got["I4"] == 2
+    assert set(got["samples"]["I4"]) == {f"{B}/gone", f"{B}/tag/sharding"}
+
+
+def test_i5_breaks_when_doctor_totals_differ_from_status() -> None:
+    rows = [{"host": H, "indexed": 2, "ok": 3, "known": 3, "done": 3,
+             "handled": 3, "waiting": 0, "waiting_reread": 1, "queued": 1}]  # fmt: skip
+    same = {H: dict(rows[0])}
+    assert inv.i5(rows, same) == []
+    old = {H: {"ok": 3, "queued": 1, "known": 3, "done": 3}}  # ok, not indexed
+    assert "indexed 2!=3" in inv.i5(rows, old)
+
+
+def test_the_doctor_checks_every_site_and_saves_totals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_doctor as doctor
+
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    monkeypatch.setattr(inv, "goal_version", lambda *a: VER)
+    doctor.daily(paths, {}, dt.date(2026, 12, 26), lambda m: None)
+    data = inv.load(paths)
+    assert data["hosts"][H]["I1"] == 0 and data["I5"]["diff"] == []
+    assert data["totals"]["indexed"] == 2 and data["full"]
+    assert inv.broken(data) == {}
+    assert "2 pages indexed" in inv.totals_line(paths)
+
+
+def test_health_raises_one_issue_per_broken_check_and_closes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph import clock
+    from workgraph.agents.health import issues, providers
+
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    with store.connect(paths, H) as con:
+        _page(con, "/old", ver="v-before")
+    inv.run(paths, None, None, ver=VER)
+    found = providers.site_invariants(paths, dt.date(2026, 12, 20))
+    assert [f.text for f in found] == [
+        "I3 indexed pages scored for an older goal version: 1"
+    ]
+    assert providers.live_checks(paths) == {providers.INVARIANT}
+    ledger: dict[str, Any] = {}
+    now = clock.local().replace(tzinfo=None)
+    issues.update(ledger, found, now, live=providers.live_checks(paths))
+    (e,) = ledger.values()
+    assert e.state in issues.ACTIVE
+    with store.connect(paths, H) as con:  # the audit rescored the page
+        con.execute("UPDATE pages SET goal_ver=?", (VER,))
+    inv.run(paths, None, None, ver=VER)
+    again = providers.site_invariants(paths, dt.date(2026, 12, 20))
+    assert again == []
+    issues.update(ledger, again, now, live=providers.live_checks(paths))
+    assert e.state not in issues.ACTIVE and "gone from the check" in e.closed_by
+
+
+def test_a_check_of_some_sites_only_does_not_close_issues(tmp_path: Path) -> None:
+    from workgraph.agents.health import providers
+
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    inv.run(paths, None, [H], ver=VER)  # a site run: not the whole truth
+    assert providers.live_checks(paths) == set()
+
+
+def test_brief_and_health_show_the_status_totals(tmp_path: Path) -> None:
+    from workgraph.agents.brief import facts
+    from workgraph.agents.health import providers
+    from workgraph.agents.study import siteindex_query as query
+
+    paths = HubPaths(tmp_path)
+    _clean(paths)
+    rows = query.status(paths)
+    inv.remember_totals(paths, rows)
+    line = metrics.line(metrics.totals(rows))
+    items = facts._site_total_items(paths)
+    assert len(items) == 1 and line in items[0].text
+    assert line in providers.summaries(paths)["study-sites"]
