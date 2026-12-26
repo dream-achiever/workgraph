@@ -24,6 +24,9 @@ site was cut to its posts; nothing read them again when the scope widened.
 from __future__ import annotations
 
 import sqlite3
+import time
+import urllib.error
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
@@ -106,6 +109,95 @@ def run(
             f"): {len(moved)} out-of-scope pages queued again"
         )
     return len(moved)
+
+
+def find_sections(
+    con: sqlite3.Connection,
+    site: dict[str, Any],
+    get: Callable[[str], bytes],
+    day: str,
+    log: Log = lambda m: None,
+    deadline: float = 0.0,
+    fr: Any = None,
+) -> int:
+    """A company site whose guessed ``/blog`` gave nothing: its post sections
+    from its own sitemap, their posts queued. How many were queued.
+
+    ``with_roots`` needs a stored sitemap, which only a site once read whole
+    has: an index built from scratch had no evidence and ended at the dead
+    guess (mistral.ai, artificialanalysis.ai: 1 page ``gone``, 2026-12-26).
+    Nothing is asked when a page is indexed, post roots are known or you chose
+    the paths. ``site`` gets the roots (the crawl's scope checks read it); the
+    posts are kept in meta ``sitemap``, so later crawls know them too. Only
+    pages robots.txt allows are queued."""
+    if (
+        not site.get("company_posts")
+        or site.get("triaged")
+        or site.get("post_roots")
+        or con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone()
+    ):
+        return 0
+    from workgraph import report
+    from workgraph.agents.study.feeds import UA
+    from workgraph.agents.study.learnsites import sites
+    from workgraph.agents.study.siteindex import company_posts
+    from workgraph.agents.study.siteindex.company_blogs import under
+    from workgraph.agents.study.siteindex.seed import SITEMAP_MAX
+
+    robots, maps = sites._robots(site["url"], get)
+    found: dict[str, str] = {}
+    roots: tuple[str, ...] = ()
+    for m in maps[:3]:
+        if deadline and time.monotonic() >= deadline:
+            break
+        try:
+            found.update(
+                sites.sitemap_urls(get(m), get, limit=SITEMAP_MAX, deadline=deadline)
+            )
+        except Exception as exc:
+            report.exception(
+                "study-sites", "find_sections", exc, expected=report.READ_ERRORS
+            )
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+            continue
+        if roots := company_posts.evidence_roots(found, site["host"]):
+            break  # the maps after it are mostly translations
+    if not roots:
+        return 0
+    posts = {
+        norm_url(u): mod
+        for u, mod in found.items()
+        if under(urllib.parse.urlsplit(u).path, roots)
+    }
+    # the original of each post, not its translations (/es/articles/...)
+    plain = {
+        u: mod
+        for u, mod in posts.items()
+        if urllib.parse.urlsplit(u).path.startswith(roots)
+    }
+    posts = plain or posts
+    store.set_meta(con, "sitemap", (store.get_meta(con, "sitemap", {}) or {}) | posts)
+    site["post_roots"] = roots
+    n = run(con, site, day, log)
+    for root in roots:  # the listing: its weekly re-read finds new posts
+        u = norm_url(urllib.parse.urljoin(site["url"], root.rstrip("/")))
+        if robots.can_fetch(UA, u) and store.page(con, u) is None:
+            store.enqueue(con, u, 0, PRIO, "home")
+            n += 1
+    for u in posts:
+        if not robots.can_fetch(UA, u):
+            continue
+        if fr is not None:  # queued when it fits a goal
+            n += int(fr.offer(con, u, "", "sitemap", 1))
+        elif store.page(con, u) is None:
+            store.enqueue(con, u, 1, 1.0, "sitemap")
+            n += 1
+    log(
+        f"{site['host']}: the guessed blog page holds nothing; posts found under "
+        f"{', '.join(roots)} in its sitemap ({len(posts)} listed, {n} queued)"
+    )
+    return n
 
 
 def undo(con: sqlite3.Connection, day: str) -> int:

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.191.14] - 2026-12-26
+
+- fix(siteindex): find a company site's posts in its sitemap when the guessed blog page is dead
+
 ## [0.191.13] - 2026-12-26
 
 - fix(siteindex): a site added after the day's goal audit is audited the same day

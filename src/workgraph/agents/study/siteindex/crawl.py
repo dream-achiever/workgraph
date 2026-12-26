@@ -472,6 +472,7 @@ def crawl(
         offline = outage.Outage()
         burst = outage.Burst()
         medium = MediumFeeds(get)  # Medium blogs' public feeds, once per run
+        looked = False
         while more() and time.monotonic() < deadline:
             if cap is not None and total >= cap:
                 got["stopped"] = f"budget {cap} reached"
@@ -480,6 +481,13 @@ def crawl(
                 got["stopped"] = why
                 break
             batch = store.pop(con, 1)
+            if not batch and not looked:  # a company site's dead /blog guess
+                looked = True
+                if n := rescope.find_sections(
+                    con, site, get, today.isoformat(), log, deadline, fr
+                ):
+                    got["queued"] += n
+                    continue
             if not batch:
                 got["stopped"] = (
                     "queue empty"
