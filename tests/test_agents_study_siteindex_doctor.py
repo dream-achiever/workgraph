@@ -298,3 +298,38 @@ def test_site_doctor_command_stops_at_the_scheduled_steps_time_limit(
     cli_site_doctor.run(args, paths, SimpleNamespace())
     left = got[1] - time.monotonic()
     assert 900 - srun.STOP_MARGIN - 5 < left <= 900 - srun.STOP_MARGIN + 1
+
+
+def test_a_doctor_run_while_another_holds_the_lock_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """G6 (2026-12-26): a scheduled doctor that started at 09:55 on the old
+    release rewrote latest.md and state.json at 10:05, after a hand run had
+    finished (day back to 2026-12-25). One doctor at a time: a run that
+    finds the lock held logs one line, writes nothing and returns the saved
+    state."""
+    from workgraph.state import locked
+
+    paths = HubPaths(home=tmp_path)
+    _meaning_site(paths)
+    g = gm.from_text("sd", "consensus")
+    monkeypatch.setattr(frontier, "for_run", lambda paths, cfg, today=None: [g])
+    no_model = lambda paths, m: (None, "", "outside the model hours")  # noqa: E731
+    folder = doctor.folder(paths)
+    folder.mkdir(parents=True)
+    saved = {"day": "2026-12-25", "stuck": []}
+    (folder / "state.json").write_text(json.dumps(saved))
+    (folder / "latest.md").write_text("# the hand run's report\n")
+    logs: list[str] = []
+    with locked(folder / "run", timeout=0):
+        state = doctor.run(
+            paths, _cfg(), DAY, logs.append, embedder=no_model, force=True
+        )
+    assert json.loads((folder / "state.json").read_text()) == saved
+    assert (folder / "latest.md").read_text() == "# the hand run's report\n"
+    assert not (folder / "days").exists() and state == saved
+    assert sum("another site doctor run" in m for m in logs) == 1
+    # free again: the next run does its work
+    state = doctor.run(paths, _cfg(), DAY, logs.append, embedder=no_model)
+    assert state["day"] == DAY.isoformat()
+    assert (folder / "latest.md").read_text() != "# the hand run's report\n"

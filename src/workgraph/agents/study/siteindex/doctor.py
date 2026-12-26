@@ -526,31 +526,43 @@ def run(
     ``deadline`` (``time.monotonic()``, the scheduled job's time): the goal
     page audit stops there and goes on next run; the day counts as done
     only once it has audited every site, and the meaning part waits for a
-    run with time left. Without it all runs in one go (``site doctor``)."""
+    run with time left. Without it all runs in one go (``site doctor``).
+    One run at a time (``doctor/run.lock``): a run that finds it held writes
+    nothing and returns the saved state (a late scheduled run rewrote a hand
+    run's report and state.json with the day before, 2026-12-26 10:05)."""
+    import contextlib
     import time
+
+    from workgraph import featurelog
+    from workgraph.state import locked
 
     today = today or clock.today()
     p = folder(paths) / "state.json"
-    state: dict[str, Any] = dict(_read(p, {}))
-    due = force or state.get("day") != today.isoformat()
-    from workgraph import featurelog
-
-    with featurelog.span("site-doctor", due=due):
-        if due:
-            with featurelog.span("goal-audit"):
-                audited = goal_audit(paths, cfg, state, today, log, deadline)
-            if audited:
-                with featurelog.span("daily"):
-                    daily(paths, state, today, log)
-                with featurelog.span("random-audit"):
-                    random_picks(paths, cfg, today, log)
-        if deadline is None or time.monotonic() < deadline:
-            with featurelog.span("meaning"):
-                meaning(paths, cfg, state, log, embedder)
-    _write(p, state)
-    late = deadline is not None and time.monotonic() >= deadline
-    report(paths, state, progress=not late)
-    return state
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(locked(folder(paths) / "run", timeout=0))
+        except TimeoutError as exc:
+            log("site doctor: another site doctor run holds the lock; skipped")
+            _report.exception("study-sites", "site doctor run lock held", exc)
+            return dict(_read(p, {}))
+        state: dict[str, Any] = dict(_read(p, {}))
+        due = force or state.get("day") != today.isoformat()
+        with featurelog.span("site-doctor", due=due):
+            if due:
+                with featurelog.span("goal-audit"):
+                    audited = goal_audit(paths, cfg, state, today, log, deadline)
+                if audited:
+                    with featurelog.span("daily"):
+                        daily(paths, state, today, log)
+                    with featurelog.span("random-audit"):
+                        random_picks(paths, cfg, today, log)
+            if deadline is None or time.monotonic() < deadline:
+                with featurelog.span("meaning"):
+                    meaning(paths, cfg, state, log, embedder)
+        _write(p, state)
+        late = deadline is not None and time.monotonic() >= deadline
+        report(paths, state, progress=not late)
+        return state
 
 
 def random_picks(paths: HubPaths, cfg: Any, today: dt.date, log: Log) -> int:
