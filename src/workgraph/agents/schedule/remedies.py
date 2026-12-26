@@ -169,7 +169,12 @@ BUILTIN: list[dict[str, object]] = [
         "name": "false-offline",
         "match": [
             r"re:(?s)(?:\boffline\b|network down).*?(?:\bpushed\)|: read [1-9])",
-            r"re:(?s)(?:\bpushed\)|: read [1-9]).*?(?:\boffline\b|network down)",
+            # pages read, then "offline": a false outage only when the run's
+            # own internet probe did not fail in between ("the internet is
+            # down" follows ``outage.internet_up`` saying no): a connection
+            # lost mid-run is a real outage (study-sites 2026-12-22/26)
+            r"re:(?s)(?:\bpushed\)|: read [1-9])"
+            r"(?:(?!the internet is down).)*?(?:\boffline\b|network down)",
         ],
         "remedy": "The run said the network was down while the same run read "
         "pages or pushed to git: one unreachable site was taken for an "

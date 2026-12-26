@@ -120,9 +120,13 @@ def root(paths: HubPaths) -> Path:
 _SAFE = re.compile(r"[^a-z0-9.-]+")
 
 
+def folder_name(host: str) -> str:
+    """The index folder name of ``host`` (``www.`` dropped, unsafe chars -)."""
+    return _SAFE.sub("-", host.lower().removeprefix("www.")).strip(".-") or "site"
+
+
 def folder(paths: HubPaths, host: str) -> Path:
-    name = _SAFE.sub("-", host.lower().removeprefix("www.")).strip(".-") or "site"
-    return root(paths) / name
+    return root(paths) / folder_name(host)
 
 
 def db_path(paths: HubPaths, host: str) -> Path:

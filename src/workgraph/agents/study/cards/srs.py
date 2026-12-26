@@ -265,8 +265,8 @@ def question(packs: Path, key: str) -> dict[str, Any] | None:
         return None
     qs = [q for q in data.get("questions") or [] if isinstance(q, dict)]
     i = int(n) - 1
-    if not 0 <= i < len(qs):
-        return None
+    if not 0 <= i < len(qs) or qs[i].get("retired"):
+        return None  # a retired card: its site was dropped (siteindex.practice)
     return {
         "key": key,
         "concept": str(

@@ -183,7 +183,14 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
         blocklist as siteindex_blocklist,
     )
     from workgraph.agents.study.siteindex import companies, company_posts
+    from workgraph.agents.study.siteindex.never import never
 
+    # a never-indexed host must not come back renamed: the alive check saw the
+    # link shortener buff.ly "move" to buffer.com (and bit.ly to bitly.com,
+    # i.imgur.com to imgur.com), so the never check below, made on the new
+    # name, let a social-media SaaS into the index and the sign-in queue
+    # (2026-12-26)
+    out = [s for s in out if not never(s["host"])]
     out = siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
     # company and career websites give way to the engineering blog; a blog
     # the alive check found gone is left out too (it is checked: blog_hosts)
@@ -203,8 +210,6 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     gone = {h for h, v in siteindex_alive.load(paths).items()
             if v.get("state") in siteindex_alive.GONE}  # fmt: skip
     bad = siteindex_blocklist.load(paths)  # malware/phishing, even unchecked
-    from workgraph.agents.study.siteindex.never import never
-
     return [
         s for s in swapped
         if s["host"] not in gone and not siteindex_blocklist.listed(s["host"], bad)

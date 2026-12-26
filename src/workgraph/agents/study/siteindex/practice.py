@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,63 @@ def cards(
         srs.save(paths, state)
     _write(progress_path(paths), prog)
     return added
+
+
+def _card_host(card: dict[str, Any]) -> str:
+    """The index folder name of the site a card came from ("" when unknown)."""
+    from urllib.parse import urlsplit
+
+    host = urlsplit(str(card.get("source") or "")).hostname or ""
+    return store.folder_name(host) if host else ""
+
+
+def retire(paths: HubPaths, hosts: Iterable[str]) -> int:
+    """Take the cards of dropped sites out of review; returns how many.
+
+    Card n must stay card n (its review key is ``deck:sites#n``), so a card
+    is replaced in place by an empty ``retired`` card, which review skips
+    (``srs.question``), and its review state goes. The sites' carded marks
+    go too, so a site indexed again (``--undo``) gets fresh cards."""
+    from workgraph.agents.study.cards import srs
+
+    names = {store.folder_name(h) for h in hosts}
+    names.discard("")
+    if not names:
+        return 0
+    deck = _read(deck_path(paths))
+    qs = deck.get("questions")
+    if not isinstance(qs, list):
+        return 0
+    gone: list[int] = []
+    for i, q in enumerate(qs):
+        if isinstance(q, dict) and not q.get("retired") and _card_host(q) in names:
+            qs[i] = {"q": "", "retired": _card_host(q), "day": q.get("day", "")}
+            gone.append(i + 1)
+    if gone:
+        _write(deck_path(paths), deck)
+        state = srs.load(paths)
+        for n in gone:
+            state["items"].pop(srs.item_id(DECK_KEY, n), None)
+        srs.save(paths, state)
+    prog = progress(paths)
+    carded = prog["carded"]
+    keep = {
+        k: v
+        for k, v in carded.items()
+        if store.folder_name(k.removeprefix("star|").split("|", 1)[0]) not in names
+    }
+    seen = prog.get("star_seen")
+    seen_keep = (
+        {h: d for h, d in seen.items() if store.folder_name(h) not in names}
+        if isinstance(seen, dict)
+        else seen
+    )
+    if len(keep) != len(carded) or seen_keep != seen:
+        prog["carded"] = keep
+        if isinstance(seen, dict):
+            prog["star_seen"] = seen_keep
+        _write(progress_path(paths), prog)
+    return len(gone)
 
 
 def _courses(paths: HubPaths) -> list[dict[str, Any]]:

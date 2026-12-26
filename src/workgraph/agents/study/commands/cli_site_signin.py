@@ -365,6 +365,7 @@ def _auto_signin(
     got = out["sites"]
     if not got:
         return 0
+    sjob.remember(paths, got, clock.today())  # the job's back-off sees it
     ok = [h for h, r in got.items() if r == "signed"]
     print(f"signed in to {len(ok)} of {len(got)} sites (study browser profile)")
     hints = {

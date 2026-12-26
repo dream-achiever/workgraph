@@ -289,6 +289,31 @@ def topics_path(paths: HubPaths) -> Path:
     return store.root(paths) / "topics.json"
 
 
+def forget_topics(paths: HubPaths, hosts: list[str]) -> int:
+    """Drop dropped sites from ``topics.json``; returns topics left empty."""
+    from workgraph import state as _state
+
+    p = topics_path(paths)
+    data = _state.read_json(p, default={})
+    if not isinstance(data, dict) or not data:
+        return 0
+    names = {store.folder_name(h) for h in hosts} | set(hosts)
+    changed, emptied = False, 0
+    for t in list(data):
+        v = data[t]
+        if not isinstance(v, dict) or not names & set(v):
+            continue
+        for h in names:
+            v.pop(h, None)
+        changed = True
+        if not v:
+            del data[t]
+            emptied += 1
+    if changed:
+        write_text_atomic(p, json.dumps(data, sort_keys=True))
+    return emptied
+
+
 def _global_topics(paths: HubPaths, host: str, con: sqlite3.Connection) -> None:
     """``topic -> {host: pages}``: the same topic across all your sites."""
     p = topics_path(paths)

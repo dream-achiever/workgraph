@@ -333,9 +333,21 @@ class Advisor:
             return _row(
                 host, OFF, f"the review rules flag it: {_heading(key)}", "rules"
             )
-        if not walls and host not in self.kept and fetch_home:
+        # a wall on a product site guards its app, not lessons: buffer.com's 4
+        # walls were integration pages, and the walls once skipped this check,
+        # so a social-media SaaS read "fits your goal" and got an automatic
+        # sign-in (2026-12-26). No site with walls that teaches was flagged
+        # (12 of 12 kept: algomaster, bytebytego, deeplearning.ai ...). The
+        # same for "signed in with another account": barnesandnoble.com, a
+        # bookstore two blogs linked a book on, was next (1 of 2 flagged)
+        other = facts.get("account") == "other"
+        if (
+            host not in self.kept
+            and fetch_home
+            and (walls or other or not facts.get("ok"))
+        ):
             title, _, raw = home_page(host, self.fetch)
-            if raw and is_vendor(title, raw) and not facts.get("ok"):
+            if raw and is_vendor(title, raw):
                 return _row(host, OFF, _vendor_why(raw), "sales", title=title)
         signed = self.is_signed(host)
         if signed and facts.get("account") != "other":
@@ -613,8 +625,11 @@ def daily(
     data = load(paths)
     live = set(queue) | set(mine)
     # a site that left the queue and your sign-ins, unless you asked about it
+    # or the sign-in step judged it (``signin_job.on_goal``: ``todo``)
     rows: dict[str, Any] = {
-        h: r for h, r in data["hosts"].items() if h in live or r.get("asked")
+        h: r
+        for h, r in data["hosts"].items()
+        if h in live or r.get("asked") or r.get("todo")
     }
     judged = fetched = 0
     stopped = ""

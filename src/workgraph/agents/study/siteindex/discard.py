@@ -61,7 +61,18 @@ def discard(
             shutil.move(str(folder), str(target))
         else:
             shutil.rmtree(folder)
+    if out:
+        _forget(paths, list(out))
     return out
+
+
+def _forget(paths: HubPaths, hosts: list[str]) -> None:
+    """What other stores kept from the dropped sites: their topics in
+    ``topics.json`` and their review cards (deck ``sites``)."""
+    from workgraph.agents.study.siteindex import graph, practice
+
+    graph.forget_topics(paths, hosts)
+    practice.retire(paths, hosts)
 
 
 def summary(gone: dict[str, int]) -> str:

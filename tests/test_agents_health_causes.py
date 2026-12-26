@@ -123,3 +123,31 @@ def test_the_error_line_is_never_a_markdown_fence_or_blank_punctuation() -> None
     assert causes._evidence(tail) == "CodeKB: NOT_REACHABLE /spaces 401 (sign in again)"
     assert causes._evidence("```\n") == "(no output kept)"
     assert causes._evidence("all good\n") == "all good"  # unchanged
+
+
+def _false_offline(tmp_path: Path, text: str) -> bool:
+    found = remedies.match_all(HubPaths(tmp_path), text)
+    return any(r.name == "false-offline" for r in found)
+
+
+def test_connection_lost_mid_run_is_not_a_false_offline(tmp_path: Path) -> None:
+    # study-sites 2026-12-26 05:33: pages read, then the run's own internet
+    # probe failed ("the internet is down"), then "still offline"
+    real_drop = (
+        "site citusdata.com: read 33, skipped 0, failed 0\n"
+        "site index: the internet is down; waiting for it\n"
+        "site index: still offline; the next run goes on from here\n"
+    )
+    assert not _false_offline(tmp_path, real_drop)
+
+
+def test_offline_said_without_a_failed_probe_is_still_false_offline(
+    tmp_path: Path,
+) -> None:
+    one_site = "site a.org: read 3, skipped 0\nsite b.org: network down\n"
+    assert _false_offline(tmp_path, one_site)
+    read_after = (
+        "site index: still offline; the next run goes on from here\n"
+        "site c.org: read 4, skipped 0\n"
+    )
+    assert _false_offline(tmp_path, read_after)

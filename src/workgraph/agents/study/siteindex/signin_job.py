@@ -193,11 +193,40 @@ def with_todo(
     return list(dict.fromkeys([*queued, *(r["host"] for r in more)]))
 
 
-def on_goal(paths: HubPaths, hosts: list[str], log: Log = lambda m: None) -> list[str]:
+def on_goal(
+    paths: HubPaths,
+    hosts: list[str],
+    log: Log = lambda m: None,
+    *,
+    end: float | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
+    advisor: Any = None,
+) -> list[str]:
     """``hosts`` without the ones the sign-in advice found off your goal on
-    firm evidence (``signin_advice.off_goal``): no sign-in is spent there."""
+    firm evidence (``signin_advice.off_goal``): no sign-in is spent there.
+
+    A host the advice has no fresh answer for is judged first (until ``end``):
+    the daily advice covers the queue and your signed-in sites only, so the
+    sites `with_todo` adds (another account, a wall) went unjudged and a
+    bookstore got an automatic sign-in (barnesandnoble.com, 2026-12-26)."""
     from workgraph.agents.study.siteindex import signin_advice as advice
 
+    data = advice.load(paths)
+    today = clock.today()
+    new = [h for h in hosts if advice.due(data["hosts"].get(h), today)]
+    judged = 0
+    for h in new:
+        if end is not None and monotonic() >= end:
+            break
+        advisor = advisor or advice.Advisor(paths)
+        old = data["hosts"].get(h) or {}
+        row = advisor.advise(h) | {"day": today.isoformat(), "todo": True}
+        data["hosts"][h] = {
+            k: old[k] for k in ("queue", "signed", "asked") if k in old
+        } | row
+        judged += 1
+    if judged:
+        advice.save(paths, data)
     off = advice.off_goal(paths)
     left_out = [h for h in hosts if h in off]
     if left_out:
@@ -241,6 +270,25 @@ def record_auto(state: dict[str, Any], results: dict[str, str]) -> None:
             entry["fails"] = int(entry.get("fails") or 0) + 1
         elif r in ("signed", "paid"):
             entry.pop("fails", None)
+
+
+def remember(paths: HubPaths, results: dict[str, str], today: dt.date) -> None:
+    """Save a `study site signin --auto` run in the job's state, as the job
+    saves its own: tried today, failures counted for the back-off, signed
+    today. Before, a hand run left no trace, so the job tried the same site
+    again within the hour and a site that failed by hand never backed off
+    (buffer.com, 2026-12-26)."""
+    if not results:
+        return
+    day = today.isoformat()
+    state = _load(paths)
+    for h, r in results.items():
+        entry = state.setdefault(h, {})
+        entry["auto"] = day
+        if r == "signed":
+            entry["signed"] = day
+    record_auto(state, results)
+    _save(paths, state)
 
 
 def _run_hidden(
@@ -352,7 +400,9 @@ def step(
 
         sites = crawl.candidates(paths)
         hosts = with_todo(paths, sites, hosts, end, monotonic, log)
-    hosts = on_goal(paths, hosts, log)
+    # judging new sites leaves time for one automatic sign-in
+    judge_end = None if end is None else end - START_S - WAIT_S
+    hosts = on_goal(paths, hosts, log, end=judge_end, monotonic=monotonic)
     picked = si.choices(paths)
     by_host = {s["host"]: s for s in sites}
     todo = [

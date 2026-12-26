@@ -329,7 +329,7 @@ def run(
         deadline += min(PLAN_SECONDS, time.monotonic() - planning)
         chosen = _new_bookmarks_first(paths, chosen, today, log)
         if skip_done and len(chosen) > 1:
-            chosen = _first_pass_slot(paths, chosen, log)
+            chosen = _first_pass_slot(paths, chosen, log, _skipped(paths))
         slot_used = False
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
         picked = signin.choices(paths) if signin_first else {}
@@ -438,21 +438,49 @@ def _remember_renders(con: Any, renderer: Any, host: str, log: Log) -> None:
     siteindex_render.store_counts(con, renderer, host, log)
 
 
+def _skipped(paths: HubPaths) -> frozenset[str]:
+    """Hosts you chose to skip (``study site signin --skip``); empty when the
+    choices cannot be read."""
+    try:
+        return frozenset(h for h, c in signin.choices(paths).items() if c == "skip")
+    except (OSError, ValueError):
+        return frozenset()
+
+
+def _goal_chosen(s: dict[str, Any]) -> bool:
+    """A site a seed pack names or an AI/product company's posts: chosen for
+    the goal, not only bookmarked."""
+    return bool(s.get("packs") or s.get("company_posts"))
+
+
 def _first_pass_slot(
-    paths: HubPaths, chosen: list[dict[str, Any]], log: Log
+    paths: HubPaths,
+    chosen: list[dict[str, Any]],
+    log: Log,
+    skipped: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The first ``NEW_SLOT_TRIES`` never-indexed sites of the plan go
     first, marked ``slot``: the first of them that is read gets
     ``NEW_SLOT_S`` (its first pass), the others are passed over this run.
     Indexed sites keep their order after them. Unchanged when the run
-    already starts with a never-indexed site or none is left."""
+    already starts with a never-indexed site or none is left.
+
+    ``skipped`` hosts (your skip choice) never take a try: the crawl passes
+    them over, so before 2026-12-26 three skipped sites (stackoverflow.com,
+    atoz.amazon ...) took every run's tries and no new site was read for a
+    day. Sites chosen for the goal (a seed pack, a company's posts) take the
+    tries before sites that are only bookmarked; plan order otherwise."""
     have = set(store.hosts(paths))
 
     def fresh(s: dict[str, Any]) -> bool:
         return store.folder(paths, s["host"]).name not in have
 
-    new = [s for s in chosen if fresh(s)][:NEW_SLOT_TRIES]
-    if not new or fresh(chosen[0]):
+    def new_site(s: dict[str, Any]) -> bool:
+        return fresh(s) and s["host"] not in skipped
+
+    pool = [s for s in chosen if new_site(s)]
+    new = sorted(pool, key=lambda s: not _goal_chosen(s))[:NEW_SLOT_TRIES]
+    if not new or new_site(chosen[0]):
         return chosen
     for s in new:
         s["slot"] = True

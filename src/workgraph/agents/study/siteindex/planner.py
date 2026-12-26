@@ -117,17 +117,26 @@ def _read(con: sqlite3.Connection) -> int:
 
 def _stale(con: sqlite3.Connection, today: dt.date) -> bool:
     """Unread pages wait and the site's last run is ``STALE_DAYS`` old, or
-    goal pages the daily audit queued to read again wait (``pageaudit``)."""
-    from workgraph.agents.study.siteindex import pageaudit
+    goal pages the daily audit queued to read again wait (``pageaudit``), or
+    the site has nothing queued and its last run is ``refresh.EVERY`` days
+    old: its weekly re-read (new posts on listings, a blog's widened post
+    roots) is queued only inside its own run. Before 2026-12-26 such a site
+    sank to the end of the plan and never ran again: 24 finished sites had
+    no run for 9-14 days, heroku/coinbase/monzo/databricks/discord kept
+    their blog listings and none of the posts."""
+    from workgraph.agents.study.siteindex import pageaudit, refresh
 
     if pageaudit.waiting(con):
         return True
     day = str((store.get_meta(con, "last_run") or {}).get("day") or "")
     try:
-        old = (today - dt.date.fromisoformat(day[:10])).days >= STALE_DAYS
+        age = (today - dt.date.fromisoformat(day[:10])).days
     except ValueError:
         return False  # never run by the job: the NEW_SITE value decides
-    return old and con.execute("SELECT 1 FROM queue LIMIT 1").fetchone() is not None
+    queued = con.execute("SELECT 1 FROM queue LIMIT 1").fetchone() is not None
+    if queued:
+        return age >= STALE_DAYS
+    return age >= refresh.EVERY
 
 
 def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float, float]:
