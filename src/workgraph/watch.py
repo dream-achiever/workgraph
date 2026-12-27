@@ -21,6 +21,7 @@ from workgraph.events import Event, EventBus
 from workgraph.framework import build_container, resolve_data_dir
 from workgraph.instance import InstanceLock
 from workgraph.ipc import PROTOCOL_VERSION, IpcServer, ipc_path_for
+from workgraph.jobs.recovery import requeue_interrupted
 from workgraph.log import get_logger
 from workgraph.platform import Platform, get_platform
 from workgraph.plugins import PluginManager
@@ -63,6 +64,7 @@ class WatchApp:
     poll_interval_seconds: float = 0.25
     _stop: threading.Event = field(default_factory=threading.Event)
     _started: bool = False
+    _stop_signal: int | None = None
     _lock: InstanceLock | None = None
     _ipc: IpcServer | None = None
     # Cheap periodic checks run between pool polls; each throttles itself and
@@ -118,6 +120,8 @@ class WatchApp:
                         report.exception("watch", "run")
                         logger.debug("side tick failed", exc_info=True)
                 self._stop.wait(timeout=self.poll_interval_seconds)
+            if self._stop_signal is not None:
+                logger.info("received signal %s; shutting down", self._stop_signal)
         finally:
             self.shutdown()
         return 0
@@ -207,6 +211,11 @@ class WatchApp:
             self._lock = lock
         if self._ipc is not None:
             return
+        requeued = requeue_interrupted(self.database)
+        if requeued:
+            logger.warning(
+                "%d job(s) were interrupted by the last stop; queued again", requeued
+            )
         server = IpcServer(socket_path=ipc_path_for(self.data_dir))
 
         def _ping(_req: dict[str, Any]) -> dict[str, Any]:
@@ -306,7 +315,9 @@ class WatchApp:
 
     def _install_signal_handlers(self) -> None:
         def _handler(signum: int, _frame: object) -> None:
-            logger.info("received signal %s; shutting down", signum)
+            # No logging here: the signal can arrive while the main thread is
+            # inside a log write, which raises "reentrant call".
+            self._stop_signal = signum
             self.request_stop()
 
         signal.signal(signal.SIGINT, _handler)

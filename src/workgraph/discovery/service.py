@@ -194,6 +194,15 @@ class DiscoveryService:
                     logger.exception(
                         "scheduler signal failed for discovered repo=%s", repo.id
                     )
+            elif prior.status is RepoStatus.MISSING:
+                # Back at its old path (cloned again, volume mounted again):
+                # nothing watched it meanwhile, so its index may be old or gone.
+                try:
+                    self.work.signal(repo.id, reason="returned")
+                except Exception:
+                    logger.exception(
+                        "scheduler signal failed for returned repo=%s", repo.id
+                    )
             self._ensure_watch(repo.id, repo.git_dir)
 
         logger.info(

@@ -235,7 +235,8 @@ flowchart TD
 ```
 
 **Watch path:** each registered row watches **its** `git_dir`
-(`…/worktrees/<name>/` for linked trees). `HEAD` / `refs/**` are primary
+(`…/worktrees/<name>/` for linked trees). `HEAD`, `refs/**` and `logs/HEAD` (the
+only one a commit in a linked tree touches, ADR-0114) are primary
 triggers; `index` is observe-only (ADR-0017).
 
 **Shared-store caveat (expected):** creating a new ref under a worktree updates

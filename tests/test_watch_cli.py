@@ -288,7 +288,9 @@ def test_cmd_daemon_uninstall_proceeds_with_confirm_when_state_exists(
         lambda **kwargs: (calls.append(kwargs), (True, []))[1],
     )
 
-    rc = main(["daemon", "uninstall", "--confirm"])
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{tmp_path / "data"}"\n')
+    rc = main(["daemon", "uninstall", "--confirm", "--config", str(cfg)])
 
     assert rc == 0
     assert len(calls) == 1

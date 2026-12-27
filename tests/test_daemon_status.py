@@ -193,7 +193,8 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     config = ConfigManager().load_file(config_path)
-    plat = get_platform()
+    # logs under the test's folder, not in the real daemon's log
+    plat = PosixPlatform("darwin", env={"HOME": str(support)})
     unrelated = tmp_path / "unrelated"
     unrelated.mkdir()
 
@@ -301,7 +302,28 @@ def test_cli_setup_installs_and_starts_daemon_idempotently(tmp_path: Path) -> No
     )
     unrelated = tmp_path / "unrelated"
     unrelated.mkdir()
-    env = {**os.environ, "WORKGRAPH_LAUNCH_AGENT_LABEL": TEST_LABEL}
+    # `setup` starts the update agent at once. Launchd must get a program that
+    # never runs a real `workgraph update` (it upgraded this machine's tools and
+    # started a reindex) nor writes the real daemon's log (`--background`).
+    stub = support / "bin" / "workgraph"
+    stub.parent.mkdir()
+    stub.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = update ] && exit 0\n'
+        "for a do shift; "
+        '[ "$a" = --background ] || set -- "$@" "$a"; done\n'
+        f'exec "{sys.executable}" -m workgraph "$@"\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{stub.parent}:{os.environ['PATH']}",
+        "WORKGRAPH_LAUNCH_AGENT_LABEL": TEST_LABEL,
+        # the label the cleanup below removes; the suite's own override stayed
+        # loaded and ran a real `workgraph update`
+        "WORKGRAPH_UPDATE_LAUNCH_AGENT_LABEL": f"{TEST_LABEL}.update",
+    }
 
     def run_setup() -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -620,7 +642,8 @@ def test_daemon_survives_tool_self_update_r28_shape(
     )
     config_path.write_text(config_text, encoding="utf-8")
     config = ConfigManager().load_file(config_path)
-    plat = get_platform()
+    # logs under the test's folder, not in the real daemon's log
+    plat = PosixPlatform("darwin", env={"HOME": str(support)})
 
     try:
         install_launch_agent(

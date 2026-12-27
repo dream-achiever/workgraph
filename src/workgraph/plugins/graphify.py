@@ -75,6 +75,13 @@ def has_graphify_index(repo_path: Path) -> bool:
     return (repo_path / GRAPHIFY_OUT_DIR / GRAPHIFY_GRAPH_JSON).is_file()
 
 
+def is_nothing_to_index(result: PluginResult) -> bool:
+    """True when graphify exited non-zero only because the repo has no code
+    files (a new or docs-only repo): there is nothing to index, not a fault."""
+    text = f"{result.stdout}\n{result.stderr}".lower()
+    return result.exit_code == 1 and "no code files found" in text
+
+
 def should_skip_graphify_update(
     *,
     indexed: bool,
@@ -311,6 +318,14 @@ class GraphifyPlugin:
                         "warning": "git HEAD unavailable; sync SHA not recorded",
                     },
                 )
+        elif is_nothing_to_index(result):
+            result = replace(
+                result,
+                ok=True,
+                error=None,
+                outcome=OUTCOME_SKIPPED,
+                detail={**result.detail, "reason": "no_code_files"},
+            )
         else:
             result = replace(result, outcome=OUTCOME_FAILED)
         self._publish_finished(result)

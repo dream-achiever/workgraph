@@ -36,7 +36,7 @@ from workgraph.daemon import (
 )
 from workgraph.instance import lock_path_for
 from workgraph.ipc import ipc_path_for
-from workgraph.platform import PosixPlatform, get_platform
+from workgraph.platform import PosixPlatform
 
 pytestmark = [
     pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only"),
@@ -48,6 +48,9 @@ pytestmark = [
 ]
 
 _E2E_DATA_DIRNAME = "workgraph-lifecycle-e2e"
+# Never the production label: this file once moved the developer's real plist
+# aside and back, and a killed or concurrent run lost it for good (ADR-0114).
+LABEL = f"{LAUNCH_AGENT_LABEL}.test-lifecycle-e2e"
 
 
 def _real_home() -> Path:
@@ -56,7 +59,7 @@ def _real_home() -> Path:
 
 def _launchctl_print() -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["launchctl", "print", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
+        ["launchctl", "print", f"gui/{os.getuid()}/{LABEL}"],
         capture_output=True,
         text=True,
         check=False,
@@ -67,18 +70,16 @@ def _bootout() -> None:
     """Unload the job and wait until launchd says it is gone.
 
     ``launchctl bootout`` returns before the unload finishes under load. Not
-    waiting made the next "not loaded" assertion flaky, and made the
-    teardown's re-bootstrap of the developer's real daemon fail, leaving it
-    unloaded after the suite.
+    waiting made the next "not loaded" assertion flaky.
     """
     subprocess.run(
-        ["launchctl", "bootout", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
+        ["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"],
         check=False,
         capture_output=True,
         text=True,
     )
     deadline = time.monotonic() + 15.0
-    while launch_agent_loaded() and time.monotonic() < deadline:
+    while launch_agent_loaded(label=LABEL) and time.monotonic() < deadline:
         time.sleep(0.2)
 
 
@@ -93,11 +94,13 @@ def _wait_status(
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
-        last = probe_status(data_dir, config_path=config_path, home=home)
+        last = probe_status(data_dir, config_path=config_path, home=home, label=LABEL)
         if want_running:
             if last.state == DaemonState.RUNNING and last.responsive:
                 return last
-        elif last.state == DaemonState.NOT_RUNNING and not launch_agent_loaded():
+        elif last.state == DaemonState.NOT_RUNNING and not launch_agent_loaded(
+            label=LABEL
+        ):
             return last
         time.sleep(0.2)
     assert last is not None
@@ -108,24 +111,15 @@ def _wait_status(
         )
     raise AssertionError(
         f"timed out waiting for stopped daemon: state={last.state} "
-        f"loaded={launch_agent_loaded()} detail={last.detail}"
+        f"loaded={launch_agent_loaded(label=LABEL)} detail={last.detail}"
     )
 
 
 @pytest.fixture
 def isolated_agent(tmp_path: Path) -> Iterator[dict[str, Any]]:
-    """Swap the real LaunchAgent for a test one; restore afterward."""
+    """A LaunchAgent under this file's own label, removed afterward."""
     home = _real_home()
-    real_plist = plist_path(home)
-    backup = home / "Library" / "LaunchAgents" / f".{LAUNCH_AGENT_LABEL}.plist.bak-e2e"
-    had_real = real_plist.is_file()
-    was_loaded = launch_agent_loaded()
-
-    _bootout()
-    if had_real:
-        if backup.is_file():
-            backup.unlink()
-        real_plist.replace(backup)
+    _bootout()  # left by a killed run
 
     root = tmp_path / "src"
     make_git_repo(root / "app")
@@ -148,7 +142,8 @@ def isolated_agent(tmp_path: Path) -> Iterator[dict[str, Any]]:
         encoding="utf-8",
     )
     config = ConfigManager().load_file(config_path)
-    plat = get_platform()
+    # its logs go under the test's folder, not into the real daemon's log
+    plat = PosixPlatform("darwin", env={"HOME": str(support)})
 
     try:
         yield {
@@ -161,27 +156,9 @@ def isolated_agent(tmp_path: Path) -> Iterator[dict[str, Any]]:
         }
     finally:
         _bootout()
-        uninstall_launch_agent(home=home, unload=True)
+        uninstall_launch_agent(home=home, unload=True, label=LABEL)
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)
-        if backup.is_file():
-            backup.replace(real_plist)
-            if was_loaded:
-                for _attempt in range(5):  # retry while launchd settles
-                    subprocess.run(
-                        [
-                            "launchctl",
-                            "bootstrap",
-                            f"gui/{os.getuid()}",
-                            str(real_plist),
-                        ],
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                    )
-                    if launch_agent_loaded():
-                        break
-                    time.sleep(1.0)
 
 
 def test_install_does_not_start(isolated_agent: dict[str, Any]) -> None:
@@ -197,12 +174,13 @@ def test_install_does_not_start(isolated_agent: dict[str, Any]) -> None:
         platform=plat,
         home=home,
         load=False,
+        label=LABEL,
     )
-    assert dest == plist_path(home)
+    assert dest == plist_path(home, label=LABEL)
     assert dest.is_file()
     time.sleep(0.5)
-    assert not launch_agent_loaded()
-    status = probe_status(data_dir, config_path=config_path, home=home)
+    assert not launch_agent_loaded(label=LABEL)
+    status = probe_status(data_dir, config_path=config_path, home=home, label=LABEL)
     assert status.state == DaemonState.NOT_RUNNING
     assert status.installed is True
     assert status.loaded is False
@@ -222,11 +200,12 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         platform=plat,
         home=home,
         load=False,
+        label=LABEL,
     )
-    assert not launch_agent_loaded()
+    assert not launch_agent_loaded(label=LABEL)
 
     for cycle in range(3):
-        start_daemon(home=home)
+        start_daemon(home=home, label=LABEL)
         running = _wait_status(
             data_dir,
             config_path=config_path,
@@ -235,7 +214,7 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         )
         assert running.state == DaemonState.RUNNING, (
             f"cycle {cycle}: {running.detail}; "
-            f"err_log={(home / 'Library' / 'Logs' / 'workgraph' / 'watch.err.log')}"
+            f"err_log={plat.default_paths().log_dir / 'watch.err.log'}"
         )
         assert running.responsive is True
         assert running.pid is not None
@@ -249,7 +228,7 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         assert "state = running" in printed.stdout
         assert f"pid = {running.pid}" in printed.stdout
 
-        stop_daemon(data_dir, home=home, settle_seconds=8.0)
+        stop_daemon(data_dir, home=home, settle_seconds=8.0, label=LABEL)
         stopped = _wait_status(
             data_dir,
             config_path=config_path,
@@ -265,10 +244,10 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         assert not lock_path_for(data_dir).exists()
 
         time.sleep(1.5)
-        assert not launch_agent_loaded()
+        assert not launch_agent_loaded(label=LABEL)
         reprinted = _launchctl_print()
         assert reprinted.returncode != 0 or "state = running" not in reprinted.stdout
-        after = probe_status(data_dir, config_path=config_path, home=home)
+        after = probe_status(data_dir, config_path=config_path, home=home, label=LABEL)
         assert after.state == DaemonState.NOT_RUNNING
         assert after.pid is None
 

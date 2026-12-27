@@ -64,6 +64,12 @@ class RepoSyncHandler:
         if job.kind != JOB_KIND_REPO_SYNC:
             raise RuntimeError(f"RepoSyncHandler cannot handle kind {job.kind!r}")
         path = self._resolve_path(job)
+        if not path.is_dir():
+            # Deleted between the signal and the sync (a tool's temporary clone
+            # lives for seconds): nothing to index, not a failure to retry.
+            # Discovery marks the repo missing and signals it if it returns.
+            logger.info("SYNC_SKIPPED job=%s path=%s reason=path_missing", job.id, path)
+            return
         enabled = self.plugins.list_plugins(enabled_only=True)
         logger.info(
             "SYNC_STARTED job=%s path=%s plugins=%s",

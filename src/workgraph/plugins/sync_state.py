@@ -7,6 +7,11 @@ last_seen_at), which track watcher observation — not confirmed plugin sync.
 Keys use the same FS fingerprint as :func:`fingerprint_git_dir` when a git
 dir is resolvable, so a repo move/rename that RepoStore adopts by fingerprint
 does not orphan the sync SHA (Decision 020).
+
+The fingerprint is ``device:inode`` and macOS gives a volume another device
+number after a restart. The SQLite store therefore also accepts a row with the
+same inode and another device; without that, every repo was updated again after
+every restart (ADR-0114).
 """
 
 from __future__ import annotations
@@ -49,12 +54,15 @@ class SqlitePluginSyncStateStore:
         self._db = database
 
     def get_last_synced_sha(self, repo_path: Path, plugin: str) -> str | None:
+        key = _identity_key(repo_path)
         rows = self._db.fetchall(
             """
             SELECT last_synced_sha FROM plugin_sync_state
-            WHERE repo_key = ? AND plugin = ?
+            WHERE (repo_key = ? OR repo_key LIKE ?) AND plugin = ?
+            ORDER BY updated_at DESC, rowid DESC
+            LIMIT 1
             """,
-            (_identity_key(repo_path), plugin),
+            (key, _any_device(key), plugin),
         )
         if not rows:
             return None
@@ -62,6 +70,12 @@ class SqlitePluginSyncStateStore:
 
     def set_last_synced_sha(self, repo_path: Path, plugin: str, sha: str) -> None:
         now = utcnow_iso()
+        key = _identity_key(repo_path)
+        self._db.execute(
+            "DELETE FROM plugin_sync_state "
+            "WHERE repo_key LIKE ? AND repo_key != ? AND plugin = ?",
+            (_any_device(key), key, plugin),
+        )
         self._db.execute(
             """
             INSERT INTO plugin_sync_state (
@@ -72,8 +86,14 @@ class SqlitePluginSyncStateStore:
                 last_synced_sha = excluded.last_synced_sha,
                 updated_at = excluded.updated_at
             """,
-            (_identity_key(repo_path), plugin, sha, now),
+            (key, plugin, sha, now),
         )
+
+
+def _any_device(key: str) -> str:
+    """LIKE pattern for ``key``'s inode on any device number. A ``path:`` key
+    has no device: the pattern then matches nothing."""
+    return f"fp:%:{key.rpartition(':')[2]}" if key.startswith("fp:") else ""
 
 
 def _identity_key(repo_path: Path) -> str:

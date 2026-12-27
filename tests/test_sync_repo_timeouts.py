@@ -66,6 +66,8 @@ class _Job:
 def test_handler_passes_timeout_only_for_matching_repo(tmp_path: Path) -> None:
     big = (tmp_path / "big").resolve()
     small = (tmp_path / "small").resolve()
+    big.mkdir()
+    small.mkdir()
     plugins = _Plugins()
     cfg = SyncConfig(repo_timeouts=((big, 2400.0),))
     handler = RepoSyncHandler(plugins=plugins, timeout_for=cfg.timeout_for)  # type: ignore[arg-type]

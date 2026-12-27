@@ -98,14 +98,19 @@ class _GitDirEventHandler:
             and getattr(event, "event_type", "") == "modified"
         ):
             return
-        src = getattr(event, "src_path", None)
-        if not src:
-            return
-        path = Path(str(src))
+        # Git updates a ref by renaming ``X.lock`` to ``X``: the path that
+        # changed is the rename's destination (ADR-0114).
+        for attr in ("src_path", "dest_path"):
+            raw = getattr(event, attr, None)
+            if raw and self._dispatch_path(Path(str(raw)), event):
+                return
+
+    def _dispatch_path(self, path: Path, event: Any) -> bool:
+        """Report ``path`` when it is a primary trigger; True when it was."""
         try:
             rel = path.relative_to(self._git_dir).as_posix()
         except ValueError:
-            return
+            return False
         logger.debug(
             "WATCH_EVENT repo=%s path=%s event=%s",
             self._repo_id,
@@ -113,17 +118,19 @@ class _GitDirEventHandler:
             getattr(event, "event_type", "?"),
         )
         # Primary triggers only — observe-only paths (e.g. index) are dropped.
-        if is_watched_git_relative(rel):
-            logger.info("GIT_EVENT repo=%s path=%s", self._repo_id, rel)
-            try:
-                self._callback(self._repo_id, rel)
-            except Exception:
-                # Never let a callback exception kill the Observer thread.
-                logger.exception(
-                    "git change callback failed repo=%s path=%s",
-                    self._repo_id,
-                    rel,
-                )
+        if not is_watched_git_relative(rel):
+            return False
+        logger.info("GIT_EVENT repo=%s path=%s", self._repo_id, rel)
+        try:
+            self._callback(self._repo_id, rel)
+        except Exception:
+            # Never let a callback exception kill the Observer thread.
+            logger.exception(
+                "git change callback failed repo=%s path=%s",
+                self._repo_id,
+                rel,
+            )
+        return True
 
 
 class WatchdogGitStateWatch:

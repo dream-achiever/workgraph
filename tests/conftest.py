@@ -138,12 +138,51 @@ def _never_touch_real_launch_agents_or_install(
     LaunchAgent. Tests that stubbed only the watch daemon's removal deleted
     the developer's real ``com.workgraph.update`` on every run. Tests get an
     isolated label (a test that sets its own env var still wins) and never
-    read this machine's uv install receipt."""
+    read this machine's uv install receipt. The watch daemon has its own
+    isolated label for the same reason: its real plist was lost on 2026-11-22
+    and no repo was indexed for five weeks (ADR-0114)."""
+    monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.pytest")
     monkeypatch.setenv(
         "WORKGRAPH_UPDATE_LAUNCH_AGENT_LABEL", "com.workgraph.update.pytest"
     )
     receipt = tmp_path_factory.mktemp("no-uv-receipt") / "uv-receipt.toml"
     monkeypatch.setenv("WORKGRAPH_UV_RECEIPT", str(receipt))
+
+
+@pytest.fixture(autouse=True)
+def _launchd_tests_never_write_the_real_daemon_log(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--background`` adds a log file at one fixed place per user. Daemons
+    started by tests wrote more than half of it and rotated the real daemon's
+    lines away, so why it stopped could not be read any more (ADR-0114)."""
+    if request.node.get_closest_marker("launchd") is None:
+        return
+    from workgraph import daemon
+
+    real = daemon.watch_program_argv
+    monkeypatch.setattr(
+        daemon,
+        "watch_program_argv",
+        lambda config_path: [a for a in real(config_path) if a != "--background"],
+    )
+
+
+@pytest.fixture(autouse=True)
+def _never_back_up_the_real_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that stubbed ``uninstall_daemon`` but not the backup before it
+    copied the developer's real database on every run (405 copies, 3.7 GB)."""
+    import workgraph.__main__ as wg
+    from workgraph.platform import get_platform
+
+    real_dir = get_platform().default_paths().data_dir
+    real_backup = wg.backup_database
+
+    def guarded(data_dir: Path, **kw: float | None) -> Path | None:
+        assert data_dir != real_dir, "a test must not back up the real database"
+        return real_backup(data_dir, **kw)
+
+    monkeypatch.setattr(wg, "backup_database", guarded)
 
 
 @pytest.fixture(autouse=True)

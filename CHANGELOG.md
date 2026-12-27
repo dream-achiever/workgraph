@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.2] - 2026-12-27
+
+- fix(watch): index every repo after every git operation again
+
 ## [0.192.1] - 2026-12-26
 
 - fix(siteindex): name core topics in the goals and keep coach-booking and policy pages out

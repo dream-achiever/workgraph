@@ -188,6 +188,36 @@ def _note_development_copy() -> None:
               "updates it (run `deactivate` to use it in this shell)")  # fmt: skip
 
 
+def _restore_watch_agent(config: AppConfig, config_path: Path | None) -> None:
+    """Install the watch LaunchAgent again when only it is gone (ADR-0114).
+
+    `workgraph setup` installs the watch and the update agent together and
+    `workgraph uninstall` removes both, so the update agent without the watch
+    agent means its plist was lost. Nothing indexed any repo from then on, and
+    nothing said so. `workgraph stop` keeps the plist, so a daemon stopped on
+    purpose stays stopped. Best-effort: never fails the update."""
+    base = _base()
+    label = base._daemon_label()
+    if (
+        base.get_platform().name != "darwin"
+        or base.launch_agent_installed(label=label)
+        or not base.launch_agent_installed(label=base._update_daemon_label())
+    ):
+        return
+    try:
+        if config_path is None:
+            config, config_path = base.provision_daemon_config(
+                None, platform=base.get_platform()
+            )
+        base.install_launch_agent(config, config_path=config_path, label=label)
+        base.start_daemon(label=label)
+    except Exception as exc:  # maintenance must not fail the update itself
+        _report.exception("workgraph", "_restore_watch_agent", exc)
+        print(f"watch daemon: missing and could not be restored: {exc}")
+        return
+    print("watch daemon: its LaunchAgent was missing; installed and started again")
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
@@ -206,7 +236,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
     ensure_tool_path()  # launchd gives a minimal PATH: find uv and codegraph
     _base()._note_development_copy()
     label = _base()._daemon_label()
-    config, _config_path = _base().load_daemon_cli_config(
+    config, config_path = _base().load_daemon_cli_config(
         args.config, platform=_base().get_platform()
     )
     install_cmd = (
@@ -259,6 +289,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
             _base()._start_background_reindex(config, tools_to_reindex, args.config)
 
     _base()._update_agent_hub()
+    _restore_watch_agent(config, config_path)
 
     # `new_version is not None` means the workgraph install command ran and
     # produced a confirmable read (whether it changed or not) — success

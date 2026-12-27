@@ -176,7 +176,7 @@ class GitPathKind(StrEnum):
     """Classification of a path under ``.git/`` relative to sync triggering."""
 
     PRIMARY_TRIGGER = "primary_trigger"
-    """Resets debounce / enqueues ``repo.sync`` (``HEAD``, ``refs/**`` only)."""
+    """Resets debounce / enqueues ``repo.sync`` (see :func:`classify_git_relative`)."""
 
     OBSERVE_ONLY = "observe_only"
     """Notable but must not trigger sync (currently ``index``)."""
@@ -197,6 +197,12 @@ def classify_git_relative(rel_posix: str) -> GitPathKind:
         return GitPathKind.PRIMARY_TRIGGER
     if name == "refs" or name.startswith("refs/"):
         return GitPathKind.PRIMARY_TRIGGER
+    if name in {"logs/HEAD", "reftable/tables.list"}:
+        # A commit, reset or pull in a linked worktree moves a ref in the main
+        # repo's git dir; in the worktree's own git dir only the HEAD reflog
+        # changes. Repos with the reftable format have no loose refs at all
+        # (ADR-0114). ``git status`` writes neither.
+        return GitPathKind.PRIMARY_TRIGGER
     if name == "index":
         # IDEs poll ``git status`` and touch the index constantly; never use
         # this to reset debounce or enqueue jobs (ADR-0017).
@@ -205,7 +211,7 @@ def classify_git_relative(rel_posix: str) -> GitPathKind:
 
 
 def is_watched_git_relative(rel_posix: str) -> bool:
-    """Return True if the path is a primary sync trigger (``HEAD`` / ``refs/**``)."""
+    """Return True if a change of the path must trigger a sync."""
     return classify_git_relative(rel_posix) is GitPathKind.PRIMARY_TRIGGER
 
 

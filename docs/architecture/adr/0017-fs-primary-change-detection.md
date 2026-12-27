@@ -51,6 +51,7 @@ husky / pre-commit / lefthook).
 
 1. **Primary change detection (triggers `repo.sync`):** filesystem events under
    `.git` for **`HEAD`** and **`refs/**` only**.
+   (ADR-0114 adds `logs/HEAD` and `reftable/tables.list`.)
 2. **Non-triggering observation:** `.git/index` is classified as observe-only.
    IDEs continuously touch the index via `git status` for gutter / changed-file
    UI. Index events **must not** reset debounce timers or enqueue jobs. A later
