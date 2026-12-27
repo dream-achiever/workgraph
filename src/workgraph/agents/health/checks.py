@@ -245,6 +245,10 @@ def daily_job(ctx: Ctx, day: dt.date, job: str) -> Cell:
     if fails:
         return Cell(job, day, "fail", fails[-1], fails)
     held = sorted({d for r in mine for d in r.deferred})
+    if held and all(d.startswith("model-hours") for d in held) and ctx.office(day):
+        # a model job on a day with no model hours is not due, as the pack is
+        # (career-coding on Sat 2026-12-26 was an open defect)
+        return Cell(job, day, "skip", ctx.office(day))
     why = "held back: " + "; ".join(held)[:120] if held else "never ran"
     return Cell(job, day, "fail", why)
 

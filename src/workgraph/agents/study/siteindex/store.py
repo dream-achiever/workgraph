@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS queue (
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS nodes_kind ON nodes(kind);
+-- counts by status read this, not every page's text: the health check and the
+-- site list scanned 3.2 GB over 756 sites and were killed (2026-12-27)
+CREATE INDEX IF NOT EXISTS pages_status ON pages(status, fetched);
 CREATE INDEX IF NOT EXISTS edges_dst ON edges(dst, rel);
 CREATE TABLE IF NOT EXISTS page_goal (
   url TEXT, goal TEXT, content REAL, hub REAL, why TEXT,

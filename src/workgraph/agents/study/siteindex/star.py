@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from workgraph import clock
@@ -369,13 +370,19 @@ def incidents(
     paths: HubPaths,
     since: dict[str, str] | None = None,
     seen: dict[str, str] | None = None,
+    stop: Callable[[], bool] = lambda: False,
 ) -> list[dict[str, Any]]:
     """Every incident page in the indexes with its outline. ``since`` (host
     -> day): only pages read on or after that day; ``seen`` gets each host's
-    latest read day among the pages looked at (the next ``since``)."""
+    latest read day among the pages looked at (the next ``since``). ``stop``
+    (checked before each site): a site not reached keeps its ``since`` day."""
     out = []
     for h in store.hosts(paths):
         day = (since or {}).get(h, "")
+        if stop():
+            if seen is not None and h in (since or {}):
+                seen[h] = day
+            continue
         with store.connect(paths, h, create=False) as con:
             rows = con.execute(
                 "SELECT url, title, headings, text, fetched FROM pages WHERE "
@@ -407,9 +414,14 @@ def incidents(
 
 
 def cards(
-    paths: HubPaths, limit: int = CARDS_PER_RUN, day: dt.date | None = None
+    paths: HubPaths,
+    limit: int = CARDS_PER_RUN,
+    day: dt.date | None = None,
+    stop: Callable[[], bool] = lambda: False,
 ) -> int:
-    """STAR cards for incident pages not carded yet; how many were added."""
+    """STAR cards for incident pages not carded yet; how many were added.
+    ``stop``: the run's time is up; the sites not scanned wait for the next
+    run (killed at 900 s in this scan, 2026-12-27 12:25)."""
     from workgraph.agents.study.cards import srs
 
     day = day or clock.today()
@@ -422,7 +434,9 @@ def cards(
     # text of every stored page: 14 s warm, the run's last step when killed)
     seen: dict[str, str] = {}
     full = True
-    for inc in incidents(paths, since=prog.get("star_seen") or {}, seen=seen):
+    for inc in incidents(
+        paths, since=prog.get("star_seen") or {}, seen=seen, stop=stop
+    ):
         if added >= limit:
             full = False  # the rest waits: scan from the same days next run
             break

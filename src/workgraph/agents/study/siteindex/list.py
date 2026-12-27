@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ def render(
     now: dt.datetime | None = None,
     careers: int = 0,
     review_note: str = "",
+    stop: Callable[[], bool] = lambda: False,
 ) -> str:
     stamp = (now or clock.local()).strftime("%Y-%m-%d %H:%M")
     rows = [s for s in sites if choices.get(s["host"]) != "skip"]
@@ -70,6 +72,8 @@ def render(
         "# rank  bkm  scope  pages  choice  host",
     ]
     for i, s in enumerate(rows, 1):
+        if stop():
+            raise TimeoutError("the run's time is up: the old list stays")
         host = s["host"]
         scope = "whole" if s.get("whole") else "pages"
         moved = f"  (was {s['moved_from']})" if s.get("moved_from") else ""
@@ -82,7 +86,11 @@ def render(
     return "\n".join(lines) + "\n"
 
 
-def write(paths: HubPaths, now: dt.datetime | None = None) -> Path:
+def write(
+    paths: HubPaths,
+    now: dt.datetime | None = None,
+    stop: Callable[[], bool] = lambda: False,
+) -> Path:
     """Rewrite the list from the live candidates; returns its path."""
     from workgraph.agents.study.siteindex import alive, companies, crawl, signin
 
@@ -94,7 +102,14 @@ def write(paths: HubPaths, now: dt.datetime | None = None) -> Path:
     choices = signin.choices(paths)
     note = _review(paths, sites, choices, now)
     text = render(
-        paths, sites, choices, left_out, now, careers=len(careers), review_note=note
+        paths,
+        sites,
+        choices,
+        left_out,
+        now,
+        careers=len(careers),
+        review_note=note,
+        stop=stop,
     )
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -127,9 +142,11 @@ def _review(
     return f"# Not helpful: {flagged} flagged in {p.name} (review, then --skip-from it)"
 
 
-def refresh(paths: HubPaths) -> Path | None:
-    """``write`` that never breaks the caller (an index run, a check)."""
+def refresh(paths: HubPaths, stop: Callable[[], bool] = lambda: False) -> Path | None:
+    """``write`` that never breaks the caller (an index run, a check). ``stop``:
+    the run's time is up; the old list stays until the next run (killed at
+    900 s while counting pages, 2026-12-27 11:18 and 18:27)."""
     try:
-        return write(paths)
+        return write(paths, stop=stop)
     except (OSError, ValueError, KeyError, sqlite3.Error):
         return None

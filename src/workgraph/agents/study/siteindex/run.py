@@ -408,7 +408,9 @@ def run(
                 try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
                     from workgraph.agents.study.siteindex import star as siteindex_star
 
-                    out["cards"] += siteindex_star.cards(paths, day=today)
+                    out["cards"] += siteindex_star.cards(
+                        paths, day=today, stop=_time_up
+                    )
                 except (OSError, ValueError) as exc:
                     log(f"site STAR cards skipped: {exc}")
     if out["cards"]:
@@ -419,7 +421,8 @@ def run(
         log(f"site list waits for the next run: {late}")
     else:
         with budget.timed(paths, "list"):
-            siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
+            # sites-to-index.txt follows every run
+            siteindex_list.refresh(paths, stop=_time_up)
     return out
 
 
@@ -715,6 +718,12 @@ def _left() -> float | None:
     from workgraph.agents.schedule import deadline
 
     return deadline.seconds_left()
+
+
+def _time_up() -> bool:
+    """Is a scheduled run about to be stopped? Never for a run by hand."""
+    left = _left()
+    return left is not None and left < STOP_MARGIN
 
 
 def _upkeep_late(paths: HubPaths | None = None) -> str:

@@ -72,11 +72,11 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(run_goal, "finish", finish)
     monkeypatch.setattr(practice, "cards", lambda p, day: 2)
 
-    def star(p: HubPaths, day: dt.date) -> int:
+    def star(p: HubPaths, day: dt.date, stop: Any = None) -> int:
         raise OSError("postmortems unreadable")
 
     monkeypatch.setattr(siteindex_star, "cards", star)
-    monkeypatch.setattr(siteindex_list, "refresh", lambda p: None)
+    monkeypatch.setattr(siteindex_list, "refresh", lambda p, stop=None: None)
     monkeypatch.setattr(
         squeue, "after_crawl", lambda p, host, got, day: host in w["after_crawl"]
     )

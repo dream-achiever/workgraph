@@ -160,6 +160,24 @@ def _worth_scanning(
     ]
 
 
+HOPELESS_FAILS = 2
+
+
+def _hopeless(row: dict[str, Any], entry: dict[str, Any]) -> bool:
+    """A site with fewer walls than the gate's bar (its public pages are
+    enough) where automatic sign-in already failed ``HOPELESS_FAILS`` times:
+    not tried or opened again. contextual.ai has no sign-in of its own, only a
+    link to its product app, and one page that forwards to a shop; it was
+    tried 5 times and opened for the user (2026-12-27)."""
+    from workgraph.agents.study.siteindex import signin as si
+
+    return (
+        0 < int(row.get("walls") or 0) < si.WALL_MIN
+        and row.get("account") != "other"
+        and int(entry.get("fails") or 0) >= HOPELESS_FAILS
+    )
+
+
 def with_todo(
     paths: HubPaths,
     sites: list[dict[str, Any]],
@@ -189,7 +207,12 @@ def with_todo(
             "site sign-in: time ran out while checking which sites need a "
             "sign-in; the rest are checked in the next run"
         )
-    more = [r for r in rows if si.worth_opening(r, queued)][:TODO_MAX]
+    state = _load(paths)
+    more = [
+        r
+        for r in rows
+        if si.worth_opening(r, queued) and not _hopeless(r, state.get(r["host"], {}))
+    ][:TODO_MAX]
     return list(dict.fromkeys([*queued, *(r["host"] for r in more)]))
 
 
