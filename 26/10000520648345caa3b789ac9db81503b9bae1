@@ -1,0 +1,26 @@
+src/workgraph/db/__init__.py
+  s_9be4ed6ff75d93::t_6d46f0256c8f1d 362-370,380-382,387-389,404-411,424-430,539-543,570,572
+  s_9be4ed6ff75d93::t_3ed252cdb63be7 401-402,422,664
+  s_9be4ed6ff75d93::t_c8a484737bf089 7,351,353,358
+  s_9be4ed6ff75d93::t_c7bb88639f8f9a 352,393-394
+tests/test_db_threads.py
+  s_9be4ed6ff75d93::t_c7bb88639f8f9a 84
+  s_9be4ed6ff75d93::t_3ed252cdb63be7 1-83,85-90,92-107
+  s_9be4ed6ff75d93::t_c30c9820d969d0 91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2610000520648345caa3b789ac9db81503b9bae1",
+  "prompts": {},
+  "sessions": {
+    "s_9be4ed6ff75d93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9d576ffb-46ae-422f-80d7-474cc0d88693",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
