@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.5] - 2026-12-27
+
+- fix(study): the bookmarks pass gives its day to the site sync
+
 ## [0.192.4] - 2026-12-27
 
 - fix(core): threads sharing the job database no longer end each other's transactions

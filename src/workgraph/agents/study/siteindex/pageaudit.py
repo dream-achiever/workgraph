@@ -476,9 +476,9 @@ def unread_goal(con: sqlite3.Connection) -> int:
 
 
 def goal_count(con: sqlite3.Connection) -> int:
-    """Goal pages of one index (the ``goal_pages`` rows, counted)."""
+    """Goal pages in search: ``goal_pages`` rows that have text."""
     row = con.execute(
-        "SELECT count(*) FROM pages p WHERE p.status = 'ok' "
+        "SELECT count(*) FROM pages p WHERE p.status = 'ok' AND p.text != '' "
         "AND coalesce(p.xcanon, '') = '' AND EXISTS (SELECT 1 FROM page_goal g "
         "WHERE g.url = p.url AND g.content >= ?)",
         (RELEVANT,),

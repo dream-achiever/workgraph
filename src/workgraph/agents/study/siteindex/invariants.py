@@ -60,7 +60,17 @@ def load(paths: HubPaths) -> dict[str, Any]:
         got = read_json(path(paths), default={})
     except OSError:
         return {}
-    return got if isinstance(got, dict) else {}
+    if not isinstance(got, dict):
+        return {}
+    hosts = got.get("hosts", {})
+    if not isinstance(hosts, dict):  # no result can be read: no full check
+        got.pop("full", None)
+        hosts = {}
+    # a site whose saved result is not one (null) is out of date, not clean
+    if bad := {h for h, v in hosts.items() if not isinstance(v, dict)}:
+        got["stale"] = sorted({*(got.get("stale") or []), *bad})
+    got["hosts"] = {h: v for h, v in hosts.items() if h not in bad}
+    return got
 
 
 def _save(paths: HubPaths, data: dict[str, Any]) -> None:
@@ -125,7 +135,7 @@ def i2(con: sqlite3.Connection) -> tuple[int, list[str]]:
 def _indexed_where(strict: bool) -> str:
     from workgraph.agents.study.siteindex import goal_index as gidx
 
-    return "status = 'ok'" + (f" AND NOT {gidx.OUT}" if strict else "")
+    return "status = 'ok'" + (f" AND NOT {gidx.UNSEARCHED}" if strict else "")
 
 
 def i3(con: sqlite3.Connection, ver: str, strict: bool) -> tuple[int, list[str]]:
@@ -315,7 +325,9 @@ def run(
         left.sort(key=lambda h: str((sites.get(h) or {}).get("at") or ""))
         while left and time.monotonic() < stop:  # the oldest result first
             check(left.pop(0))
-    new["stale"] = sorted(left)
+    # a site that could not be read has no result for this goal version:
+    # out of date, so health does not take the check as whole and close issues
+    new["stale"] = sorted({*left, *(f.split(" ", 1)[0] for f in failed)})
     if hosts is None:
         new["full"] = now
     if status_rows is not None and snapshot is not None:

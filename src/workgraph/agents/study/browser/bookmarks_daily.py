@@ -79,6 +79,7 @@ def daily(
                     paths,
                     log=log,
                     only_due=True,
+                    today=today,
                     max_sites=SITES_PER_TICK,
                     max_seconds=TICK_SECONDS / 2,
                     **kw2,

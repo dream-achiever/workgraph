@@ -109,7 +109,8 @@ def offgoal_dormant(con: sqlite3.Connection, strict: bool, where: Where = ALL) -
         return int(gidx.count(con))
     return _one(
         con,
-        f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {gidx.OUT}" + _and(where),
+        f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {gidx.UNSEARCHED}"
+        + _and(where),
         where[1],
     )
 

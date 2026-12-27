@@ -36,6 +36,10 @@ from workgraph.agents.study.siteindex.score import RELEVANT
 # a read page kept out of the index: it fits no goal (dormant), or only
 # lists pages that do (its own content is under RELEVANT)
 OUT = f"(dormant=1 OR (content IS NOT NULL AND content < {RELEVANT}))"
+# pages search cannot reach: those, and link hubs or outlines read with no
+# text of their own (21 pages, scored by title, counted as indexed 2026-12-27).
+# For counting only: their graph nodes (a course outline) stay
+UNSEARCHED = f"({OUT} OR coalesce(text, '') = '')"
 
 
 def enabled(paths: Any, cfg: Any = None) -> bool:
@@ -120,10 +124,10 @@ def _show(con: sqlite3.Connection, r: sqlite3.Row) -> None:
 
 
 def count(con: sqlite3.Connection) -> int:
-    """Pages read but kept out of the index: they fit no goal now, or only
-    list pages that do."""
+    """Pages read but not in the index: they fit no goal now, only list
+    pages that do, or have no text to search."""
     return int(
         con.execute(
-            f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {OUT}"
+            f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {UNSEARCHED}"
         ).fetchone()[0]
     )

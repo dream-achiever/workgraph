@@ -239,9 +239,10 @@ def sync(
     max_seconds: float = 0,
     only_due: bool = False,
     only: str = "",
+    today: dt.date | None = None,
 ) -> dict[str, dict[str, int]]:
     """Sync the sites read for your bookmarks, each with its own budget; the
-    counts are kept for ``coverage``."""
+    counts are kept for ``coverage``. ``today``: the pass's day (default now)."""
     want = {h for h in hosts(paths) if not only or only in h}
     out = sites.sync(
         paths,
@@ -252,11 +253,12 @@ def sync(
         max_seconds=max_seconds,
         hosts=want,
         budgets=True,
+        today=today,
     )
     reg = _registry(paths)
-    today = clock.today().isoformat()
+    day = (today or clock.today()).isoformat()
     for host, counts in out.items():
-        reg["hosts"].setdefault(host, {})["last_sync"] = {"at": today, **counts}
+        reg["hosts"].setdefault(host, {})["last_sync"] = {"at": day, **counts}
     write_json(registry_path(paths), reg)
     return out
 

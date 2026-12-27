@@ -524,9 +524,9 @@ def run(
     meaning part every run; then the report. Returns the day's state.
 
     ``deadline`` (``time.monotonic()``, the scheduled job's time): the goal
-    page audit stops there and goes on next run; the day counts as done
-    only once it has audited every site, and the meaning part waits for a
-    run with time left. Without it all runs in one go (``site doctor``).
+    page audit stops there and goes on next run, and the meaning part waits
+    for a run with time left; the daily part goes first when it fits
+    (``doctor_day``). Without it all runs in one go (``site doctor``).
     One run at a time (``doctor/run.lock``): a run that finds it held writes
     nothing and returns the saved state (a late scheduled run rewrote a hand
     run's report and state.json with the day before, 2026-12-26 10:05)."""
@@ -534,6 +534,7 @@ def run(
     import time
 
     from workgraph import featurelog
+    from workgraph.agents.study.siteindex import doctor_day
     from workgraph.state import locked
 
     today = today or clock.today()
@@ -549,13 +550,12 @@ def run(
         due = force or state.get("day") != today.isoformat()
         with featurelog.span("site-doctor", due=due):
             if due:
+                if first := doctor_day.fits(paths, deadline):
+                    doctor_day.part(paths, cfg, state, today, log)
                 with featurelog.span("goal-audit"):
                     audited = goal_audit(paths, cfg, state, today, log, deadline)
-                if audited:
-                    with featurelog.span("daily"):
-                        daily(paths, state, today, log)
-                    with featurelog.span("random-audit"):
-                        random_picks(paths, cfg, today, log)
+                if audited and not first:
+                    doctor_day.part(paths, cfg, state, today, log)
             elif audit_days.reopen(paths, cfg, today):  # sites added since
                 goal_audit(paths, cfg, state, today, log, deadline)
             if deadline is None or time.monotonic() < deadline:

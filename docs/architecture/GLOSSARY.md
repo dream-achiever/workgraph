@@ -29,7 +29,7 @@ One definition each, in `src/workgraph/agents/study/siteindex/metrics.py`; `site
 | **waiting** | Queue rows waiting for a first read or a retry, re-reads left out; the `queue` column of `site status` (`metrics.waiting`) |
 | **waiting_reread** | Indexed pages queued for their weekly re-read (`via='refresh'`); the `reread` column (`metrics.waiting_reread`) |
 | **queued** | Every queue row, waiting + waiting_reread; the old status key, kept as an alias (`metrics.queued`) |
-| **indexed** | Pages in the index: status `ok` minus offgoal_dormant (`metrics.indexed`) |
+| **indexed** | Pages search can find: status `ok` minus offgoal_dormant, which with `goal_only` also holds pages read with no text of their own (`metrics.indexed`) |
 | **offgoal_dormant** | Read `ok` pages kept out of the index for the latest goal, `goal_only` on (`metrics.offgoal_dormant`) |
 | **failed_fixable** | Failed pages workgraph can still fix: failures minus refused (`metrics.failed_fixable`) |
 | **refused** | Failed pages the site refuses after every fix workgraph has (`metrics.refused`) |

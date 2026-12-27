@@ -547,9 +547,9 @@ def sync(
     Without these a daily run spent an hour on DNS errors before its pack.
     ``hosts``: only these sites; ``budgets``: a site's own ``budget`` (pages
     per sync, from your bookmarks there) replaces ``max_pages``.
-    ``today``: the day paused domains are checked against (default: now)."""
+    ``today``: the day of the pass: paused, due and page age (default: now)."""
     out: dict[str, dict[str, int]] = {}
-    todo = due(paths) if only_due else load(paths)
+    todo = due(paths, today) if only_due else load(paths)
     if hosts is not None:
         todo = [s for s in todo if host_of(s["url"]) in hosts]
     from workgraph.agents.study.core import site_pause
@@ -586,6 +586,8 @@ def sync(
                 if max_seconds
                 else {}
             )
+            if today is not None:
+                limit["today"] = today
             counts = sync_site(paths, site, get, log, pages_now, **limit)
         except (OSError, ValueError) as exc:  # one site down: the others still run
             log(f"sites: {host_of(site['url'])}: {exc}")
