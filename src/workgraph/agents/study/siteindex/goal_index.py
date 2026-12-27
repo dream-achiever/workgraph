@@ -81,9 +81,10 @@ def _indexed(con: sqlite3.Connection) -> set[str]:
     return urls
 
 
-def sync(con: sqlite3.Connection) -> dict[str, int]:
+def sync(con: sqlite3.Connection, url: str = "") -> dict[str, int]:
     """Make the index match the pages' current goal scores: dormant pages
     out, pages that fit again back in. Returns ``{"hidden", "back"}``.
+    ``url``: only that page.
 
     A page out of the goal leaves the index whatever its status: a gone
     page kept its search text (an archived copy may serve it), and 9 gone
@@ -93,16 +94,17 @@ def sync(con: sqlite3.Connection) -> dict[str, int]:
     hidden = back = 0
     rows = con.execute(
         f"SELECT url, title, headings, text, depth, status, {OUT} AS out FROM pages "
-        "WHERE goal_ver IS NOT NULL AND goal_ver != ''"
+        "WHERE goal_ver IS NOT NULL AND goal_ver != '' AND (?='' OR url=?)",
+        (url, url),
     ).fetchall()
     in_fts = {r[0] for r in con.execute("SELECT url FROM fts")}
     for r in rows:
-        url = r["url"]
+        page = r["url"]
         if r["out"]:
-            if url in indexed:
-                hide(con, url)
+            if page in indexed:
+                hide(con, page)
                 hidden += 1
-        elif r["status"] == "ok" and url not in in_fts and r["text"]:
+        elif r["status"] == "ok" and page not in in_fts and r["text"]:
             _show(con, r)
             back += 1
     return {"hidden": hidden, "back": back}

@@ -39,6 +39,7 @@ from typing import Any
 from workgraph.agents.study.siteindex import (
     dedup,
     goal_flow,
+    marks,
     previews,
     publisher,
     refresh,
@@ -211,6 +212,7 @@ def _rescore(
             r["area"],
         )
     store.set_meta(con, "goal_ver", ver)
+    marks.remember(con, goals)
     return {"pages": len(urls), "relevant": relevant, "listed": listed}
 
 
@@ -316,6 +318,8 @@ class Frontier:
                 f"goal changed: scored {got['pages']} pages and {got['listed']} "
                 f"listed URLs again ({got['relevant']} relevant)"
             )
+        elif marked := marks.apply(con, self.goals, self.sem, False):  # crawl syncs
+            log(f"{len(marked)} pages you marked: scored again")
         freed = dedup.release(con)
         if freed:
             log(f"{freed} pages marked duplicate by the old rule: checked again")

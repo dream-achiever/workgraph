@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,6 +39,13 @@ _NEG = re.compile(
 )
 _TAXONOMY = re.compile(
     r"/(?:tags?|topics?|categor(?:y|ies)|labels?|series)/[^/]+/?$", re.I
+)
+# lists the pattern above misses: a category inside a category
+# (/category/java/java-list) and Medium's and Stack Exchange's /tagged/x. All
+# 269 such pages on 39 sites were lists of posts (2026-12-27). "topics" and
+# "series" stay out: blog.dropbox.com keeps its articles under /topics/x/.
+_TAXONOMY_DEEP = re.compile(
+    r"/tagged/[^/]+/?$|/(?:tags?|categor(?:y|ies))/(?:[^/]+/)+[^/]+/?$", re.I
 )
 _DATE_ARCHIVE = re.compile(r"/(?:19|20)\d\d(?:/[01]?\d)?/?$")
 # headings that start a list of *other* posts: a blog section page
@@ -79,7 +87,7 @@ _ARTICLE_START = re.compile(r"^(?:how|why|what|when|where|i|we|my|our)\b", re.I)
 def listing_page(url: str, title: str) -> str:
     """Why ``url`` is a list of other posts, or "" (an article)."""
     path = urllib.parse.urlsplit(url).path
-    if _TAXONOMY.search(path):
+    if _TAXONOMY.search(path) or _TAXONOMY_DEEP.search(path):
         return "topic or tag page"
     if _page_no(url) > 1:
         return "listing page"
@@ -134,14 +142,14 @@ def _clip(x: float) -> float:
 
 
 def field_score(
-    goal: Goal, text: str, page: set[str] | None = None
+    goal: Goal, text: str, page: AbstractSet[str] | None = None
 ) -> tuple[float, list[str]]:
     """Weighted share of the goal's topics found in ``text`` (saturates at 1).
 
     ``page``: stems of the whole page, to judge which meaning a topic word
     has (``siteindex_senses``). A title "Parking lot" alone reads as the LLD
     problem; the body (Rust, mutex, lock) says it is a lock library."""
-    bag = set(terms.words(text))
+    bag = terms.bag(text)
     if not bag:
         return 0.0, []
     if goal.exclude and bag & set(goal.exclude):
@@ -285,7 +293,7 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
     heads = own_headings(row.get("headings") or [])
     head = " ".join(str(x) for x in heads[:40])
     body = str(row.get("text") or "")[:20000]
-    whole = set(terms.words(f"{title} {head} {body}"))
+    whole = terms.bag(f"{title} {head} {body}")
     t, th = field_score(goal, title, whole)
     h, hh = field_score(goal, head, whole)
     b, bh = field_score(goal, body, whole)

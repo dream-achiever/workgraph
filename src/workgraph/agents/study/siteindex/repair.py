@@ -26,7 +26,10 @@ queued as a bookmark not read yet: a re-read, invariant I2,
 at run time: a site scored for an older goal, or by older scoring rules, is
 scored again offline (invariant I3). The daily audit did that alone, by day
 and not by goal version: a goal changed at 10:04 left 19,173 pages on 309
-sites with the old scores (2026-12-26). Add a rule:
+sites with the old scores (2026-12-26). While any site has old scores those
+sites go first, the ones with the most goal pages (what searches read most)
+before the rest. ``page_mark`` (``marks.rule``) scores just the pages you
+marked. Add a rule:
 write its ``count`` and ``fix`` and append it to ``RULES``; the report,
 state and tests pick it up.
 """
@@ -215,6 +218,29 @@ def goal_rule(paths: HubPaths) -> Rule | None:
     )
 
 
+def _old_first(paths: HubPaths, hosts: list[str], rule: Rule) -> list[str]:
+    """The sites with old scores, most goal pages first. A site another job
+    holds, or that cannot be read, keeps its turn in the round."""
+    from workgraph.agents.study.siteindex.score import RELEVANT
+
+    found: list[tuple[int, str]] = []
+    for host in hosts:
+        try:
+            con = _open(paths, host, readonly=True)
+            try:
+                if rule.count(con, ""):
+                    n = con.execute(
+                        "SELECT count(*) FROM pages WHERE status='ok' AND content>=?",
+                        (RELEVANT,),
+                    ).fetchone()[0]
+                    found.append((-int(n), host))
+            finally:
+                con.close()
+        except sqlite3.Error:  # its own turn below counts it busy or broken
+            continue
+    return [h for _, h in sorted(found)]
+
+
 def _recheck(paths: HubPaths, hosts: list[str]) -> None:
     """Count the invariants of the repaired sites again, so health closes
     what the repair fixed instead of waiting for the daily doctor."""
@@ -280,7 +306,7 @@ def run(
     """One hourly pass over as many sites as ``seconds`` allows, from the
     saved cursor. Returns {"sites", "fixed": {rule: n}, "samples", "busy",
     "errors", "left"} and saves it with the cursor to ``repair.json``."""
-    from workgraph.agents.study.siteindex import reader
+    from workgraph.agents.study.siteindex import marks, reader
 
     now = now or clock.local()
     stop = time.monotonic() + seconds
@@ -297,9 +323,12 @@ def run(
     except Exception as exc:  # no reader fingerprint: the other rules run
         _report.exception("study-sites-alive", "repair", exc)
         ver = ""
+    first: list[str] = []
     if rules is RULES:
         try:
-            rules = (*RULES, *filter(None, [goal_rule(paths)]))
+            old = goal_rule(paths)
+            rules = (*RULES, *filter(None, [old, marks.rule(paths)]))
+            first = _old_first(paths, hosts, old) if old else []
         except Exception as exc:  # no readable goals: the other rules run
             _report.exception("study-sites-alive", "repair", exc)
     touched: list[str] = []
@@ -307,7 +336,8 @@ def run(
     samples: dict[str, list[str]] = {r.name: [] for r in rules}
     seen = busy = errors = 0
     cursor = start
-    for host in order:
+    ahead = set(first)
+    for host in first + [h for h in order if h not in ahead]:
         if time.monotonic() >= stop:
             break
         try:
@@ -320,7 +350,8 @@ def run(
             errors += 1
             got = {}
         seen += 1
-        cursor = host
+        if host not in ahead:  # the round goes on where it was
+            cursor = host
         if got:
             touched.append(host)
         for name, urls in got.items():

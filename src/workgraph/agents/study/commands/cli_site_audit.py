@@ -60,7 +60,7 @@ def run(
     ask: Callable[[str], str] | None = None,
     today: dt.date | None = None,
 ) -> int:
-    from workgraph.agents.study.siteindex import audit
+    from workgraph.agents.study.siteindex import audit, marks
 
     goals = _goals(paths, cfg)
     if not goals:
@@ -73,6 +73,7 @@ def run(
             print("VERDICT is useful or not-useful")
             return 2
         audit.record(paths, {"url": url, "title": ""}, verdict == "useful")
+        marks.now(paths, cfg, url)
         print(f"audit mark: {url} {verdict}")
         return 0
     if args.report:
@@ -101,7 +102,7 @@ def run(
     if not interactive:
         _list(todo)
         return 0
-    return _ask(paths, todo, ask or input)
+    return _ask(paths, cfg, todo, ask or input)
 
 
 def _show(i: int, n: int, p: dict[str, Any]) -> None:
@@ -125,8 +126,13 @@ def _list(todo: list[dict[str, Any]]) -> None:
     )
 
 
-def _ask(paths: HubPaths, todo: list[dict[str, Any]], ask: Callable[[str], str]) -> int:
-    from workgraph.agents.study.siteindex import audit
+def _ask(
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    todo: list[dict[str, Any]],
+    ask: Callable[[str], str],
+) -> int:
+    from workgraph.agents.study.siteindex import audit, marks
 
     done = 0
     for i, p in enumerate(todo, 1):
@@ -147,6 +153,7 @@ def _ask(paths: HubPaths, todo: list[dict[str, Any]], ask: Callable[[str], str])
             break
         if a in ("y", "n"):
             audit.record(paths, p, a == "y")
+            marks.now(paths, cfg, p["url"])
             done += 1
     print(
         f"\n{done} marked. per-site result: workgraph agents study site audit --report"

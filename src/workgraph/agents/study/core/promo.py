@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from functools import lru_cache
 
 # first path segment of a marketing site's landing areas
 LANDING = frozenset(
@@ -115,6 +116,7 @@ _PAYWALL = re.compile(
 TEASER_CHARS = 3000  # a paywalled page shows a short teaser, not the lesson
 
 
+@lru_cache(maxsize=1024)  # asked once per goal for the same link
 def url_why(url: str, lesson: bool = False) -> str:
     """``lesson``: the title names a design problem ("Design a pricing
     system" at ``/lld/pricing``): a sales step in the address is its topic."""
@@ -130,6 +132,7 @@ def url_why(url: str, lesson: bool = False) -> str:
     return f"site policy page (/{last})" if last in POLICY else ""
 
 
+@lru_cache(maxsize=1024)  # asked once per goal for the same link
 def title_why(title: str, video: bool = False) -> str:
     """``video``: a recorded talk, where "webinar" names the format."""
     t = title or ""

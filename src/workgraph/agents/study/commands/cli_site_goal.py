@@ -265,7 +265,7 @@ def _rescore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
 
 def _mark(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study.siteindex import goal as gm
-    from workgraph.agents.study.siteindex import store
+    from workgraph.agents.study.siteindex import marks, store
     from workgraph.agents.study.siteindex.coverage import db_host
     from workgraph.agents.study.siteindex.extract import norm_url
 
@@ -279,6 +279,10 @@ def _mark(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     print(
         f"{url}: {args.verdict}"
         + (f" for {args.goal}" if args.goal != "*" else "")
-        + "; scores follow on the next index run or `study site rescore`"
+        + (
+            "; this page is scored again"
+            if marks.now(paths, cfg, url)
+            else "; scores follow within the hour or with `study site rescore`"
+        )
     )
     return 0

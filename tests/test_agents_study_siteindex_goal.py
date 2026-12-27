@@ -260,7 +260,8 @@ def test_active_goals_modes_save_clear_and_target(
     gm.mark(paths, f"{B}/x", "useful", "*", "Bloom filters in practice")
     g = gm.active(paths, "auto", today=DAY)[0]
     assert f"{B}/x" in g.useful and "bloom filter" in {t["label"] for t in g.topics}
-    assert gm.version([g]) != v1
+    # that topic is the role's own: the mark pins its page, nothing else moves
+    assert gm.version([g]) == v1
 
 
 # ------------------------------------------------------------------- scorer

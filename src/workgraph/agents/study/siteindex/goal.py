@@ -12,8 +12,9 @@ wants. Where goals come from, all merged:
   concepts of its rounds' roles;
 - ``roles``: only with ``site_goal_crawl = "on"`` and no other goal, the
   configured study roles' concepts;
-- ``feedback``: titles of pages marked useful for the goal
-  (``study site mark``) add their words with a small weight.
+- ``feedback``: titles of pages you mark useful for the goal
+  (``study site mark``) add their words with a small weight. A mark of the
+  random audit only measures: it pins its own page and teaches nothing.
 
 ``site_goal_crawl``: ``auto`` (default) uses the goal crawl only when a
 manual or target goal exists, so an index without goals reads exactly as
@@ -34,6 +35,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex import presets as _presets
 from workgraph.agents.study.siteindex import store, terms
+from workgraph.agents.study.siteindex.common_words import COMMON, EVERYWHERE
 from workgraph.state import write_text_atomic
 
 MODES = ("auto", "on", "off")
@@ -201,6 +203,7 @@ _EXPERT = re.compile(
     r"\b(senior|staff|principal|advanced|expert|deep[- ]dive|sde-?[34])\b", re.I
 )
 _FOUNDATION = re.compile(r"\b(beginner|basics?|fundamentals?|intro|newbie)\b", re.I)
+AUDIT = "audit"  # ``via`` of a mark made by the random audit
 W_MANUAL, W_PRESET, W_TARGET, W_FOCUS, W_LEARNED = 1.0, 0.7, 0.8, 0.5, 0.4
 
 
@@ -243,6 +246,8 @@ class Goal:
             p = tuple(ws)
             if not p:
                 continue  # no study word: "they happen", "methods & tools"
+            if not set(p) & dom - EVERYWHERE or (len(p) == 1 and p[0] in COMMON):
+                continue  # words of any page: "solution", "database file"
             inside = set().union(*(h for h in have if h <= set(p)))
             if not (set(p) - inside) & dom:
                 continue  # "consistent hash" again; "kafka exactly once" stays
@@ -267,14 +272,15 @@ class Goal:
 
     @property
     def version(self) -> str:
+        """What a score depends on for every page: topics, kinds, level,
+        excluded words. Marks on single pages are left out: ``marks`` scores
+        just those pages again (ADR-0115)."""
         blob = json.dumps(
             [
                 self.topics,
                 self.kinds,
                 self.level,
                 self.exclude,
-                self.useful,
-                self.not_useful,
             ]
             + ([self.half_life] if self.half_life else []),
             sort_keys=True,
@@ -481,7 +487,9 @@ def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
     and teaches its words to, the goal it fits. It taught every goal before:
     the career and AI-era goals held "binary tree", "leetcode", "solution" and
     "file", so any page with such a word gained points in all 17 (2026-12-26).
-    A page no goal's topics name stays useful everywhere and teaches none."""
+    A page no goal's topics name stays useful everywhere and teaches none.
+    A mark of the random audit (``via`` "audit") teaches none either: measuring
+    the index must not change what it is measured against (ADR-0115)."""
     fb = _read(feedback_path(paths)).get("marks") or {}
     fits = {  # judged before any goal learns
         url: _fits_best(goals, str(row.get("title") or ""))
@@ -497,7 +505,7 @@ def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
                 if best and all(x is not g for x in best):
                     continue
                 g.useful.append(url)
-                if best is None or best:
+                if (best is None or best) and row.get("via") != AUDIT:
                     g.learn(str(row.get("title") or ""))
             elif row.get("mark") == "not-useful":
                 g.not_useful.append(url)
@@ -511,8 +519,9 @@ def mark(
     title: str = "",
     via: str = "",
 ) -> None:
-    """``via``: where the mark came from ("audit" = a page the random audit
-    picked, so it counts toward fair per-site precision; "" = by hand)."""
+    """``via``: where the mark came from (``AUDIT`` = a page the random audit
+    picked: it counts toward fair per-site precision and teaches no topic;
+    "" = by hand)."""
     if verdict not in ("useful", "not-useful", "clear"):
         raise ValueError("mark is useful, not-useful or clear")
     data = _read(feedback_path(paths))
@@ -600,10 +609,12 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 8  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 9  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
+# 9: score._TAXONOMY_DEEP (nested category and /tagged/ pages are lists); marks left
+# the version, audit marks teach nothing (ADR-0115)
 
 
 def version(goals: list[Goal]) -> str:

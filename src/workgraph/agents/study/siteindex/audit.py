@@ -13,8 +13,9 @@ The audit picks pages *at random* instead:
   and ``PER_SITE`` random stored pages of each, the same picks all day
   (seeded by day and host), never a page already marked;
 - you mark each one useful or not (``study site audit``); the mark is a
-  normal goal mark with ``via="audit"``, so ``site eval`` and the scorer
-  learn from it too;
+  goal mark with ``via="audit"``: ``site eval`` counts it and the page stays
+  in or out as you said, but it teaches the goal no topic. Measuring must
+  not change what is measured (ADR-0115);
 - ``report`` scores every audited page again *without* its mark (as
   ``site eval`` does) and gives, per website, precision (of the pages the
   index calls on-goal, how many are) and recall (of the good pages, how
@@ -42,7 +43,7 @@ from workgraph.state import write_text_atomic
 PER_SITE = 5  # random pages per site per day
 SITES = 10  # sites per day
 MIN_PAGES = 20  # a site with fewer stored pages is not audited
-VIA = "audit"
+VIA = gm.AUDIT
 Z = 1.96  # 95% range
 
 

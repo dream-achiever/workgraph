@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.6] - 2026-12-27
+
+- fix(siteindex): keep the goal stable when pages are marked and rescore the most read sites first
+
 ## [0.192.5] - 2026-12-27
 
 - fix(study): the bookmarks pass gives its day to the site sync

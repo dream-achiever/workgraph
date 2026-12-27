@@ -235,6 +235,7 @@ nav:
           - "0112 Job steps are checked for missing Python modules; model jobs wait for memory": architecture/adr/0112-job-step-imports-and-memory-gate.md
           - "0113 Closed-loop improvement: scorecard tiers, not measured is not fine, calibrated judges": architecture/adr/0113-closed-loop-scorecard-tiers-and-calibrated-judges.md
           - "0114 Indexing survives restarts and sees every git operation": architecture/adr/0114-indexing-survives-restarts-and-sees-every-git-operation.md
+          - "0115 Measuring the website index never changes the goal": architecture/adr/0115-measuring-the-site-index-never-changes-the-goal.md
       - Investigations:
           - Index: architecture/investigations/README.md
           - Investigation 001: architecture/investigations/investigation-001-hooks-and-idempotency.md
