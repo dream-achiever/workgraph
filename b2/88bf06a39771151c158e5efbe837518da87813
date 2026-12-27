@@ -1,0 +1,31 @@
+docs/architecture/adr/0115-measuring-the-site-index-never-changes-the-goal.md
+  s_29e864cae91814::t_1f5143723178d6 38-40
+src/workgraph/agents/study/siteindex/audit_days.py
+  s_29e864cae91814::t_1f5143723178d6 122-130,146
+src/workgraph/agents/study/siteindex/repair.py
+  s_29e864cae91814::t_df4f9b04b6cd1d 31-32
+  s_29e864cae91814::t_1f5143723178d6 54-59,226-230,233,243,248,312,316-321,325-329,343,348,356-359,361-363,374,392,418-419
+src/workgraph/agents/study/siteindex/heal.py
+  s_29e864cae91814::t_1f5143723178d6 293-295
+tests/test_agents_study_siteindex_marks.py
+  s_29e864cae91814::t_1f5143723178d6 17,21,23,300-377
+  s_29e864cae91814::t_e43f0e7172628a 378-379
+src/workgraph/agents/study/siteindex/run.py
+  s_29e864cae91814::t_1f5143723178d6 762-764
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b288bf06a39771151c158e5efbe837518da87813",
+  "prompts": {},
+  "sessions": {
+    "s_29e864cae91814": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3c508d54-5574-44f3-8e22-e1d1858275de",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
