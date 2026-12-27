@@ -85,6 +85,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     _base()._status_total(rows)
     if not want:
         _remember_totals(paths, rows)
+        _goal_flow(paths, rows)
         _base()._blog_summary(rows, paths)
     if pending:
         print(
@@ -315,6 +316,7 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
     from workgraph.agents.study.siteindex import metrics
 
     t = metrics.totals(rows)  # the one set of totals (doctor, brief, health)
+    with_list = metrics.goal_pct(t["goal_indexed"], t["goal_unread"] + t["goal_listed"])
     pages = t["indexed"]
     offgoal = sum(r.get("offgoal", 0) for r in rows)
     queued = sum(_waiting(r) for r in rows)
@@ -351,6 +353,12 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
         "handled; "
         f"goal {t['goal_pct']}% of known goal pages indexed "
         f"({t['goal_indexed']} indexed, {t['goal_unread']} found and not read yet)"
+        + (
+            f"\n{t['goal_listed']} more goal links wait in the site lists, outside "
+            f"the queue and that share; with them: {with_list}%"
+            if t["goal_listed"]
+            else ""
+        )
         + (
             f"\n{len(nothing)} finished sites have nothing found (0 pages "
             f"indexed: {_nothing_kinds(nothing)}): not done, the reason is on "
@@ -416,6 +424,20 @@ def _remember_totals(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
         invariants.remember_totals(paths, rows)
     except OSError as exc:
         report.exception("study-sites", "remember status totals", exc)
+
+
+def _goal_flow(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
+    """Why the goal share moved since the doctor's last snapshot, by cause
+    (``siteindex.goal_flow``). Status never fails on it."""
+    from workgraph.agents.study.siteindex import goal_flow
+
+    try:
+        text = goal_flow.status_line(paths, rows)
+    except Exception as exc:  # the totals above still stand
+        report.exception("study-sites", "_goal_flow", exc)
+        return
+    if text:
+        print(text)
 
 
 def _waiting(r: dict[str, Any]) -> int:

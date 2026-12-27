@@ -297,16 +297,17 @@ def rescore_pages(
     con: sqlite3.Connection, goals: list[Goal], sem: Semantic, urls: list[str]
 ) -> int:
     """Score ``urls`` again (words, then meaning); pages moved to relevant."""
-    from workgraph.agents.study.siteindex import frontier
+    from workgraph.agents.study.siteindex import frontier, goal_flow
     from workgraph.agents.study.siteindex.goal import version
 
     ver, up = version(goals), 0
-    for u in urls:
-        row = frontier._row(con, u)
-        if not row:
-            continue
-        before = score.best(score.page(goals, row)).content
-        scores = frontier._scores(con, goals, row, sem)
-        b = frontier.save_scores(con, u, scores, ver)
-        up += int(before < score.RELEVANT <= b.content)
+    with goal_flow.track(con):  # moves the goal counts, reads nothing
+        for u in urls:
+            row = frontier._row(con, u)
+            if not row:
+                continue
+            before = score.best(score.page(goals, row)).content
+            scores = frontier._scores(con, goals, row, sem)
+            b = frontier.save_scores(con, u, scores, ver)
+            up += int(before < score.RELEVANT <= b.content)
     return up

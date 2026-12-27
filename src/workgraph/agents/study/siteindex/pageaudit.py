@@ -72,7 +72,9 @@ from workgraph import featurelog
 from workgraph.agents.study.core import ads
 from workgraph.agents.study.siteindex import audit_days, metrics, previews, store
 from workgraph.agents.study.siteindex import pagefaults as faults
+from workgraph.agents.study.siteindex.audit_days import add_learned as _add_learned
 from workgraph.agents.study.siteindex.audit_days import current as current
+from workgraph.agents.study.siteindex.audit_days import resumed as _resumed
 from workgraph.agents.study.siteindex.pagefix import _CONT as _CONT
 from workgraph.agents.study.siteindex.pagefix import _ENTITY as _ENTITY
 from workgraph.agents.study.siteindex.pagefix import _MOJI as _MOJI
@@ -541,15 +543,6 @@ def _context(paths: Any, cfg: Any) -> tuple[list[Any], str, Any]:
     return goals, goalmod.version(goals), sem
 
 
-def _resumed(resume: dict[str, Any] | None, today: dt.date) -> dict[str, Any] | None:
-    """Today's unfinished audit to go on with, else None."""
-    if not isinstance(resume, dict) or not resume.get("partial"):
-        return None
-    if resume.get("day") != today.isoformat():
-        return None
-    return resume
-
-
 @featurelog.feature("page-audit")
 def run(
     paths: Any,
@@ -565,11 +558,14 @@ def run(
     ``deadline`` (``time.monotonic()``): stop before the next site once it
     has passed, with ``partial`` set and the sites audited so far in
     ``done``; at least one site is audited per run, so the audit always
-    moves on. ``resume``: today's partial summary; its sites are not audited
-    again. Without them every site is audited in one go (``site doctor``)."""
+    moves on. A site whose rescore does not fit the scheduler's time is left
+    out of ``done`` and named in ``slow`` (``audit_days.too_slow``); progress
+    is saved after each site (``audit_days.keep``). ``resume``: today's
+    partial summary; its sites are not audited again. Without them
+    every site is audited in one go (``site doctor``)."""
     goals, ver, sem = _context(paths, cfg)
     seen = audit_days.audited(paths)
-    hosts = audit_days.order(store.hosts(paths), seen)
+    hosts = audit_days.order(store.hosts(paths), seen, resume)
     must = audit_days.must(seen, hosts, today, cfg)
     reread = int(getattr(cfg, "site_reread_per_day", 0) or 0) if cfg else 0
     if reread and not getattr(cfg, "site_goal_limits", True):
@@ -631,7 +627,8 @@ def _audit_hosts(
     done = out.setdefault("done", [])
     seen = set(done)
     out["partial"] = False
-    ran = 0
+    ran, slow = 0, out.setdefault("slow", {})
+    slow.clear()
     from workgraph.agents.study.siteindex import goal_index as gidx
 
     strict = bool(goals) and gidx.enabled(paths)  # goal_only: goal pages only
@@ -643,6 +640,9 @@ def _audit_hosts(
         if late and (host not in must or not audit_days.hard_room()):
             out["partial"] = True
             break
+        if need := audit_days.too_slow(paths, host, ver if goals else ""):
+            slow[host] = need  # not done: a run with more time audits it first
+            continue
         ran += 1
         done.append(host)
         try:
@@ -686,8 +686,10 @@ def _audit_hosts(
             out["hosts"][host] = {
                 k: got[k] for k in ("pages", "fixed", "queued", "wrong")
             }
+        audit_days.keep(paths, out, fixed, queued, seen_days, hosts, log)
     out["fixed"], out["queued"] = dict(fixed), dict(queued)
     audit_days.save(paths, seen_days, hosts, log)  # survives the run and the day
+    audit_days.log_slow(slow, log)
     if out["partial"]:
         log(
             f"goal page audit: {len(done)} of {len(hosts)} sites so far "
@@ -711,18 +713,6 @@ def _audit_hosts(
             "the next days"
         )
     return out
-
-
-def _add_learned(out: dict[str, Any], host: str, got: dict[str, Any]) -> None:
-    """One site's learned fault kinds added to the day's summary."""
-    have = got.get("learned") or {}
-    if have.get("cut") or have.get("boiler"):
-        out["learned"]["sites"] += 1
-    for k in ("cut", "boiler"):
-        out["learned"][k] += int(have.get(k, 0))
-    if got.get("learned_today"):
-        out["learned_today"][host] = got["learned_today"]
-    out["unexplained"] += got.get("unexplained") or []
 
 
 def _counts(d: dict[str, int]) -> str:

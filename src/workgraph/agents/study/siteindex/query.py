@@ -407,7 +407,7 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
 
 
 def status(paths: HubPaths) -> list[dict[str, Any]]:
-    from workgraph.agents.study.siteindex import audit_days, metrics
+    from workgraph.agents.study.siteindex import audit_days, goal_flow, metrics
     from workgraph.agents.study.siteindex import goal_index as gidx
 
     out = []
@@ -484,6 +484,9 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "goal_indexed": m["goal_indexed"],
                     "goal_unread": m["goal_unread"],
                     "goal_pct": m["goal_pct"],
+                    # goal links kept in the site's list, not in goal_unread
+                    "goal_listed": m["goal_listed"],
+                    goal_flow.META: goal_flow.counters(con),
                     "crawl_pct": m["crawl_pct"],
                     "goal_audit": str((audits.get(h) or {}).get("day") or ""),
                 }

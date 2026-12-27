@@ -12,7 +12,7 @@ Per site (one ``graph.db``), every function takes the open connection:
 - :func:`indexed`, :func:`offgoal_dormant`, :func:`failed_fixable`,
   :func:`refused`, :func:`outcomes` (where the read pages ended);
 - :func:`goal_indexed`, :func:`goal_unread` (goal completeness,
-  :func:`goal_pct`).
+  :func:`goal_pct`), :func:`goal_listed` (goal links outside the queue).
 
 :func:`row` gives them all for one site; :func:`totals` adds rows up the one
 way every report shows them. Old dict keys (``queued``, ``done``,
@@ -37,6 +37,8 @@ SNAPSHOT_KEYS = (
     "waiting_reread",
     "goal_indexed",
     "goal_unread",
+    "goal_listed",
+    "goal_flow",  # not a count: why the goal counts move (goal_flow.since)
 )
 
 
@@ -173,6 +175,16 @@ def goal_unread(con: sqlite3.Connection) -> int:
     return int(pageaudit.unread_goal(con))
 
 
+def goal_listed(con: sqlite3.Connection) -> int:
+    """Listed links predicted to fit the goal that are neither read nor in
+    the queue (it keeps a site's best ``frontier.QUEUE_CAP``). They are not
+    in :func:`goal_unread`, so filling or cutting the queue moves
+    :func:`goal_pct` with no page read."""
+    from workgraph.agents.study.siteindex import inventory, score
+
+    return int(inventory.waiting(con, score.RELEVANT))
+
+
 def goal_pct(goal_in: int, goal_left: int) -> float:
     """Share of known goal pages indexed, 0-100 (one decimal; 100 only when
     none is left: 9999 of 10000 is 99.9, as :func:`crawl_pct` does)."""
@@ -234,6 +246,7 @@ def row(con: sqlite3.Connection, strict: bool) -> dict[str, Any]:
         "refused_causes": gave,  # :func:`refused` by cause
         "goal_indexed": g_in,
         "goal_unread": g_left,
+        "goal_listed": goal_listed(con),
         "goal_pct": goal_pct(g_in, g_left),
     }
 
@@ -264,6 +277,7 @@ def totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "refused": sum(_int(r, "refused") for r in rows),
         "goal_indexed": sum(_int(r, "goal_indexed") for r in rows),
         "goal_unread": sum(_int(r, "goal_unread") for r in rows),
+        "goal_listed": sum(_int(r, "goal_listed") for r in rows),
     }
     t["crawl_pct"] = crawl_pct(t["handled"], t["known"], t["waiting"])
     t["goal_pct"] = goal_pct(t["goal_indexed"], t["goal_unread"])

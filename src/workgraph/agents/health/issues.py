@@ -84,6 +84,12 @@ KIND_TYPE: dict[str, str] = {
 }
 
 
+# issue kinds whose check reads the stored state, not a job's result: an ok run
+# or a week without a sighting says nothing about them, only their own check
+# (``live``) closes them. 2026-12-27: "bad goal pages" closed on "3 ok runs
+# since" while its sites waited to be counted again and were still broken.
+STATE_KINDS = frozenset({"site-invariant"})
+
 # A remote source answering 5xx or 429, or timing out, is the outside world
 # for one run; the same source failing like that on this many runs in a row
 # is a defect (the source changed, or workgraph asks it wrongly). Real feature
@@ -286,6 +292,8 @@ def update(
         _mark_not_held(e)
     quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
     for e in ledger.values():
+        if e.name in STATE_KINDS:
+            continue
         if e.state in CLOSABLE and e.last < quiet_before:
             _close(e, now, f"not seen for {QUIET_DAYS} days", e.last)
     return changed
@@ -359,7 +367,7 @@ def _verify(
         if e.name in live and f is None and e.state in ACTIVE:
             _close(e, now, "gone from the check", _stamp(now))
             continue
-        oks = _oks(ok_runs, e)
+        oks = [] if e.name in STATE_KINDS else _oks(ok_runs, e)
         last = max(e.last, _stamp(f.last)) if f else e.last
         passed = _passed(e, passes.get(e.feature) or [], last)
         if e.state in CLOSABLE and last:

@@ -317,6 +317,7 @@ def site_invariants(paths: HubPaths, since: dt.date) -> list[Found]:
                 (hosts + "; " if hosts else "")
                 + "e.g. "
                 + "; ".join(got["samples"][:3])
+                + (inv.stale_text(data) if data.get("stale") else "")
                 + "; check now: `workgraph agents study site doctor`",
                 INVARIANT_WHY,
                 sig=f"site invariant {getattr(inv, 'WORDS', {}).get(check, check)}",

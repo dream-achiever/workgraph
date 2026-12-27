@@ -38,6 +38,7 @@ from typing import Any
 
 from workgraph.agents.study.siteindex import (
     dedup,
+    goal_flow,
     previews,
     publisher,
     refresh,
@@ -148,7 +149,15 @@ def _scores(
 def rescore(
     con: sqlite3.Connection, goals: list[goalmod.Goal], sem: Any = None
 ) -> dict[str, int]:
-    """Score every kept page and listed URL again for ``goals`` (offline)."""
+    """Score every kept page and listed URL again for ``goals`` (offline).
+    What it changes in the goal counts is kept apart (``goal_flow``)."""
+    with goal_flow.track(con):
+        return _rescore(con, goals, sem)
+
+
+def _rescore(
+    con: sqlite3.Connection, goals: list[goalmod.Goal], sem: Any
+) -> dict[str, int]:
     ver = goalmod.version(goals)
     urls = [r[0] for r in con.execute("SELECT url FROM pages WHERE status='ok'")]
     relevant = 0
@@ -312,11 +321,12 @@ class Frontier:
             log(f"{freed} pages marked duplicate by the old rule: checked again")
         if moved := refresh.settle_order(con):
             log(f"{moved} pages to read again wait behind the unread goal pages")
-        refilled = refill(con, self.thin)
-        lifted = thinmod.lift(con, self.thin)
-        if lifted:
-            log(f"{lifted} queued links name a topic under its target: read first")
-        trimmed = trim(con)
+        with goal_flow.track(con, goal_flow.CAP):  # moves goal_unread, reads nothing
+            refilled = refill(con, self.thin)
+            lifted = thinmod.lift(con, self.thin)
+            if lifted:
+                log(f"{lifted} queued links name a topic under its target: read first")
+            trimmed = trim(con)
         if refilled or trimmed:
             log(f"queue: {refilled} listed URLs back in, {trimmed} wait in the list")
 

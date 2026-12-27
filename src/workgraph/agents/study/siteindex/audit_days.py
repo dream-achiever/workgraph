@@ -12,6 +12,7 @@ audited so far today only (168 of 479 on 2026-12-26).
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -74,9 +75,83 @@ def save(
         log(f"goal page audit: per-site days not saved ({exc})")
 
 
-def order(hosts: list[str], seen: dict[str, dict[str, Any]]) -> list[str]:
-    """Sites never audited first, then the oldest audit first (ties by name)."""
-    return sorted(hosts, key=lambda h: (str((seen.get(h) or {}).get("day") or ""), h))
+def order(
+    hosts: list[str],
+    seen: dict[str, dict[str, Any]],
+    last: dict[str, Any] | None = None,
+) -> list[str]:
+    """Sites never audited first, then the oldest audit first (ties by name).
+    Sites the ``last`` audit had no time for (``slow``) go before them all."""
+    slow = (last.get("slow") if isinstance(last, dict) else None) or {}
+    return sorted(
+        hosts,
+        key=lambda h: (h not in slow, str((seen.get(h) or {}).get("day") or ""), h),
+    )
+
+
+def keep(
+    paths: Any,
+    out: dict[str, Any],
+    fixed: dict[str, int],
+    queued: dict[str, int],
+    seen: dict[str, dict[str, Any]],
+    hosts: list[str],
+    log: Callable[[str], None],
+) -> None:
+    """Save the audit after each site, as ``partial``: a run the scheduler
+    stops loses only the site it was on. Before, both files were written when
+    the audit ended, and the doctor stopped at 900 s on 2026-12-27 lost every
+    site of that run."""
+    from workgraph.state import write_json_atomic
+
+    save(paths, seen, hosts, log)
+    now = {**out, "fixed": dict(fixed), "queued": dict(queued), "partial": True}
+    try:
+        write_json_atomic(sites_file(paths).with_name("page_audit.json"), now, indent=1)
+    except OSError as exc:
+        log(f"goal page audit: progress not saved ({exc})")
+
+
+# scoring a site again for a new goal takes about 26 ms per stored page and
+# 1 ms per listed link (175 + 5,567: 10 s; 20 + 114,052: 53 s; measured
+# 2026-12-27); both doubled for a busy Mac
+PAGE_S, LINK_S = 0.052, 0.002
+QUICK_S = 30.0  # a site under this never waits: the run's own margin covers it
+
+
+def too_slow(paths: Any, host: str, ver: str) -> int:
+    """Seconds the site needs to be scored again for goal ``ver`` when the
+    scheduler would stop the step before that, else 0 (audit it now). Such a
+    site was stopped half way, undone, and first again on the next run.
+    Always 0 without a scheduler limit (typed by hand)."""
+    from workgraph.agents.schedule import deadline as step
+
+    left = step.seconds_left()
+    if left is None or not ver:
+        return 0
+    try:
+        with store.connect(paths, host, create=False) as con:
+            had = store.get_meta(con, "goal_ver")
+            if not had or had == ver:
+                return 0
+            pages, links = con.execute(
+                "SELECT (SELECT count(*) FROM pages WHERE status='ok'), "
+                "(SELECT count(*) FROM inventory)"
+            ).fetchone()
+    except (OSError, sqlite3.Error):  # the audit itself names a broken index
+        return 0
+    need = pages * PAGE_S + links * LINK_S
+    return 0 if need <= max(QUICK_S, left - DUE_MARGIN) else round(need)
+
+
+def log_slow(slow: dict[str, int], log: Callable[[str], None]) -> None:
+    """Name the sites this run had no time for."""
+    if slow:
+        log(
+            "goal page audit: too big for the time left, first in the next run: "
+            + ", ".join(f"{h} (~{s}s)" for h, s in sorted(slow.items())[:8])
+            + (f" and {len(slow) - 8} more" if len(slow) > 8 else "")
+        )
 
 
 def overdue(
@@ -189,3 +264,24 @@ def current(got: dict[str, Any], hosts: list[str]) -> dict[str, Any]:
     out["sites"] = len(now)
     out["complete"] = {h: v for h, v in (got.get("complete") or {}).items() if h in now}
     return out
+
+
+def resumed(resume: dict[str, Any] | None, today: dt.date) -> dict[str, Any] | None:
+    """Today's unfinished audit to go on with, else None."""
+    if not isinstance(resume, dict) or not resume.get("partial"):
+        return None
+    if resume.get("day") != today.isoformat():
+        return None
+    return resume
+
+
+def add_learned(out: dict[str, Any], host: str, got: dict[str, Any]) -> None:
+    """One site's learned fault kinds added to the day's summary."""
+    have = got.get("learned") or {}
+    if have.get("cut") or have.get("boiler"):
+        out["learned"]["sites"] += 1
+    for k in ("cut", "boiler"):
+        out["learned"][k] += int(have.get(k, 0))
+    if got.get("learned_today"):
+        out["learned_today"][host] = got["learned_today"]
+    out["unexplained"] += got.get("unexplained") or []

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,7 @@ from workgraph.agents.study.siteindex import lifecycle, metrics, store
 
 FILE = "invariants.json"
 SAMPLES = 3  # addresses kept per check and site
+RECOUNT_S = 10.0  # per run, for sites whose saved result is out of date
 CHECKS = {
     "I1": "crawl 100% while pages still wait",
     "I2": "indexed pages also queued as waiting, or a status outside the lifecycle",
@@ -67,6 +69,27 @@ def _save(paths: HubPaths, data: dict[str, Any]) -> None:
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(p, data, indent=1)
+
+
+def _update(
+    paths: HubPaths,
+    new: dict[str, Any],
+    checked: dict[str, Any] | None = None,
+    every: set[str] | None = None,
+) -> dict[str, Any]:
+    """Write ``new`` and the ``checked`` sites over the file as it is now
+    (one writer at a time); sites not in ``every`` leave it."""
+    from workgraph.state import locked
+
+    path(paths).parent.mkdir(parents=True, exist_ok=True)
+    with locked(path(paths)):
+        data = load(paths)
+        hosts = {**(data.get("hosts") or {}), **(checked or {})}
+        if every is not None:
+            hosts = {h: v for h, v in hosts.items() if h in every}
+        data.update(new, hosts=hosts)
+        _save(paths, data)
+    return data
 
 
 # ------------------------------------------------------------ one site
@@ -192,6 +215,43 @@ def i5(
     return [f"{k} {a[k]}!={b[k]}" for k in TOTAL_KEYS if a[k] != b[k]]
 
 
+# ------------------------------------------------- results out of date
+def out_of_date(paths: HubPaths, data: dict[str, Any]) -> list[str]:
+    """Sites whose saved result does not describe their index: never checked,
+    checked for another goal version (or before the version was saved,
+    2026-12-27), or the index was written since. Their I3 was summed as current: 18,627
+    pages when 29,763 had an old score (2026-12-27)."""
+    ver, saved = data.get("ver"), data.get("hosts") or {}
+    return [
+        h
+        for h in store.hosts(paths)
+        if (got := saved.get(h)) is None
+        or got.get("ver") != ver
+        or _written(paths, h) >= _stamp(got.get("at"))
+    ]
+
+
+def _stamp(at: Any) -> float:
+    try:
+        return dt.datetime.fromisoformat(str(at or "")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _written(paths: HubPaths, host: str) -> float:
+    """When the site's index was last written (0 when it cannot be read)."""
+    db = store.db_path(paths, host)
+    out = 0.0
+    for p in (db, db.with_name(db.name + "-wal")):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        if st.st_size:  # an empty -wal is only a reader's
+            out = max(out, st.st_mtime)
+    return out
+
+
 def goal_version(paths: HubPaths, cfg: Any) -> str:
     """The current goal version, "" without goals (I3 then holds)."""
     from workgraph.agents.study.siteindex import frontier
@@ -211,12 +271,17 @@ def run(
     log: Callable[[str], None] = lambda m: None,
     ver: str | None = None,
     gone: set[str] | frozenset[str] = frozenset(),
+    recount_s: float = RECOUNT_S,
 ) -> dict[str, Any]:
     """Check ``hosts`` (None = every site) and merge the result into
-    ``invariants.json``. With ``status_rows`` (the status view) and
-    ``snapshot`` (the doctor) I5 is checked too and the saved totals are
-    refreshed; ``gone``: sites no longer read (:func:`i5`). Never raises for
-    one broken site (it is named under ``failed``)."""
+    ``invariants.json``. Other sites whose saved result is out of date
+    (:func:`out_of_date`) are counted again for up to ``recount_s`` seconds;
+    those left are named under ``stale``, never summed as current. With
+    ``status_rows`` (the status view) and ``snapshot`` (the doctor) I5 is
+    checked too and the saved totals are refreshed; ``gone``: sites no longer
+    read (:func:`i5`). Never raises for one broken site (it is named under
+    ``failed``). Only what this run checked is written over the saved file,
+    so a crawl and a doctor at the same time keep each other's results."""
     from workgraph.agents.study.siteindex import goal_index as gidx
 
     every = store.hosts(paths)
@@ -226,30 +291,45 @@ def run(
     data = load(paths)
     sites = {h: v for h, v in (data.get("hosts") or {}).items() if h in set(every)}
     now = clock.local().replace(microsecond=0).isoformat()
-    failed = []
-    for h in want:
+    failed: list[str] = []
+    checked: dict[str, Any] = {}
+
+    def check(h: str) -> None:
+        at = clock.local().replace(microsecond=0).isoformat()  # before the read
         try:
             with store.connect(paths, h, create=False) as con:
                 got = site(con, ver, strict)
         except sqlite3.Error as exc:
             failed.append(f"{h} ({type(exc).__name__})")
-            continue
-        got["at"] = now
-        sites[h] = got
-    data.update(hosts=sites, ver=ver, checked=now, failed=failed)
+            return
+        sites[h] = checked[h] = {**got, "at": at, "ver": ver}
+
+    for h in want:
+        check(h)
+    new: dict[str, Any] = {"ver": ver, "checked": now, "failed": failed}
+    data.update(hosts=sites, **new)
+    left: list[str] = []
+    if hosts is not None:
+        stop, asked = time.monotonic() + recount_s, set(want)
+        left = [h for h in out_of_date(paths, data) if h not in asked]
+        left.sort(key=lambda h: str((sites.get(h) or {}).get("at") or ""))
+        while left and time.monotonic() < stop:  # the oldest result first
+            check(left.pop(0))
+    new["stale"] = sorted(left)
     if hosts is None:
-        data["full"] = now
+        new["full"] = now
     if status_rows is not None and snapshot is not None:
         diff = i5(status_rows, snapshot, gone)
-        data["I5"] = {"diff": diff, "at": now, "no_longer_read": len(gone)}
-        data["totals"] = metrics.totals(status_rows)
-        data["totals_at"] = now
-    _save(paths, data)
+        new["I5"] = {"diff": diff, "at": now, "no_longer_read": len(gone)}
+        new["totals"] = metrics.totals(status_rows)
+        new["totals_at"] = now
+    data = _update(paths, new, checked, set(every))
     red = broken(data)
     if red:
         log(
             "site invariants broken: "
             + "; ".join(f"{k} {CHECKS[k]}: {v['count']}" for k, v in red.items())
+            + stale_text(data)
         )
     return data
 
@@ -287,10 +367,20 @@ def after_snapshot(
         return {}
 
 
+def stale_text(data: dict[str, Any]) -> str:
+    """The words for the sites whose result is out of date ("" for none)."""
+    n = len(data.get("stale") or [])
+    return f" ({n} sites out of date, not counted: the next runs check them)" * bool(n)
+
+
 def broken(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Check -> {"count", "hosts", "samples"} for every broken check."""
+    """Check -> {"count", "hosts", "samples"} for every broken check. Only
+    results for the current goal version and index count (``stale``: not)."""
     out: dict[str, dict[str, Any]] = {}
+    stale = set(data.get("stale") or [])
     for h, got in sorted((data.get("hosts") or {}).items()):
+        if h in stale or got.get("ver", data.get("ver")) != data.get("ver"):
+            continue
         for k in ("I1", "I2", "I3", "I4"):
             n = int(got.get(k) or 0)
             if not n:
@@ -306,7 +396,10 @@ def broken(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def fresh(data: dict[str, Any], now: dt.datetime, hours: int = 26) -> bool:
-    """A full check ran in the last ``hours`` hours (its result is the truth)."""
+    """A full check ran in the last ``hours`` hours and no site's result is
+    out of date (the saved result is the truth)."""
+    if data.get("stale"):
+        return False
     try:
         at = dt.datetime.fromisoformat(str(data.get("full") or ""))
     except ValueError:
@@ -327,7 +420,5 @@ def totals_line(paths: HubPaths) -> str:
 
 def remember_totals(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
     """Save the totals of ``site status`` rows (brief and health read them)."""
-    data = load(paths)
-    data["totals"] = metrics.totals(rows)
-    data["totals_at"] = clock.local().replace(microsecond=0).isoformat()
-    _save(paths, data)
+    at = clock.local().replace(microsecond=0).isoformat()
+    _update(paths, {"totals": metrics.totals(rows), "totals_at": at})
