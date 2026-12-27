@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.4] - 2026-12-27
+
+- fix(core): threads sharing the job database no longer end each other's transactions
+
 ## [0.192.3] - 2026-12-27
 
 - fix(siteindex): recount out-of-date invariant results and show why the goal share moved

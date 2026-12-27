@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -347,22 +348,26 @@ def retry_not_before_iso(attempts: int, *, now: datetime | None = None) -> str:
 
 
 class Database:
-    """Thin SQLite wrapper with WAL and foreign keys enabled."""
+    """Thin SQLite wrapper with WAL and foreign keys enabled. Threads share
+    one connection: a statement holds ``lock``, else another thread's commit ends
+    its transaction ("cannot commit - no transaction is active")."""
 
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
         self._conn: sqlite3.Connection | None = None
+        self.lock = threading.RLock()
 
     def connect(self) -> sqlite3.Connection:
         """Open (or return) the shared connection."""
-        if self._conn is None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            conn = _state.connect(self.path, check_same_thread=False)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA foreign_keys=ON;")
-            self._conn = conn
-        return self._conn
+        with self.lock:
+            if self._conn is None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                conn = _state.connect(self.path, check_same_thread=False)
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA foreign_keys=ON;")
+                self._conn = conn
+            return self._conn
 
     def close(self) -> None:
         """Close the connection if open."""
@@ -372,38 +377,38 @@ class Database:
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> sqlite3.Cursor:
         """Execute a statement and commit."""
-        conn = self.connect()
-        cur = conn.execute(sql, params)
-        conn.commit()
+        with self.lock:
+            cur = self.connect().execute(sql, params)
+            self.connect().commit()
         return cur
 
     def executescript(self, script: str) -> None:
         """Execute a multi-statement script and commit."""
-        conn = self.connect()
-        conn.executescript(script)
-        conn.commit()
+        with self.lock:
+            self.connect().executescript(script)
+            self.connect().commit()
 
     def fetchall(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         """Fetch all rows for a query."""
-        cur = self.connect().execute(sql, params)
-        return list(cur.fetchall())
+        with self.lock:
+            return list(self.connect().execute(sql, params))
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
         """Run multiple statements as one atomic commit; rollback on error.
 
         Unlike ``execute()`` (commits per call), statements run against the
-        yielded connection are not visible to other readers until the
-        ``with`` block exits successfully — used for ADR-0032 Surface A's
-        atomic ``cross_repo_edges`` generation publish.
+        yielded connection are not visible to other readers until the block
+        exits (ADR-0032 Surface A: ``cross_repo_edges`` generation publish).
         """
-        conn = self.connect()
-        try:
-            yield conn
-            conn.commit()
-        except BaseException:
-            conn.rollback()
-            raise
+        with self.lock:
+            conn = self.connect()
+            try:
+                yield conn
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
 
     @contextmanager
     def read_transaction(self) -> Iterator[sqlite3.Connection]:
@@ -414,17 +419,15 @@ class Database:
         an explicit ``BEGIN``, each read in a multi-read call could observe a
         *different* commit if a writer publishes in between (ADR-0032
         "generation pinning", mechanism (a): rely on WAL snapshot isolation
-        rather than compare-and-warn). Verified empirically
-        (``tests/test_generation_pinning.py``): once a concurrent writer
-        commits mid-block, reads inside this block keep returning the
-        snapshot as of the block's first read until the block exits.
+        rather than compare-and-warn; ``tests/test_generation_pinning.py``).
         """
-        conn = self.connect()
-        conn.execute("BEGIN")
-        try:
-            yield conn
-        finally:
-            conn.execute("COMMIT")
+        with self.lock:
+            conn = self.connect()
+            conn.execute("BEGIN")
+            try:
+                yield conn
+            finally:
+                conn.execute("COMMIT")
 
 
 class Migrator:
@@ -533,8 +536,11 @@ class JobStore:
 
     def claim_next(self, *, now: str | None = None) -> Job | None:
         """Atomically claim the next runnable pending job."""
-        now = now or _utcnow()
-        conn = self._db.connect()
+        with self._db.lock:
+            job_id = self._claim(self._db.connect(), now or _utcnow())
+        return None if job_id is None else self.get(job_id)
+
+    def _claim(self, conn: sqlite3.Connection, now: str) -> str | None:
         try:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
@@ -561,9 +567,9 @@ class JobStore:
             )
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            conn.rollback()  # no error when no transaction is open
             raise
-        return self.get(str(job_id))
+        return str(job_id)
 
     def mark_succeeded(self, job_id: str) -> None:
         """Mark job as succeeded; resets any failure trend for its key (ADR-0036 a1)."""
@@ -655,8 +661,7 @@ class JobStore:
 
     def cancel_pending(self, coalesce_key: str) -> int:
         """Cancel pending jobs for ``coalesce_key``. Returns rows updated."""
-        conn = self._db.connect()
-        cur = conn.execute(
+        cur = self._db.execute(
             """
             UPDATE jobs
             SET status = ?, updated_at = ?
@@ -669,7 +674,6 @@ class JobStore:
                 JobStatus.PENDING.value,
             ),
         )
-        conn.commit()
         return int(cur.rowcount)
 
     def has_running(self, coalesce_key: str) -> bool:
