@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.8] - 2026-12-27
+
+- fix(siteindex): give pages scored for an older goal a longer hourly share that fits the scheduler
+
 ## [0.192.7] - 2026-12-27
 
 - fix(siteindex): never show index checks as passed when they were counted for an older goal

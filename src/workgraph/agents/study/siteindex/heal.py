@@ -290,7 +290,9 @@ def _repair(paths: HubPaths, now: dt.datetime, seconds: float | None) -> dict[st
     if seconds is not None and seconds <= 0:
         return {}
     try:
-        return repair.run(paths, now, repair.SECONDS if seconds is None else seconds)
+        if seconds is None:
+            return repair.run(paths, now, old_seconds=repair.OLD_SECONDS)
+        return repair.run(paths, now, seconds)
     except Exception as exc:
         _report.exception("study-sites-alive", "repair", exc)
         return {}

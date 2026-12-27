@@ -119,6 +119,15 @@ PAGE_S, LINK_S = 0.052, 0.002
 QUICK_S = 30.0  # a site under this never waits: the run's own margin covers it
 
 
+def rescore_s(con: sqlite3.Connection) -> float:
+    """Seconds this site needs to be scored again for a new goal."""
+    pages, links = con.execute(
+        "SELECT (SELECT count(*) FROM pages WHERE status='ok'), "
+        "(SELECT count(*) FROM inventory)"
+    ).fetchone()
+    return float(pages * PAGE_S + links * LINK_S)
+
+
 def too_slow(paths: Any, host: str, ver: str) -> int:
     """Seconds the site needs to be scored again for goal ``ver`` when the
     scheduler would stop the step before that, else 0 (audit it now). Such a
@@ -134,13 +143,9 @@ def too_slow(paths: Any, host: str, ver: str) -> int:
             had = store.get_meta(con, "goal_ver")
             if not had or had == ver:
                 return 0
-            pages, links = con.execute(
-                "SELECT (SELECT count(*) FROM pages WHERE status='ok'), "
-                "(SELECT count(*) FROM inventory)"
-            ).fetchone()
+            need = rescore_s(con)
     except (OSError, sqlite3.Error):  # the audit itself names a broken index
         return 0
-    need = pages * PAGE_S + links * LINK_S
     return 0 if need <= max(QUICK_S, left - DUE_MARGIN) else round(need)
 
 

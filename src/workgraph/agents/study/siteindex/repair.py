@@ -28,8 +28,8 @@ scored again offline (invariant I3). The daily audit did that alone, by day
 and not by goal version: a goal changed at 10:04 left 19,173 pages on 309
 sites with the old scores (2026-12-26). While any site has old scores those
 sites go first, the ones with the most goal pages (what searches read most)
-before the rest. ``page_mark`` (``marks.rule``) scores just the pages you
-marked. Add a rule:
+before the rest, with a longer share of the hour (``OLD_SECONDS``).
+``page_mark`` (``marks.rule``) scores just the pages you marked. Add a rule:
 write its ``count`` and ``fix`` and append it to ``RULES``; the report,
 state and tests pick it up.
 """
@@ -51,7 +51,12 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex import store
 from workgraph.state import write_text_atomic
 
-SECONDS = 120.0  # the hourly share of the heal step (HEAL_SECONDS 300)
+SECONDS = 120.0  # the hourly share of the heal step (HEAL_SECONDS 900)
+# the share while sites have scores for an older goal. launchd runs the
+# scheduler in the background: 2,147 and 2,532 pages in 120 s, about 5 times
+# slower than by hand, so 120 s an hour needed days (2026-12-27)
+OLD_SECONDS = 600.0
+MARGIN_S = 90.0  # kept before the scheduler's stop: recheck, report
 BUSY_WAIT_S = 2.0  # an index another job writes: skipped for the hour
 OLD_GOAL = "pages scored for an older goal version: scored again for the latest one"
 SAMPLES = 5  # URLs kept per rule in the report
@@ -218,12 +223,14 @@ def goal_rule(paths: HubPaths) -> Rule | None:
     )
 
 
-def _old_first(paths: HubPaths, hosts: list[str], rule: Rule) -> list[str]:
-    """The sites with old scores, most goal pages first. A site another job
-    holds, or that cannot be read, keeps its turn in the round."""
+def _old_first(paths: HubPaths, hosts: list[str], rule: Rule) -> dict[str, float]:
+    """The sites with old scores, most goal pages first, each with the seconds
+    it needs. A site another job holds, or that cannot be read, keeps its turn
+    in the round."""
+    from workgraph.agents.study.siteindex.audit_days import rescore_s
     from workgraph.agents.study.siteindex.score import RELEVANT
 
-    found: list[tuple[int, str]] = []
+    found: list[tuple[int, str, float]] = []
     for host in hosts:
         try:
             con = _open(paths, host, readonly=True)
@@ -233,12 +240,12 @@ def _old_first(paths: HubPaths, hosts: list[str], rule: Rule) -> list[str]:
                         "SELECT count(*) FROM pages WHERE status='ok' AND content>=?",
                         (RELEVANT,),
                     ).fetchone()[0]
-                    found.append((-int(n), host))
+                    found.append((-int(n), host, rescore_s(con)))
             finally:
                 con.close()
         except sqlite3.Error:  # its own turn below counts it busy or broken
             continue
-    return [h for _, h in sorted(found)]
+    return {h: need for _, h, need in sorted(found)}
 
 
 def _recheck(paths: HubPaths, hosts: list[str]) -> None:
@@ -302,14 +309,24 @@ def run(
     now: dt.datetime | None = None,
     seconds: float = SECONDS,
     rules: tuple[Rule, ...] = RULES,
+    old_seconds: float | None = None,
 ) -> dict[str, Any]:
     """One hourly pass over as many sites as ``seconds`` allows, from the
     saved cursor. Returns {"sites", "fixed": {rule: n}, "samples", "busy",
-    "errors", "left"} and saves it with the cursor to ``repair.json``."""
+    "errors", "left", "slow"} and saves it with the cursor to ``repair.json``.
+    ``old_seconds``: a longer share for the sites with old scores only, never
+    past the scheduler's stop. ``slow``: sites with old scores that need more
+    time than the scheduler left; stopped half way, such a site would be undone
+    and first again the next hour, for ever."""
+    from workgraph.agents.schedule import deadline
     from workgraph.agents.study.siteindex import marks, reader
 
     now = now or clock.local()
-    stop = time.monotonic() + seconds
+    began = time.monotonic()
+    stop = began + seconds
+    limit = deadline.seconds_left()  # None: typed by hand
+    room = float("inf") if limit is None else limit - MARGIN_S
+    old_stop = max(stop, began + min(old_seconds or 0.0, room))
     from workgraph.agents.study.siteindex.never import never
 
     # a host never indexed (not a website, news ...) is dropped by the next
@@ -323,12 +340,12 @@ def run(
     except Exception as exc:  # no reader fingerprint: the other rules run
         _report.exception("study-sites-alive", "repair", exc)
         ver = ""
-    first: list[str] = []
+    first: dict[str, float] = {}
     if rules is RULES:
         try:
             old = goal_rule(paths)
             rules = (*RULES, *filter(None, [old, marks.rule(paths)]))
-            first = _old_first(paths, hosts, old) if old else []
+            first = _old_first(paths, hosts, old) if old else {}
         except Exception as exc:  # no readable goals: the other rules run
             _report.exception("study-sites-alive", "repair", exc)
     touched: list[str] = []
@@ -336,10 +353,14 @@ def run(
     samples: dict[str, list[str]] = {r.name: [] for r in rules}
     seen = busy = errors = 0
     cursor = start
-    ahead = set(first)
-    for host in first + [h for h in order if h not in ahead]:
-        if time.monotonic() >= stop:
+    slow: dict[str, int] = {}
+    for host in [*first, *(h for h in order if h not in first)]:
+        at = time.monotonic()
+        if at >= (old_stop if host in first else stop):
             break
+        if first.get(host, 0.0) > room - (at - began):
+            slow[host] = round(first[host])  # a later hour, begun with it
+            continue
         try:
             got = _site(paths, host, rules, ver, now.date())
         except sqlite3.OperationalError:  # locked by a running crawl
@@ -350,7 +371,7 @@ def run(
             errors += 1
             got = {}
         seen += 1
-        if host not in ahead:  # the round goes on where it was
+        if host not in first:  # the round goes on where it was
             cursor = host
         if got:
             touched.append(host)
@@ -368,6 +389,7 @@ def run(
         "busy": busy,
         "errors": errors,
         "left": max(len(hosts) - seen, 0),
+        "slow": slow,
     }
     total = dict(state.get("total") or {})
     for name, n in fixed.items():
@@ -393,6 +415,8 @@ def lines(out: dict[str, Any], rules: tuple[Rule, ...] = RULES) -> list[str]:
         head += f", {out['busy']} busy (next hour)"
     if out.get("errors"):
         head += f", {out['errors']} could not be opened"
+    if slow := out.get("slow"):
+        head += f", {len(slow)} too big for the time left (a later hour)"
     rows = [head]
     what = {r.name: r.what for r in rules} | {"old_goal": OLD_GOAL}
     for name, n in out.get("fixed", {}).items():

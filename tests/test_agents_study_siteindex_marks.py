@@ -14,10 +14,13 @@ from typing import Any
 import pytest
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.schedule import deadline
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study.siteindex import (
     audit,
+    audit_days,
     frontier,
+    heal,
     invariants,
     marks,
     pageaudit,
@@ -292,6 +295,86 @@ def test_a_rescore_cut_short_goes_on_with_the_sites_left(
     assert {
         r[2] for h in ("a", "b") for r in _scores(paths, f"{h}.example.org").values()
     } == {ver}
+
+
+def _timed(monkeypatch: pytest.MonkeyPatch, each: float) -> tuple[list[str], Any]:
+    """Every site takes ``each`` seconds; the sites in the order repaired."""
+    real, clock, seen = repair._site, [0.0], []
+
+    def site(p: HubPaths, host: str, *a: Any) -> Any:
+        clock[0] += each
+        seen.append(host[0])
+        return real(p, host, *a)
+
+    monkeypatch.setattr(repair, "_site", site)
+    monkeypatch.setattr(repair.time, "monotonic", lambda: clock[0])
+    return seen, clock
+
+
+def _limit(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    monkeypatch.setenv(deadline.DEADLINE_ENV, deadline.stamp(seconds))
+
+
+def test_the_hourly_heal_gives_old_scores_a_longer_share(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for host, n in (("a", 1), ("b", 3), ("c", 2)):
+        _index(paths, f"{host}.example.org", n)
+    gm.save(paths, gm.from_text("backend", "kafka, message queues, raft"))
+    seen, _ = _timed(monkeypatch, 150)  # each site alone is past SECONDS
+    _limit(monkeypatch, 900)
+    out = heal._repair(paths, dt.datetime(2026, 12, 27, 12), None)
+    assert seen == ["b", "c", "a"] and out["fixed"]["old_goal"] == 9
+    seen.clear()  # nothing old left: the usual share
+    heal._repair(paths, dt.datetime(2026, 12, 27, 13), None)
+    assert seen == ["a"]
+
+
+def test_the_longer_share_ends_before_the_schedulers_stop(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for host in "abcd":
+        _index(paths, f"{host}.example.org", 1)
+    gm.save(paths, gm.from_text("backend", "kafka, message queues, raft"))
+    seen, _ = _timed(monkeypatch, 110)
+    _limit(monkeypatch, 300)  # a schedule saved by an older release
+    repair.run(paths, old_seconds=repair.OLD_SECONDS)
+    assert seen == ["a", "b"]  # a third would end at 330 s
+
+
+def test_a_site_too_big_for_the_time_left_lets_the_others_go_on(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for host, n in (("a", 1), ("b", 3)):
+        _index(paths, f"{host}.example.org", n)
+    with store.connect(paths, "b.example.org") as con:
+        con.executemany(
+            "INSERT INTO inventory(url, anchor, est) VALUES (?, '', 0)",
+            [(_url(f"x{i}", "b.example.org"),) for i in range(200)],
+        )
+    monkeypatch.setattr(audit_days, "LINK_S", 2.0)  # 200 links: 400 s
+    gm.save(paths, gm.from_text("backend", "kafka, message queues, raft"))
+    seen, _ = _timed(monkeypatch, 10)
+    _limit(monkeypatch, 400)
+    out = repair.run(paths, old_seconds=repair.OLD_SECONDS)
+    assert seen == ["a"] and list(out["slow"]) == ["b.example.org"]
+    assert "1 too big for the time left" in repair.lines(out)[0]
+    seen.clear()  # an hour with the time takes it
+    _limit(monkeypatch, 900)
+    out = repair.run(paths, old_seconds=repair.OLD_SECONDS)
+    assert seen[0] == "b" and out["slow"] == {}
+    assert out["fixed"]["old_goal"] == 4
+
+
+def test_a_repair_typed_by_hand_never_leaves_a_big_site(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _index(paths, HOST, 1)
+    monkeypatch.setattr(audit_days, "PAGE_S", 1e6)
+    monkeypatch.delenv(deadline.DEADLINE_ENV, raising=False)
+    gm.save(paths, gm.from_text("backend", "kafka, message queues, raft"))
+    out = repair.run(paths)
+    assert out["fixed"]["old_goal"] == 2 and out["slow"] == {}
 
 
 # ----------------------------------------------------------- faster, same score

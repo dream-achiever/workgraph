@@ -759,7 +759,9 @@ ALIVE_EVERY_DAYS = 1  # the command skips until the last check is this old
 
 
 ALIVE_EVERY_MINUTES = 60  # hourly, around the clock: heal runs between full checks
-HEAL_SECONDS = 300  # ``study site heal``: history, a job log tail, a few sites
+# ``study site heal``: history, a job log tail, a few sites; after a goal
+# change ``repair.OLD_SECONDS`` of rescoring
+HEAL_SECONDS = 900
 
 
 # The commands moved to workgraph.agents.study.siteindex_job (ADR-0105); their

@@ -35,7 +35,9 @@ A page with another version is out of date and is scored again (invariant I3).
 6. **The words of a text are kept for the next goal** (`terms.bag`), with the same scores.
 7. **After a goal change the repair takes the sites with old scores first,** those with the
    most goal pages before the rest. One site is one transaction, so a stop loses at most
-   the site it was on.
+   the site it was on. Those sites get 600 s an hour instead of 120: launchd runs the
+   scheduler in the background, about 5 times slower than a run by hand (2,532 pages in
+   120 s). A site that needs more than the time left waits for an hour that begins with it.
 
 ## Alternatives
 
