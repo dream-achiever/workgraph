@@ -139,6 +139,7 @@ def test_words_of_any_page_are_never_learned(title: str) -> None:
         ("Read Amplification", "read amplification"),
         ("Design Netflix | System Design Interview", "netflix"),
         ("Kafka", "kafka"),
+        ("LeetCode 654 Solution", "leetcod"),  # a subject, not a junk word
     ],
 )
 def test_words_that_name_a_subject_are_still_learned(title: str, topic: str) -> None:

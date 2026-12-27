@@ -280,3 +280,49 @@ def test_each_broken_check_has_its_own_health_issue_id() -> None:
     assert len(found) == 5
     assert len({f.id for f in found}) == 5
     assert all(issues.issue_id(f.feature, f.name, f.sig) == f.id for f in found)
+
+
+def test_health_is_not_green_on_results_for_an_older_goal(tmp_path: Path) -> None:
+    """After a goal change the saved checks read 0 with every page out of
+    date, and health closed the issue, until a site run counted again
+    (2026-12-27: 31,000 pages)."""
+    from workgraph.agents.health import providers
+    from workgraph.agents.study.siteindex import goal as gm
+
+    paths, day = HubPaths(tmp_path), dt.date(2026, 12, 20)
+    gm.save(paths, gm.from_text("backend", "kafka"))
+    ver = gm.version(gm.active(paths))
+    _clean(paths)
+    with store.connect(paths, H) as con:
+        con.execute("UPDATE pages SET goal_ver=?", (ver,))
+    inv.run(paths, None, None, ver=ver)
+    inv.remember_totals(paths, [])
+    assert inv.current(paths) == inv.load(paths)
+    assert providers.live_checks(paths) == {providers.INVARIANT}
+    assert "out of date" not in providers.summaries(paths)["study-sites"]
+
+    gm.save(paths, gm.from_text("backend", "kafka, raft"))  # nothing counted since
+    assert inv.current(paths)["stale"] == [H]
+    assert inv.load(paths)["stale"] == []  # the saved file is only read
+    assert providers.live_checks(paths) == set()  # closes no issue
+    assert "1 sites out of date" in providers.summaries(paths)["study-sites"]
+
+    inv.run(paths, None, None, ver=gm.version(gm.active(paths)))
+    (found,) = providers.site_invariants(paths, day)
+    assert found.text.startswith("I3") and found.text.endswith(": 2")
+
+
+def test_without_goals_or_with_unreadable_ones_the_saved_result_stands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    assert inv.current(paths) == inv.load(paths)  # never checked
+    _clean(paths)
+    inv.run(paths, None, None, ver=VER)
+    assert inv.current(paths) == inv.load(paths)  # no goals
+
+    def unreadable(*_: Any) -> str:
+        raise ValueError("goals")
+
+    monkeypatch.setattr(inv, "goal_version", unreadable)
+    assert inv.current(paths) == inv.load(paths)

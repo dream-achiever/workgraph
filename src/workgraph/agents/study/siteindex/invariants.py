@@ -73,6 +73,28 @@ def load(paths: HubPaths) -> dict[str, Any]:
     return got
 
 
+def current(paths: HubPaths) -> dict[str, Any]:
+    """:func:`load` for readers that judge the index: results counted for
+    another goal version than the goal has *now* are named under ``stale``.
+    ``load`` compares with the version saved beside them, so after a goal or
+    rule change every check read 0 until the next site run counted again,
+    with 31,000 pages out of date (2026-12-27)."""
+    from workgraph.agents.study import config as cfgmod
+
+    data = load(paths)
+    if not data:
+        return data
+    try:
+        ver = goal_version(paths, cfgmod.load(paths))
+    except (OSError, ValueError):  # goals not readable now: the saved view
+        return data
+    if ver and data.get("ver") != ver:
+        old = {h for h, v in (data.get("hosts") or {}).items() if v.get("ver") != ver}
+        data["stale"] = sorted({*(data.get("stale") or []), *old})
+        data["ver"] = ver
+    return data
+
+
 def _save(paths: HubPaths, data: dict[str, Any]) -> None:
     from workgraph.state import write_json_atomic
 

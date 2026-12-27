@@ -293,7 +293,7 @@ def site_invariants(paths: HubPaths, since: dt.date) -> list[Found]:
     ``siteindex/invariants.json``; :func:`live_checks` closes it once the
     daily check passes again."""
     inv = feature_hooks.load("study.siteindex_invariants")
-    data = inv.load(paths)
+    data = inv.current(paths)
     if not data:
         return []
     try:
@@ -332,7 +332,7 @@ def live_checks(paths: HubPaths) -> set[str]:
     invariants once a full check ran within a day."""
     try:
         inv = feature_hooks.load("study.siteindex_invariants")
-        data = inv.load(paths)
+        data = inv.current(paths)
         return {INVARIANT} if inv.fresh(data, clock.local()) else set()
     except (OSError, ValueError, feature_hooks.MissingHook):
         return set()
@@ -342,7 +342,10 @@ def summaries(paths: HubPaths) -> dict[str, str]:
     """Feature -> one line of what it holds (``health status FEATURE``)."""
     out: dict[str, str] = {}
     try:
-        line = feature_hooks.load("study.siteindex_invariants").totals_line(paths)
+        inv = feature_hooks.load("study.siteindex_invariants")
+        line = inv.totals_line(paths)
+        if line and (late := inv.stale_text(inv.current(paths))):
+            line += f"; checks I1-I5{late}"
     except (OSError, ValueError, feature_hooks.MissingHook):
         line = ""
     if line:

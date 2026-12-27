@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.7] - 2026-12-27
+
+- fix(siteindex): never show index checks as passed when they were counted for an older goal
+
 ## [0.192.6] - 2026-12-27
 
 - fix(siteindex): keep the goal stable when pages are marked and rescore the most read sites first
