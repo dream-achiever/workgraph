@@ -177,12 +177,53 @@ _API_TITLE = re.compile(
     r"\b(?i:Class Hierarchy)\b|\s-\s(?:Go Packages|HexDocs)\s*$|"
     r"^(?i:API reference)\b|\(proto\)",
 )
+# A command's or a setting's own page in a manual. "/reference/" alone says
+# nothing (Spring keeps its lessons there), nor does "Quick Reference",
+# "Reference Architecture" or "OSI Reference Model" (read 2026-12-28).
+_REF_TITLE = re.compile(
+    r"\b(?:API|CLI|SDK|command(?:[- ]line)?|config(?:uration)?|parameters?|"
+    r"settings|metrics)\s+reference\b|"
+    r"\((?:database command|mongosh method|shell method)\)",
+    re.I,
+)
+_REF_PATH = re.compile(
+    r"/(?:_autosummary|_modules|_api|autoapi)/|/docs/cli/|/[^/]+/reference/?$|"
+    r"/docs?/(?:[^/]+/)*api/(?:https?|rest|protocol-buffers)/",
+    re.I,
+)
+_MODULE = re.compile(r"^[a-z]\w*(?:\.\w+)+(?:\(\))?(?:\s+(?:module|package))?$")
+_MODULE_PATH = re.compile(r"/(?:api|reference|generated)/", re.I)
+_USAGE = re.compile(r"^\W*(?:usage|synopsis)\W*$", re.I | re.M)
+_FLAGS = re.compile(
+    r"^\W*(?:global |inherited )?(?:flags|options)(?: inherited from .{1,40})?\W*$",
+    re.I | re.M,
+)
+_FLAG = re.compile(r"(?<![\w-])--[a-z][\w-]{2,}")
+FLAGS = 3  # different flags that make a page with both headings a command's
+
+
+def reference(url: str, title: str, text: str) -> bool:
+    """The page lists one command's flags, one module's names or one product's
+    settings: it is looked up, not learned from."""
+    path = urllib.parse.urlsplit(url).path
+    if _REF_TITLE.search(title) or _REF_PATH.search(path):
+        return True
+    if _MODULE.match(title) and _MODULE_PATH.search(path):
+        return True
+    return bool(
+        _USAGE.search(text)
+        and _FLAGS.search(text)
+        and len(set(_FLAG.findall(text))) >= FLAGS
+        and _is_docs(url)
+    )
+
+
 # --------------------------------------------------------------- old version
 # a manual page named after one identifier: "kubernetes_cluster", "$match"
 _IDENT = re.compile(r"^(?:\$\w+(?: \w+)?|[a-z0-9]+(?:_[a-z0-9]+)+)$")
 _OLD_PATH = re.compile(
     r"/(?:versions?|releases?|archive[ds]?)/v?\d+(?:\.\d+)+/|"
-    r"/v?\d+\.\d+\.\d+/|/EE-\d",
+    r"/v?\d+\.\d+\.\d+(?:\.RELEASE)?/|/EE-\d",
     re.I,
 )
 _OLD_TEXT = re.compile(
@@ -211,9 +252,18 @@ _NOTICE = re.compile(
     r"\brelease\s+(?:announcement|schedule|candidate)\b|\bstandings\b|"
     r"^\w[\w .-]{0,30}\s+v?\d+(?:\.\d+)+(?:\s?rc\d*)?\s+"
     r"(?:is\s+(?:out|here|released)|released)\b|"
-    r"\bcomplete\s+merger\b|"
-    r"\b(?:acquires|(?<!how )to acquire|joins forces with)\b",
+    r"\bcomplete\s+merger\b|\bjoins forces with\b",
     re.I,
+)
+# "Docker acquires AtomicJar", "X to Acquire Y": one name buys another. Not
+# "What happens when a thread acquires a mutex", "How a Node Acquires
+# Leadership", "Waiting to acquire a lock": there the thing is a lock
+_DEAL = re.compile(
+    r"(?:^|:\s+)(?!(?i:how|what|when|why|where|who|a|an|the)\b)"
+    r"(?:[A-Z0-9][\w.&'-]*,?\s+){1,4}(?:[Aa]cquires|(?:to|To)\s+[Aa]cquire)\s+"
+    r"(?!(?i:a|an|the)\b|(?:[\w-]+\s+){0,2}(?i:locks?|mutex(?:es)?|leases?|"
+    r"leadership|semaphores?|resources?|connections?|permits?|latch(?:es)?|"
+    r"ownership)\b)[A-Z]"
 )
 _CUSTOMER = re.compile(
     r"/(?:customers?|customer-(?:stories|story)|success-stories|"
@@ -277,7 +327,9 @@ def why(url: str, title: str = "", text: str = "") -> str:
     t = (title or "").strip()
     if _API_TITLE.search(t) or (_IDENT.match(t) and _is_docs(url)):
         return "API reference"
-    if _NOTICE.search(t):
+    if reference(url, t, text or ""):
+        return "command or settings reference"
+    if _NOTICE.search(t) or _DEAL.search(t):
         return "notice, not a lesson"
     path = urllib.parse.urlsplit(url).path
     segs = _segments(path)

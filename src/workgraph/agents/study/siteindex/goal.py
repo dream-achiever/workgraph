@@ -66,7 +66,8 @@ PRESETS: dict[str, dict[str, Any]] = {
         "batch processing, materialized views, read replicas, object storage, "
         "horizontal scaling, vertical scaling, stateless servers, high level "
         "design, mapreduce, lambda architecture, OLTP OLAP, latency throughput, "
-        "event driven architecture, cassandra",
+        "event driven architecture, cassandra, CDN, WebSockets, service mesh, "
+        "connection pooling",
         "kinds": [
             "course",
             "lesson",
@@ -620,7 +621,7 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 12  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 13  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
@@ -629,6 +630,7 @@ RULES = 12  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_
 # 10: senses.VAGUE, siteindex_notlesson, _backed, quality.dated, "LLMs" = "LLM"
 # 11: senses.VAGUE from judged pages, more headings that start a list of other posts
 # 12: senses.SHELF (a product's manual folder in a link), previews.paid_end
+# 13: score._essay, notlesson.reference and _DEAL, "CDN" and other missing topics
 
 
 def version(goals: list[Goal]) -> str:

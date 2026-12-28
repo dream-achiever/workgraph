@@ -102,7 +102,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "scheduling, file systems, computer networks, TCP/IP, DNS, HTTP, "
         "database internals, B-trees, write ahead log, write ahead logging, "
         "transactions and isolation, semaphores, deadlocks, compilers, "
-        "computer architecture, CPU caches, page replacement, thread safety",
+        "computer architecture, CPU caches, page replacement, thread safety, "
+        "memory leaks",
         "kinds": [
             "course",
             "lesson",
@@ -226,7 +227,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "fan out on write, LSM tree, write amplification, idempotency, "
         "exactly once delivery, event sourcing, CQRS, autoscaling, "
         "capacity planning, graceful degradation, logical clocks, vector clocks, "
-        "hybrid clock",
+        "hybrid clock, flame graphs",
         "kinds": [
             "blog",
             "post",

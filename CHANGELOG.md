@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.13] - 2026-12-28
+
+- fix(siteindex): keep essays and site-first titles, drop command reference pages
+
 ## [0.192.12] - 2026-12-28
 
 - fix(siteindex): keep long paid previews and product manual folders out of the goal pages

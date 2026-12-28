@@ -24,7 +24,14 @@ from typing import Any
 
 from workgraph.agents.study.core import promo
 from workgraph.agents.study.siteindex import notlesson, offtrack, senses, terms
-from workgraph.agents.study.siteindex.extract import _KIND_URL, LISTING, own_title
+from workgraph.agents.study.siteindex import quality as qual
+from workgraph.agents.study.siteindex.extract import (
+    _DASHES,
+    _KIND_URL,
+    LISTING,
+    host_of,
+    own_title,
+)
 from workgraph.agents.study.siteindex.goal import Goal
 
 RELEVANT = 0.5  # a page at or above this is relevant to the goal
@@ -90,6 +97,24 @@ _LISTING_TITLE = re.compile(
 _BLOG_NAME = re.compile(r"\bblog$", re.I)  # "Discord Blog", "X Engineering Blog"
 _DATED_POST = re.compile(r"/(?:19|20)\d\d/[01]?\d/.+")
 _ARTICLE_START = re.compile(r"^(?:how|why|what|when|where|i|we|my|our)\b", re.I)
+
+
+def page_title(title: str, url: str = "") -> str:
+    """``own_title``, also when the site writes its name first: "ByteByteGo |
+    How Does CDN Work?" on bytebytego.com. All 270 guides there were scored
+    as pages called "ByteByteGo" (2026-12-28).
+    Kept out of ``extract``: an edit there makes ``reader`` read every goal
+    page again."""
+    head = own_title(title)
+    host = host_of(url)
+    if not head or not host:
+        return head
+    name = re.sub(r"[^a-z0-9]", "", head.lower())
+    labels = host.split(".")
+    if name not in (re.sub(r"[^a-z0-9]", "", x) for x in (host, *labels[-2:-1])):
+        return head
+    rest = (title or "").strip()[len(head) :]
+    return own_title(rest.lstrip(f" |-:{_DASHES}")) or head
 
 
 def listing_page(url: str, title: str) -> str:
@@ -291,6 +316,78 @@ def _alone(
     return frozenset(str(t["label"]) for t in weak)
 
 
+# a long post that keeps coming back to its title's vague word and speaks of
+# other subjects of the goal is about that word: "Reflections on software
+# performance", "How we rolled out one of the largest Python 3 migrations".
+# On 249 judged pages the vague word alone marked 47 good and 202 not; these
+# signs keep mostly the good ones (2026-12-28).
+ESSAY_WORDS = 700
+ESSAY_TIMES = 5  # the word in the text
+ESSAY_TOPICS = 5  # clear topics of any track in the text
+
+
+# the same words in another field: "Convolutional Neural Networks" is no
+# networking, "Improve Performance in your iOS Applications" no backend work
+_ELSEWHERE = re.compile(
+    r"\b(?:neural (?:network|net)s?|ios|iphone|android|mobile|react|browsers?|"
+    r"web (?:vitals|performance)|front-?end|social app|generally available|"
+    r"welcomes?|the future of)\b",
+    re.I,
+)
+_TELLS = re.compile(r"\b(?:how|why|what|when|story|lessons?|inside|behind)\b", re.I)
+_TEAM = re.compile(r"^(?:eng|engineering|tech)\.|\.(?:engineering|tech)$|/engineering/")
+
+
+def _own_product(url: str, title: str) -> bool:
+    """A post named after its site's product ("Building a dashboard in Checkmk"
+    on checkmk.com) sells it, unless it tells how or why or a team writes it."""
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").removeprefix("www.")
+    brand = host.split(".")[-2] if "." in host else ""
+    if len(brand) < 3 or not re.search(rf"\b{re.escape(brand)}", title, re.I):
+        return False
+    if _TELLS.search(title):
+        return False
+    return not (_TEAM.search(host) or _TEAM.search(parts.path))
+
+
+def _essay(
+    goal: Goal,
+    row: dict[str, Any],
+    title: str,
+    whole: AbstractSet[str],
+    every: Clear,
+) -> bool:
+    """A written-out post about its title's vague word, not an announcement."""
+    if str(row.get("kind") or "") not in ("post", "blog"):
+        return False
+    url = str(row.get("url") or "")
+    if qual.dated(url, title) or _ELSEWHERE.search(title) or _own_product(url, title):
+        return False
+    said = terms.bag(title)
+    weak = [
+        [str(x) for x in t["stems"]]
+        for t in goal.topics
+        if t.get("vague") and terms.match(tuple(t["stems"]), said) == 1.0
+    ]
+    if not weak:
+        return False
+    stems = terms.words(str(row.get("text") or "")[:20000])
+    if len(stems) < ESSAY_WORDS:
+        return False
+    if max(min(stems.count(x) for x in w) for w in weak) < ESSAY_TIMES:
+        return False
+    own = {x for w in weak for x in w}
+    named = sum(
+        1
+        for t in every
+        if _adds(t, own)
+        and terms.match(tuple(t["stems"]), whole) == 1.0
+        and senses.fits(t, whole)
+    )
+    return named >= ESSAY_TOPICS
+
+
 def _folders(row: dict[str, Any]) -> str:
     """The words of the folders the page is in, not of its own address."""
     return terms.slug_words(str(row.get("url") or "").rstrip("/").rsplit("/", 1)[0])
@@ -481,7 +578,7 @@ def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
     if url in goal.useful:
         s.content, s.why = 1.0, ["marked useful"]
         return s
-    title = own_title(str(row.get("title") or ""))
+    title = page_title(str(row.get("title") or ""), url)
     if why := promo.why(url, title, str(row.get("text") or "")):
         s.why.append(why)  # promotional or paid: no content, no hub value
         return s
@@ -499,6 +596,8 @@ def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
         if _one_word_is_enough(url, str(row.get("kind") or ""), sure)
         else _alone(goal, title, head, body, whole, sure, thread, every, place)
     )
+    if alone and _essay(goal, row, title, whole, every):
+        alone = frozenset()
     t, th = field_score(goal, title, whole, alone)
     h, hh = field_score(goal, head, whole, alone)
     b, bh = field_score(goal, body, whole, alone)
@@ -546,7 +645,7 @@ def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
         if good:
             s.why.append(f"leads to {good} goal pages")
     _not_an_article(url, title, s, str(row.get("text") or ""))
-    _off_track(goal, own_title(str(row.get("title") or "")), url, s)
+    _off_track(goal, title, url, s)
     s.content, s.hub = _clip(s.content), _clip(s.hub)
     return s
 
@@ -568,7 +667,8 @@ def cap_listing(row: dict[str, Any], scores: dict[str, Score]) -> None:
     """``_not_an_article`` once more after the page's meaning moved its scores
     (``siteindex_semantic.adjust``): it lifted a tag page capped at 0.3 back
     to 0.6, so 247 lists of posts were indexed as articles (2026-12-26)."""
-    url, title = str(row.get("url") or ""), own_title(str(row.get("title") or ""))
+    url = str(row.get("url") or "")
+    title = page_title(str(row.get("title") or ""), url)
     text = str(row.get("text") or "")
     if not listing_page(url, title) and not notlesson.why(url, title, text):
         return
@@ -580,8 +680,6 @@ def cap_listing(row: dict[str, Any], scores: dict[str, Score]) -> None:
 def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
     """Depth and age (siteindex_quality): neutral at quality 0.5; a thin page
     loses 0.1 more; an old page of an ageing goal loses up to 0.2."""
-    from workgraph.agents.study.siteindex import quality as qual
-
     if s.content <= 0:
         return
     q = row.get("quality")
