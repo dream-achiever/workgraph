@@ -92,6 +92,7 @@ from workgraph.agents.study.siteindex.pagefix import _title as _title
 from workgraph.agents.study.siteindex.pagefix import _words as _words
 from workgraph.agents.study.siteindex.pagefix import better_title as better_title
 from workgraph.agents.study.siteindex.pagefix import fix_offline as fix_offline
+from workgraph.agents.study.siteindex.pagefix import score_again
 from workgraph.agents.study.siteindex.pagefix import unentity as unentity
 from workgraph.agents.study.siteindex.pagefix import unescape as unescape
 from workgraph.agents.study.siteindex.pagefix import unmojibake as unmojibake
@@ -385,6 +386,7 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     learned = faults.learn([r[3] for r in rows], store.get_meta(con, faults.META), day)
     store.set_meta(con, faults.META, learned.stored)
     explained: set[str] = set()
+    changed: list[str] = []  # title or text fixed: the score is out of date
     for url, title, headings, text, in_search, depth in rows:
         found = issues_of(
             url,
@@ -401,9 +403,10 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
             continue
         if any(k in REREAD_ISSUES for k in found):
             explained.add(url)
-        fixed.update(
-            fix_offline(con, url, found, headings, text, title, learned.boiler)
-        )
+        did = fix_offline(con, url, found, headings, text, title, learned.boiler)
+        fixed.update(did)
+        if set(did) - {"search"}:
+            changed.append(url)
         net = next((k for k in found if k in REREAD_ISSUES), "")
         if not net:
             continue
@@ -437,6 +440,7 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     return {
         "pages": len(rows),
         "fixed": dict(fixed),
+        "changed": changed,
         "queued": dict(queued),
         "waiting": waiting,
         "healed": healed,
@@ -656,6 +660,7 @@ def _audit_hosts(
                         idx["hidden"] += moved["hidden"]
                         idx["back"] += moved["back"]
                 got = audit(con, today)
+                score_again(con, goals, ver, sem, got["changed"], strict)
                 listed = inv.waiting(con, RELEVANT)
                 if reread:
                     rr = reader.queue(con, today, reread)

@@ -12,6 +12,7 @@ import json
 import re
 import sqlite3
 import urllib.parse
+from typing import Any
 
 from workgraph.agents.study.core import ads
 from workgraph.agents.study.siteindex import pagefaults as faults
@@ -229,3 +230,31 @@ def fix_offline(
         if "search" in found:
             done.append("search")
     return done
+
+
+def score_again(
+    con: sqlite3.Connection,
+    goals: list[Any],
+    ver: str,
+    sem: Any,
+    urls: list[str],
+    strict: bool,
+) -> int:
+    """Score the pages whose title or text was just fixed; ``strict``
+    (``goal_only``): they leave or join the index with their score. Returns
+    how many. A blog list titled with a topic, then fixed to "Blog", kept 0.75
+    under the current goal version, so neither invariant I3 nor the repair saw
+    it (2026-12-28: 5 of 54,120 pages). A site not scored for ``ver`` is left
+    to its crawl and the ``old_goal`` repair, which score every page."""
+    from workgraph.agents.study.siteindex import frontier, goal_flow, store
+    from workgraph.agents.study.siteindex import goal_index as gidx
+
+    if not urls or not goals or store.get_meta(con, "goal_ver") != ver:
+        return 0
+    with goal_flow.track(con):
+        for u in urls:
+            row = frontier._row(con, u)
+            frontier.save_scores(con, u, frontier._scores(con, goals, row, sem), ver)
+        if strict:
+            gidx.sync(con)
+    return len(urls)

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.10] - 2026-12-28
+
+- fix(siteindex): score a page again when the audit fixes its title or text
+
 ## [0.192.9] - 2026-12-27
 
 - fix(siteindex): stop site and health runs hitting their time limit and drop sites with nothing to sign in to
