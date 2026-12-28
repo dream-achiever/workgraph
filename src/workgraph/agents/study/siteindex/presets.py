@@ -102,7 +102,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "scheduling, file systems, computer networks, TCP/IP, DNS, HTTP, "
         "database internals, B-trees, write ahead log, write ahead logging, "
         "transactions and isolation, semaphores, deadlocks, compilers, "
-        "computer architecture, CPU caches, page replacement",
+        "computer architecture, CPU caches, page replacement, thread safety",
         "kinds": [
             "course",
             "lesson",

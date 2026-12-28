@@ -215,6 +215,21 @@ def _adds(topic: dict[str, Any], own: AbstractSet[str]) -> bool:
     return bool(rest) and (own.isdisjoint(topic["stems"]) or not rest <= _EMPTY)
 
 
+_IN_COURSE = re.compile(r"/(?:courses?|course-play)/[^/]+/", re.I)
+
+
+def _one_word_is_enough(url: str, kind: str, sure: float) -> bool:
+    """A practice problem and a lesson inside a course name their subject in
+    one word: "/courses/system-design/caching" is "Caching". Not when the
+    stored meaning disagrees ("Transport Processes", chemical engineering)."""
+    if 0 < sure < SURE:
+        return False
+    return kind == "problem" or (
+        kind in ("lesson", "course")
+        and bool(_IN_COURSE.search(urllib.parse.urlsplit(url).path))
+    )
+
+
 def _alone(
     goal: Goal,
     title: str,
@@ -246,16 +261,19 @@ def _alone(
         return frozenset()
     front = terms.bag(f"{title} {head} {body[:OPENING]}")
     own = {str(s) for t in weak for s in t["stems"]}
-    if len(
-        {str(t["label"]) for t in weak}
-        | {
-            str(t["label"])
-            for t in goal.topics
-            if _adds(t, own)
-            and terms.match(tuple(t["stems"]), front)
-            and senses.fits(t, whole)
-        }
-    ) > 1:
+    if (
+        len(
+            {str(t["label"]) for t in weak}
+            | {
+                str(t["label"])
+                for t in goal.topics
+                if _adds(t, own)
+                and terms.match(tuple(t["stems"]), front)
+                and senses.fits(t, whole)
+            }
+        )
+        > 1
+    ):
         return frozenset()
     if not thread:
         around = terms.bag(place)
@@ -451,8 +469,8 @@ def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
     site = str(row.get("title") or "").replace(title, " ")
     place = f"{_folders(row)} {site}"
     alone = (
-        frozenset()  # a practice problem names its subject in one word
-        if str(row.get("kind") or "") == "problem"
+        frozenset()
+        if _one_word_is_enough(url, str(row.get("kind") or ""), sure)
         else _alone(goal, title, head, body, whole, sure, thread, every, place)
     )
     t, th = field_score(goal, title, whole, alone)

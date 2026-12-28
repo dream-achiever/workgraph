@@ -189,3 +189,159 @@ def test_missing_terms_are_topics_now() -> None:
 
 def test_short_plurals_match_their_singular() -> None:
     assert terms.words("LLMs APIs GPUs") == ["llm", "api", "gpu"]
+
+
+# --- second round (RULES 11): faults found by reading pages ----------------
+
+
+@pytest.mark.parametrize(
+    ("url", "title"),
+    [
+        ("/uml/class-diagram", "Class Diagram"),
+        ("/java/enum-of-arrays", "Enum of Arrays"),
+        ("/design/rate-limiter", "Rate limiter (REST API)"),
+        ("/locks/how-to-acquire-a-lock", "How to acquire a distributed lock"),
+        ("/in/ur/blog/kafka", "How Kafka works"),
+        ("/course-play/x/doc/12", "Monitoring, Drift, and Retraining"),
+        ("/docs/tutorials/caching", "Use a cache in front of the database"),
+        ("/lld/case-studies/whatsapp", "WhatsApp System Design"),
+    ],
+)
+def test_lessons_the_first_rules_took_for_junk(url: str, title: str) -> None:
+    assert notlesson.why("https://example.org" + url, title, ENGLISH) == ""
+
+
+def test_big_o_is_not_portuguese() -> None:
+    text = "Time O(n) space O(n) sort O(n log n) node E edge O(E) heap push pop " * 9
+    assert not notlesson.foreign(text)
+
+
+def test_a_language_with_accents_and_few_small_words_is_foreign() -> None:
+    text = "Zelený zámeček chrání vaše heslo, protože zpráva šifrovaná putuje dál. "
+    assert notlesson.foreign(text * 9)
+    assert not notlesson.foreign(
+        "The café résumé cache is what you need in the end. " * 9
+    )
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        "Continue Reading",
+        "Keep reading",
+        "Related Posts",
+        "Related articles",
+        "Recommended from Medium",
+        "You may also like",
+        "Read next",
+        "Latest blog posts",
+    ],
+)
+def test_cards_under_an_article_are_not_its_headings(head: str) -> None:
+    heads = ["Props", head, "LLM agents with RAG"]
+    assert score.own_headings(heads) == ["Props"]
+
+
+@pytest.mark.parametrize(
+    "head", ["Next steps", "Further reading", "See also", "Comments", "Related work"]
+)
+def test_headings_an_article_may_own_stay(head: str) -> None:
+    assert score.own_headings(["Props", head, "Kafka"]) == ["Props", head, "Kafka"]
+
+
+@pytest.mark.parametrize(
+    ("preset", "stem", "vague"),
+    [
+        ("dsa", "sort", True),
+        ("ai-engineer", "transformer", True),
+        ("backend", "redi", True),
+        ("backend", "performanc", True),
+        ("backend", "kafka", False),
+        ("backend", "postgresql", False),
+        ("devops", "aws", False),
+        ("cs-fundamentals", "http", False),
+    ],
+)
+def test_vague_words_are_the_measured_ones(preset: str, stem: str, vague: bool) -> None:
+    assert ((stem,) in senses.vague(preset)) is vague
+
+
+def test_a_topic_with_the_same_word_does_not_back_it() -> None:
+    text = "Connect your data and sync employees to the finance system."
+    s = _score("fde", "HRIS integration", text)
+    assert s.content < score.RELEVANT
+    s = _score("dsa", "Prim's algorithm", "A graph with weighted edges.")
+    assert s.content >= score.RELEVANT  # "graph algorithms" says more
+
+
+def test_the_folder_backs_a_vague_word() -> None:
+    text = "One homepage load asks for hundreds of keys."
+    title = "What one homepage load asks of the cache"
+    url = "https://example.org/learn/system-design/homepage-load"
+    assert _score("system-design", title, text, url).content >= score.RELEVANT
+    assert _score("system-design", title, text).content < score.RELEVANT
+
+
+def test_a_practice_problem_names_its_subject_in_one_word() -> None:
+    title = "Max chunks to make sorted"
+    assert _score("dsa", title, "Array.", kind="problem").content >= score.RELEVANT
+    assert _score("dsa", title, "Array.").content < score.RELEVANT
+
+
+def test_a_lesson_in_a_course_names_its_subject_in_one_word() -> None:
+    url = "https://example.org/courses/x/caching"
+    s = _score("system-design", "Caching", "Text.", url, kind="lesson")
+    assert s.content >= score.RELEVANT
+    low = {"kind": "lesson", "meaning": {"offer/system-design": 0.3}}
+    s = _score("system-design", "Caching", "Text.", url, **low)
+    assert s.content < score.RELEVANT
+    s = _score("system-design", "Caching", "Text.", url, kind="page")
+    assert s.content < score.RELEVANT
+
+
+def test_clear_topics_of_other_tracks_back_a_vague_word() -> None:
+    goals = [
+        gm.from_text(f"offer/{p}", "", preset=p) for p in ("devops", "system-design")
+    ]
+    row = {"url": "https://example.org/a", "title": "Monitoring", "kind": "post"}
+    row["headings"] = ["Monitoring"]
+    row["text"] = "Sharding, consistent hashing and load balancing in one system."
+    assert score.page(goals, row)["offer/devops"].content >= score.RELEVANT
+    row["text"] = "Watch your house."
+    assert score.page(goals, row)["offer/devops"].content < score.RELEVANT
+
+
+@pytest.mark.parametrize(
+    ("preset", "title"),
+    [
+        ("inference", "Fast CUDA kernels"),
+        ("inference", "Mixture of experts on one node"),
+        ("backend", "Managing Elasticsearch at scale"),
+        ("fde", "Software-defined data integration"),
+        ("cs-fundamentals", "Page replacement"),
+    ],
+)
+def test_more_missing_terms_are_topics_now(preset: str, title: str) -> None:
+    assert _score(preset, title).content >= score.RELEVANT
+
+
+def test_pytorch_needs_a_second_sign() -> None:
+    text = "Fused kernels on one GPU raise tokens per second in LLM inference."
+    assert _score("inference", "PyTorch in production", text).content >= 0.5
+    assert _score("inference", "PyTorch day: schedule", "Join us.").content < 0.5
+
+
+def test_the_similarity_kept_for_the_next_call_changes_no_score() -> None:
+    from workgraph.agents.study.siteindex.semantic import Semantic
+
+    g = gm.from_text("offer/backend", "", preset="backend")
+    labels = {t["label"]: [1.0, float(i)] for i, t in enumerate(g.topics)}
+    one, two = (Semantic("m", labels, (0.0, 1.0)) for _ in range(2))
+    vec = [0.6, 0.8]
+    one.meanings([g], vec)
+    a = one.adjust([g], {g.name: score.Score(content=0.6)}, vec)
+    b = two.adjust([g], {g.name: score.Score(content=0.6)}, vec)
+    assert a[g.name].content == b[g.name].content
+    other = one.adjust([g], {g.name: score.Score(content=0.6)}, [1.0, 0.0])
+    fresh = two.adjust([g], {g.name: score.Score(content=0.6)}, [1.0, 0.0])
+    assert other[g.name].content == fresh[g.name].content

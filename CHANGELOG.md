@@ -12,6 +12,12 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.192.11] - 2026-12-28
+
+- fix(siteindex): keep lessons and drop pages that only share a vague word with the goal
+- fix(siteindex): judge vague words from read pages and find hidden inference lessons
+- fix(siteindex): judge vague words from read pages and find hidden inference lessons
+
 ## [0.192.10] - 2026-12-28
 
 - fix(siteindex): score a page again when the audit fixes its title or text
