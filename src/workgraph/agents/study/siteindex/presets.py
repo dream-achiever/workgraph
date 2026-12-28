@@ -102,7 +102,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "scheduling, file systems, computer networks, TCP/IP, DNS, HTTP, "
         "database internals, B-trees, write ahead log, write ahead logging, "
         "transactions and isolation, semaphores, deadlocks, compilers, "
-        "computer architecture, CPU caches",
+        "computer architecture, CPU caches, page replacement",
         "kinds": [
             "course",
             "lesson",
@@ -143,7 +143,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "text": "forward deployed engineer, customer facing engineering, "
         "solutions engineering, solutions architecture, technical discovery, "
         "integrations, rapid prototyping, deploying AI to customers, "
-        "data pipelines, demos, stakeholder communication, webhooks",
+        "data pipelines, demos, stakeholder communication, webhooks, "
+        "data integration, system integration",
         "kinds": list(_ALL),
         "targets": {"read": 2, "practice": 1},
         "half_life": 720,
@@ -254,7 +255,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "vLLM, TensorRT, model parallelism, GPU utilization, "
         "time to first token, tokens per second, inference cost, "
         "inference engine, LLM serving, GPU memory, GPU scheduling, "
-        "GPU architecture, cost per token, tensor parallelism",
+        "GPU architecture, cost per token, tensor parallelism, CUDA, "
+        "GPU kernels, mixture of experts, PyTorch",
         "kinds": [
             "blog",
             "post",

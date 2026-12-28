@@ -56,7 +56,14 @@ _DATE_ARCHIVE = re.compile(r"/(?:19|20)\d\d(?:/[01]?\d)?/?$")
 # ai-engineer page). Headings from the first one on are not the page's own.
 _SECTION_HEAD = re.compile(
     r"^(?:featured(?: posts| articles| stories)?|all (?:posts|articles|stories)|"
-    r"(?:latest|recent|popular|newest) (?:posts|articles|stories))$",
+    r"(?:latest|recent|popular|newest) (?:blog )?(?:posts|articles|stories|news)|"
+    # the cards under an article ("Continue Reading": three other posts whose
+    # titles made a React page look like one on LLMs). "Next steps", "Further
+    # reading", "See also" and "Comments" stay: they are often its own
+    r"(?:continue|keep) reading|read next|"
+    r"(?:related|similar|more|recommended) (?:posts?|articles?|stories|blogs?|reads?|"
+    r"reading|guides|content|resources)|more like this|recommended from medium|"
+    r"you (?:may|might) also like)\W*$",
     re.I,
 )
 _PAGE_N = re.compile(r"(?:/page/|[?&](?:page|p)=)(\d+)", re.I)
@@ -197,6 +204,17 @@ def single(topic: dict[str, Any]) -> bool:
     return len(topic["stems"]) == 1
 
 
+# words that say nothing beside a vague one: "data integration" is no second
+# sign for "integration", "graph algorithms" is one for "algorithms"
+_EMPTY = frozenset({"data", "system", "computer", "cloud"})
+
+
+def _adds(topic: dict[str, Any], own: AbstractSet[str]) -> bool:
+    """The topic says more than the vague words ``own``."""
+    rest = {str(s) for s in topic["stems"]} - own
+    return bool(rest) and (own.isdisjoint(topic["stems"]) or not rest <= _EMPTY)
+
+
 def _alone(
     goal: Goal,
     title: str,
@@ -206,11 +224,14 @@ def _alone(
     sure: float,
     thread: bool = False,
     every: Clear = (),
+    place: str = "",
 ) -> frozenset[str]:
     """Vague topics (``senses.VAGUE``) that no other topic of the track backs
     in the title, headings or opening text, nor the page's stored meaning, nor
     ``OTHERS`` clear topics of the other tracks (``every``: "Monitoring and
-    Alerting" that opens with sharding and load balancing). In a forum
+    Alerting" that opens with sharding and load balancing), nor its ``place``: a
+    clear topic in its folders or the site part of its title
+    ("/system-design-advanced/", "| Operating Systems |"). In a forum
     ``thread`` (one person's question) every single word is vague."""
     if sure >= SURE:
         return frozenset()
@@ -224,23 +245,37 @@ def _alone(
     if not weak:  # most pages: the opening text is not split for nothing
         return frozenset()
     front = terms.bag(f"{title} {head} {body[:OPENING]}")
-    named = [
-        t
-        for t in goal.topics
-        if terms.match(tuple(t["stems"]), front) and senses.fits(t, whole)
-    ]
-    if len(named) > 1:
+    own = {str(s) for t in weak for s in t["stems"]}
+    if len(
+        {str(t["label"]) for t in weak}
+        | {
+            str(t["label"])
+            for t in goal.topics
+            if _adds(t, own)
+            and terms.match(tuple(t["stems"]), front)
+            and senses.fits(t, whole)
+        }
+    ) > 1:
         return frozenset()
-    own = {tuple(t["stems"]) for t in weak}
-    if not thread and OTHERS <= sum(
-        1
-        for t in every
-        if tuple(t["stems"]) not in own
-        and terms.match(tuple(t["stems"]), front) == 1.0
-        and senses.fits(t, whole)
-    ):
-        return frozenset()
+    if not thread:
+        around = terms.bag(place)
+        full = [
+            t
+            for t in every
+            if _adds(t, own)
+            and terms.match(tuple(t["stems"]), front | around) == 1.0
+            and senses.fits(t, whole)
+        ]
+        if sum(1 for t in full if terms.match(tuple(t["stems"]), front) == 1.0) >= (
+            OTHERS
+        ) or any(terms.match(tuple(t["stems"]), around) == 1.0 for t in full):
+            return frozenset()
     return frozenset(str(t["label"]) for t in weak)
+
+
+def _folders(row: dict[str, Any]) -> str:
+    """The words of the folders the page is in, not of its own address."""
+    return terms.slug_words(str(row.get("url") or "").rstrip("/").rsplit("/", 1)[0])
 
 
 BACKED = 0.55  # a section or heading names a clear topic and the text agrees
@@ -266,8 +301,7 @@ def _backed(
     """The page's place (its folders and the site part of its title) or one of
     its first headings names a clear topic, and the text names ``BACK`` more:
     "Find Median from Data Stream | LeetCode" never says so in its own title."""
-    folder = str(row.get("url") or "").rstrip("/").rsplit("/", 1)[0]
-    place = terms.bag(f"{terms.slug_words(folder)} {row.get('title') or ''}")
+    place = terms.bag(f"{_folders(row)} {row.get('title') or ''}")
     vague = {str(t["label"]) for t in goal.topics if t.get("vague")}
     # late headings are often the site's own ("Try our coding agent")
     top = terms.bag(" ".join(str(x) for x in heads[:TOP_HEADS]))
@@ -413,7 +447,14 @@ def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
     whole = terms.bag(f"{title} {head} {body}")
     sure = float((row.get("meaning") or {}).get(goal.name) or 0.0)
     thread = bool(_THREAD.search(urllib.parse.urlsplit(url).path))
-    alone = _alone(goal, title, head, body, whole, sure, thread, every)
+    # the title without the page's own part: "| Operating Systems | Site"
+    site = str(row.get("title") or "").replace(title, " ")
+    place = f"{_folders(row)} {site}"
+    alone = (
+        frozenset()  # a practice problem names its subject in one word
+        if str(row.get("kind") or "") == "problem"
+        else _alone(goal, title, head, body, whole, sure, thread, every, place)
+    )
     t, th = field_score(goal, title, whole, alone)
     h, hh = field_score(goal, head, whole, alone)
     b, bh = field_score(goal, body, whole, alone)

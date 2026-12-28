@@ -193,22 +193,28 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 # preset -> single-word topics that alone do not say what a page is about.
-# Measured 2026-12-28, not guessed: of 15 random searchable pages per word
-# that rested on that word only, at least 6 were off the goal ("demo" 14,
-# "integrations" 13, "compiler" 11, "http" 9; "kafka" 4, "vllm" 1). Such a
-# word counts in full only when another topic of the track or the page's
-# stored meaning backs it (``siteindex_score``).
+# Measured 2026-12-28 on 905 pages (15 per word and 200 random ones), each
+# judged from its text by a reader who saw no score. A word is here when asking
+# for a second sign drops more off-goal pages than good ones (good/off:
+# "integrations" 0/11, "monitoring" 1/10, "performance" 4/10, "transformers"
+# 1/7, "sorting" 2/6, "redis" 1/4). "aws" 2/0, "asyncio" 1/0, "http" 4/3,
+# "kafka" 2/0 and "postgresql" 2/2 cost as many good pages or more, so they are
+# enough alone. A listed word counts in full only when another topic of the
+# track, clear topics of other tracks or the page's stored meaning back it
+# (``siteindex_score``).
 VAGUE: dict[str, str] = {
-    "system-design": "scalability",
-    "backend": "performance, caching, observability, opentelemetry, grpc, mongodb",
-    "devops": "networking, monitoring, linux, aws, docker, terraform, ci, cd",
-    "languages": "asyncio",
+    "system-design": "scalability, caching",
+    "backend": "performance, caching, observability, opentelemetry, grpc, mongodb, "
+    "redis, rest",
+    "devops": "networking, monitoring, linux, docker, terraform, ci, cd",
+    "ai-engineer": "transformers",
     "fde": "integrations, demos",
+    "inference": "pytorch",
     "high-scale": "autoscaling",
-    "cs-fundamentals": "processes, http, dns, ip, compilers",
+    "cs-fundamentals": "processes, threads, scheduling, dns, ip, compilers",
     "behavioral": "ownership",
     "eng-blogs": "migration",
-    "dsa": "algorithms",
+    "dsa": "algorithms, sorting",
 }
 
 

@@ -113,7 +113,8 @@ PRESETS: dict[str, dict[str, Any]] = {
     "backend": {
         "text": "backend engineering, API design, REST, gRPC, SQL databases, "
         "transactions, concurrency, microservices, kafka, redis, caching, "
-        "MongoDB, MySQL, PostgreSQL, observability, OpenTelemetry, performance, "
+        "MongoDB, MySQL, PostgreSQL, Elasticsearch, observability, OpenTelemetry, "
+        "performance, "
         "API authentication, API authorization, API pagination, hibernate, JPA, "
         "spring boot",
         "kinds": list(LEARN_KINDS),
@@ -616,13 +617,14 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 10  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 11  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
 # 9: score._TAXONOMY_DEEP (nested category and /tagged/ pages are lists); marks left
 # the version, audit marks teach nothing (ADR-0115)
 # 10: senses.VAGUE, siteindex_notlesson, _backed, quality.dated, "LLMs" = "LLM"
+# 11: senses.VAGUE from judged pages, more headings that start a list of other posts
 
 
 def version(goals: list[Goal]) -> str:

@@ -126,6 +126,7 @@ _FOREIGN = (
     - _ENGLISH
 )
 MIN_WORDS = 40  # fewer words say nothing about the language
+ACCENTS = 0.15  # share of words with an accent that no English page reaches
 
 
 def foreign(text: str, share: float = 0.12) -> bool:
@@ -143,7 +144,11 @@ def foreign(text: str, share: float = 0.12) -> bool:
         return False
     own = sum(1 for w in words if w in _ENGLISH)
     other = sum(1 for w in words if w in _FOREIGN)
-    return other > share * len(words) and other > 2 * own
+    if other > share * len(words) and other > 2 * own:
+        return True
+    # Czech, Polish, Turkish: few small words above, accents in many words
+    accented = sum(1 for w in words if not w.isascii())
+    return accented > ACCENTS * len(words) and own < 0.1 * len(words)
 
 
 def english(text: str) -> bool:
