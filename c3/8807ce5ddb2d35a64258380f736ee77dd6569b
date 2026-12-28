@@ -1,0 +1,80 @@
+src/workgraph/agents/study/siteindex/semantic.py
+  s_b5f8dd284afcce::t_8b5761c1352b0a 161-163,169-170,175
+  s_b5f8dd284afcce::t_47430bcbce4fd9 91
+  s_b5f8dd284afcce::t_e6334f348ff3ec 158-160
+tests/test_agents_study_siteindex_recheck.py
+  s_a9968aee6b5dfc::t_cb4639ec5f6a30 1-153,155-159,163-170,173,175-179,181-191
+  s_a9968aee6b5dfc::t_cabff11f3d1734 160-162
+  s_a9968aee6b5dfc::t_5b014b8f01bc5e 154,171-172,174,180
+src/workgraph/agents/study/siteindex/terms.py
+  s_a9968aee6b5dfc::t_71fa5dc7296f6d 166-171
+tests/test_agents_study_siteindex_week_2026_12_26.py
+  s_a9968aee6b5dfc::t_cabff11f3d1734 52-54
+src/workgraph/agents/study/siteindex/quality.py
+  s_a9968aee6b5dfc::t_71fa5dc7296f6d 189-207
+src/workgraph/agents/study/siteindex/goal.py
+  s_a9968aee6b5dfc::t_6ef2463c34e323 68-69,99-101,117-118,267,277-278,619,625
+src/workgraph/agents/study/siteindex/score.py
+  s_a9968aee6b5dfc::t_6ef2463c34e323 281
+  s_a9968aee6b5dfc::t_bf8729ad860689 282
+  s_a9968aee6b5dfc::t_b368d50fdff002 229,249-258,261-263,266-267,269-278,425
+  s_b5f8dd284afcce::t_1026428a15292f 20
+  s_a9968aee6b5dfc::t_71fa5dc7296f6d 146,246-248,259-260,264-265,268,279-280,283-284,422-424,510
+  s_b5f8dd284afcce::t_2af79f2c1e1c47 174-177
+  s_b5f8dd284afcce::t_9634ccbf9150e4 178-187,208-214,225,233-242,397,416,518-519
+  s_a9968aee6b5dfc::t_4fb5b0eac33c7a 188-207,243,415,419
+  s_a9968aee6b5dfc::t_cabff11f3d1734 215-224,228,231
+  s_b5f8dd284afcce::t_60ba64bc7440e9 26,147-149,155-157,169,226-227,230,232,244-245,414,417-418,430-431,463,469,473-476,487-488,492
+src/workgraph/agents/study/siteindex/notlesson.py
+  s_b5f8dd284afcce::t_2af79f2c1e1c47 34-35,278-282
+  s_a9968aee6b5dfc::t_b484a221db62e5 47-124
+  s_a9968aee6b5dfc::t_4fb5b0eac33c7a 213,216-217
+  s_a9968aee6b5dfc::t_b368d50fdff002 214
+  s_a9968aee6b5dfc::t_cb4639ec5f6a30 131-133,146,237-240,292-293
+  s_a9968aee6b5dfc::t_cabff11f3d1734 45-46,125-127,181
+  s_b5f8dd284afcce::t_c42986bc46fb57 225
+  s_a9968aee6b5dfc::t_71fa5dc7296f6d 162,176-177,273
+  s_b5f8dd284afcce::t_9634ccbf9150e4 15-17,134-135,149-156,166-173,209-210,215,218-219,223-224,250,267,283-285,288
+  s_a9968aee6b5dfc::t_d2c7a7073853bc 39-43,179-180,188-189,204-205,207-208,227-234
+  s_a9968aee6b5dfc::t_4c8d2b5d612167 1-14,18-33,36-38,44,128-130,136-145,147-148,157-161,163-165,174-175,178,182-187,190-203,206,211-212,220-222,226,235-236,241-249,251-266,268-272,274-277,286-287,289-291,294-295
+src/workgraph/agents/study/siteindex/presets.py
+  s_a9968aee6b5dfc::t_6ef2463c34e323 146,171,227-228
+tests/test_agents_study_siteindex_tree.py
+  s_a9968aee6b5dfc::t_cabff11f3d1734 179-183
+src/workgraph/agents/study/siteindex/frontier.py
+  s_1bdf319cabc47b::t_24e78afc17f14c 138,144-148
+src/workgraph/agents/study/siteindex/senses.py
+  s_1bdf319cabc47b::t_5089d19ad5d46d 195-213,233-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c38807ce5ddb2d35a64258380f736ee77dd6569b",
+  "prompts": {},
+  "sessions": {
+    "s_1bdf319cabc47b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e52b997b-90dd-4af0-a605-b6ddd0e8418f",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_a9968aee6b5dfc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7eb5decb-3ea5-4aad-855e-af251517b469",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_b5f8dd284afcce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cbff10f2-51e6-48d9-8a1e-6d3f8ede7426",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
