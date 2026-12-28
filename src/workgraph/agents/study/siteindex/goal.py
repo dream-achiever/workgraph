@@ -266,6 +266,7 @@ class Goal:
 
         sense = senses.of(preset) if preset else {}
         vague = senses.vague(preset) if preset else frozenset()
+        shelf = senses.shelf(preset) if preset else frozenset()
         have = {tuple(t["stems"]): t for t in self.topics}
         for p in terms.phrases(text):
             t = have.get(p)
@@ -277,6 +278,8 @@ class Goal:
                 t.update(sense[p])
             if p in vague:
                 t["vague"] = True
+            if p in shelf:
+                t["shelf"] = True
 
     @property
     def version(self) -> str:
@@ -617,7 +620,7 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 11  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 12  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
@@ -625,6 +628,7 @@ RULES = 11  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_
 # the version, audit marks teach nothing (ADR-0115)
 # 10: senses.VAGUE, siteindex_notlesson, _backed, quality.dated, "LLMs" = "LLM"
 # 11: senses.VAGUE from judged pages, more headings that start a list of other posts
+# 12: senses.SHELF (a product's manual folder in a link), previews.paid_end
 
 
 def version(goals: list[Goal]) -> str:

@@ -5,12 +5,20 @@ page kinds are never lessons, an idea does not age, a page's place counts."""
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 from typing import Any
 
 import pytest
 
 from workgraph.agents.study.siteindex import goal as gm
-from workgraph.agents.study.siteindex import notlesson, quality, score, senses, terms
+from workgraph.agents.study.siteindex import (
+    notlesson,
+    previews,
+    quality,
+    score,
+    senses,
+    terms,
+)
 
 
 def _score(
@@ -345,3 +353,73 @@ def test_the_similarity_kept_for_the_next_call_changes_no_score() -> None:
     other = one.adjust([g], {g.name: score.Score(content=0.6)}, [1.0, 0.0])
     fresh = two.adjust([g], {g.name: score.Score(content=0.6)}, [1.0, 0.0])
     assert other[g.name].content == fresh[g.name].content
+
+
+# --- a product's own manual, a long paid preview (2026-12-28) ---------------
+
+
+def _link(url: str, anchor: str = "") -> float:
+    goals = [
+        gm.from_text(f"offer/{p}", "", preset=p) for p in ("backend", "system-design")
+    ]
+    return score.link(goals, url, anchor or terms.slug_words(url)).best
+
+
+V = "https://docs.example.org"
+
+
+@pytest.mark.parametrize(
+    ("url", "anchor"),
+    [
+        (f"{V}/guide/en/elasticsearch/reference/current/rollup-limits.html", ""),
+        (f"{V}/en/driver/3.0/api/cassandra/column_container/", "ColumnContainer"),
+        (f"{V}/doc/latest/cassandra/tools/index.html", ""),
+    ],
+)
+def test_a_product_folder_says_nothing_about_its_page(url: str, anchor: str) -> None:
+    assert _link(url, anchor) < score.QUEUE_MIN
+
+
+@pytest.mark.parametrize(
+    ("url", "anchor"),
+    [
+        (f"{V}/blog/elasticsearch-memory-usage", ""),
+        (f"{V}/elasticsearch/", ""),
+        (f"{V}/blog/cassandra/index.html", ""),
+        (f"{V}/elasticsearch/p-1", "How Elasticsearch merges segments"),
+        (f"{V}/cassandra/consistent-hashing", ""),
+        (f"{V}/kafka/partitions", ""),  # other topics: a folder still counts
+    ],
+)
+def test_a_link_that_names_its_subject_is_still_read(url: str, anchor: str) -> None:
+    assert _link(url, anchor) >= score.RELEVANT
+
+
+def _capped(text: str, why: str = "") -> score.Score:
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+    s = score.Score(content=0.9, why=[why] if why else [])
+    row = {"url": "https://example.org/p/x", "title": "LLMs", "text": text}
+    previews.cap(con, row, {"g": s})
+    con.close()
+    return s
+
+
+WALL = (
+    "\n\n## This post is for paid subscribers\n\nSubscribe\n"
+    "Already a paid subscriber? Sign in"
+)
+
+
+def test_a_long_preview_that_ends_at_a_paid_wall_is_no_goal_page() -> None:
+    body = "Self-attention in detail. " * 1000
+    s = _capped(body + WALL)
+    assert s.content == 0.0 and s.why == [previews.WHY_PAID]
+    assert _capped(body + WALL + "\n\nPreviousNext").content == 0.0
+
+
+def test_a_whole_post_or_your_own_mark_stays() -> None:
+    body = "Self-attention in detail. " * 1000
+    assert _capped(body).content == 0.9
+    assert _capped(body + WALL + "\n" + body).content == 0.9  # the wall mid-text
+    assert _capped(body + WALL, "marked useful").content == 0.9

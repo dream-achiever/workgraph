@@ -9,14 +9,30 @@ and the daily pack. Such a page now scores no content, so it leaves the index
 like any page that fits no goal; its row and its tries are kept. A later read
 that brings the whole page (you signed in, the link was repaired) is no
 longer a preview, so the next scoring puts it back.
+
+A long preview that ends with the site's "for paid subscribers" line needs no
+re-read to be known (``paid_end``): ``promo.paid_why`` sees short teasers only,
+so two of them (4,880 and 30,763 characters) became goal pages (2026-12-28).
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any
 
 WHY = "only a preview or an error page after every re-read"
+WHY_PAID = "paid content: the text stops at a paid subscribers' wall"
+
+_PAID_END = re.compile(
+    r"\bthis (?:post|article|story) is for paid (?:subscribers|members)\b", re.I
+)
+END_CHARS = 400  # the line, its buttons and a "Previous / Next"
+
+
+def paid_end(text: str) -> bool:
+    """The text stops at a paid subscribers' wall, however long it is."""
+    return bool(_PAID_END.search(text.rstrip()[-END_CHARS:]))
 
 
 def unreadable(title: str, text: str) -> bool:
@@ -41,14 +57,17 @@ def given_up(con: sqlite3.Connection, url: str, title: str, text: str) -> bool:
 
 
 def cap(con: sqlite3.Connection, row: dict[str, Any], scores: dict[str, Any]) -> None:
-    """No content score for a page :func:`given_up`; your own mark wins."""
+    """No content score for a page :func:`given_up` or cut at a paid wall
+    (:func:`paid_end`); your own mark wins."""
     url, title = str(row.get("url") or ""), str(row.get("title") or "")
-    if not url or not given_up(con, url, title, str(row.get("text") or "")):
+    text = str(row.get("text") or "")
+    paid = paid_end(text)
+    if not url or not (paid or given_up(con, url, title, text)):
         return
     for s in scores.values():
         if not any(w.startswith("marked") for w in s.why):
             s.content = 0.0
-            s.why.append(WHY)
+            s.why.append(WHY_PAID if paid else WHY)
 
 
 def settle(

@@ -19,7 +19,7 @@ import re
 import urllib.parse
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from workgraph.agents.study.core import promo
@@ -364,6 +364,31 @@ def clean_title(title: str) -> str:
     return _VIDEO_TAIL.sub("", _TAB_COUNT.sub("", (title or "").strip()))
 
 
+_INDEX_FILE = re.compile(r"/index\.\w+$", re.I)
+
+
+def _off_shelf(goal: Goal, url: str, anchor: str) -> Goal:
+    """``goal`` without the product topics (``senses.SHELF``) that only a
+    folder of the address names, not the page's own part nor its link text."""
+    marked = [t for t in goal.topics if t.get("shelf")]
+    if not marked:
+        return goal
+    slug = terms.slug_words(url)
+    whole = terms.bag(slug)
+    named = [t for t in marked if terms.match(tuple(t["stems"]), whole)]
+    if not named:  # nearly every link
+        return goal
+    path = _INDEX_FILE.sub("", urllib.parse.urlsplit(url).path).rstrip("/")
+    own = terms.bag(terms.slug_words("/" + path.rsplit("/", 1)[-1]))
+    # a sitemap link has no text of its own: its address stands in for it
+    if anchor.strip() != slug.strip():
+        own = own | terms.bag(anchor)
+    out = [t for t in named if not terms.match(tuple(t["stems"]), own)]
+    if not out:
+        return goal
+    return replace(goal, topics=[t for t in goal.topics if t not in out])
+
+
 def _link_one(
     goal: Goal, url: str, anchor: str, parent: float, child: bool, nxt: bool
 ) -> Score:
@@ -379,6 +404,7 @@ def _link_one(
         s.why.append(why)
         return s
     path = urllib.parse.urlsplit(url).path
+    goal = _off_shelf(goal, url, anchor)
     a, ah = field_score(goal, anchor)
     u, uh = field_score(goal, terms.slug_words(url))
     topical = max(a, 0.9 * u)

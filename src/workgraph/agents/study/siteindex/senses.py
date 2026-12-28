@@ -217,6 +217,13 @@ VAGUE: dict[str, str] = {
     "dsa": "algorithms, sorting",
 }
 
+# preset -> products whose name is also a folder of their own manuals
+# ("/guide/en/elasticsearch/.../rollup-search-limitations"). In a link's
+# address the name counts only in the page's own part: as topics they
+# doubled the unread "goal" links of one search vendor (9,257 to 18,682,
+# 2026-12-28), nearly all reference pages.
+SHELF: dict[str, str] = {"backend": "elasticsearch", "system-design": "cassandra"}
+
 
 def _stems(text: str) -> list[str]:
     return sorted(set(terms.words(text)))
@@ -239,6 +246,11 @@ def of(preset: str) -> dict[tuple[str, ...], dict[str, list[str]]]:
 def vague(preset: str) -> frozenset[tuple[str, ...]]:
     """Stems of the preset's topics that need a second sign (``VAGUE``)."""
     return frozenset(terms.phrases(VAGUE.get(preset, "")))
+
+
+def shelf(preset: str) -> frozenset[tuple[str, ...]]:
+    """Stems of the preset's topics that are also manual folders (``SHELF``)."""
+    return frozenset(terms.phrases(SHELF.get(preset, "")))
 
 
 def fits(topic: dict[str, Any], bag: Collection[str]) -> bool:
