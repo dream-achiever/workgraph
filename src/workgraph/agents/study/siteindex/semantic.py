@@ -88,6 +88,7 @@ class Semantic:
         self.model = model
         self.topics = {k: _norm(v) for k, v in (topics or {}).items()}
         self.cal = cal
+        self._known: tuple[Any, dict[str, float | None]] = (None, {})
 
     # -- persistence
     @classmethod
@@ -154,16 +155,24 @@ class Semantic:
         lo, hi = self.cal
         return max(0.0, min(1.0, (sim - lo) / max(1e-6, hi - lo)))
 
+    def meanings(self, goals: list[Goal], vec: list[float]) -> dict[str, float]:
+        """How well the page's meaning fits each goal, 0..1."""
+        sims = {g.name: self.best_sim(g, vec) for g in goals}
+        self._known = (vec, sims)  # ``adjust`` asks for the same page next
+        return {n: self.mapped(x) for n, x in sims.items() if x is not None}
+
     def adjust(
         self, goals: list[Goal], scores: dict[str, score.Score], vec: list[float]
     ) -> dict[str, score.Score]:
         """Move each goal's content score toward the page's meaning."""
         by = {g.name: g for g in goals}
+        seen, sims = self._known
+        known = sims if seen is vec else {}
         for name, s in scores.items():
             g = by.get(name)
             if g is None or any(w.startswith("marked") for w in s.why):
                 continue
-            sim = self.best_sim(g, vec)
+            sim = known[name] if name in known else self.best_sim(g, vec)
             if sim is None:
                 continue
             target = self.mapped(sim)

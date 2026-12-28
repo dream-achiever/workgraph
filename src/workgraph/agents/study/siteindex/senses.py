@@ -192,6 +192,25 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
     },
 }
 
+# preset -> single-word topics that alone do not say what a page is about.
+# Measured 2026-12-28, not guessed: of 15 random searchable pages per word
+# that rested on that word only, at least 6 were off the goal ("demo" 14,
+# "integrations" 13, "compiler" 11, "http" 9; "kafka" 4, "vllm" 1). Such a
+# word counts in full only when another topic of the track or the page's
+# stored meaning backs it (``siteindex_score``).
+VAGUE: dict[str, str] = {
+    "system-design": "scalability",
+    "backend": "performance, caching, observability, opentelemetry, grpc, mongodb",
+    "devops": "networking, monitoring, linux, aws, docker, terraform, ci, cd",
+    "languages": "asyncio",
+    "fde": "integrations, demos",
+    "high-scale": "autoscaling",
+    "cs-fundamentals": "processes, http, dns, ip, compilers",
+    "behavioral": "ownership",
+    "eng-blogs": "migration",
+    "dsa": "algorithms",
+}
+
 
 def _stems(text: str) -> list[str]:
     return sorted(set(terms.words(text)))
@@ -209,6 +228,11 @@ def of(preset: str) -> dict[tuple[str, ...], dict[str, list[str]]]:
                 "with": [w for w in _stems(own) if w not in mine],
             }
     return out
+
+
+def vague(preset: str) -> frozenset[tuple[str, ...]]:
+    """Stems of the preset's topics that need a second sign (``VAGUE``)."""
+    return frozenset(terms.phrases(VAGUE.get(preset, "")))
 
 
 def fits(topic: dict[str, Any], bag: Collection[str]) -> bool:

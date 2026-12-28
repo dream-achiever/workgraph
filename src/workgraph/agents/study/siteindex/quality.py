@@ -186,6 +186,25 @@ def from_text(text: str, headings: list[str], kind: str) -> float:
     return quality({"words": len(text.split()), "sections": len(headings)}, kind)
 
 
+# what ties a page to its date: a version, a year, news, a release
+_DATED = re.compile(
+    r"\b(?:19|20)\d\d\b|\bv?\d+\.\d+|\b(?:announc\w*|introduc(?:es|ing)|releas\w*|"
+    r"launch\w*|now (?:available|supports?|open)|coming (?:soon|to)|preview|beta|"
+    r"what'?s new|news(?:letter)?|weekly|monthly|roundup|recap|digest|changelog|"
+    r"roadmap|updates?|upgrad\w*|deprecat\w*|state of|trends?|survey|this week)\b",
+    re.I,
+)
+_DATED_PATH = re.compile(r"/(?:news|press|releases?|changelog|announcements?)/", re.I)
+
+
+def dated(url: str, title: str) -> bool:
+    """News, a release or a page bound to a version loses value with age; a
+    lasting idea does not ("Graceful behavior at capacity", 2023, was hidden
+    for its age alone)."""
+    path = urllib.parse.urlsplit(url).path
+    return bool(_DATED.search(title or "") or _DATED_PATH.search(path))
+
+
 def freshness(pub: str, half_life: int, today: dt.date | None = None) -> float:
     """Share of value left (1.0 = new or ageless); unknown dates count as new."""
     if not half_life or not pub:

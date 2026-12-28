@@ -176,7 +176,11 @@ def test_thin_and_old_pages_score_lower_for_ageing_goals() -> None:
     }
     base = score.page([g], row)["ai"].content
     thin = score.page([g], {**row, "quality": 0.05})["ai"]
-    old = score.page([g], {**row, "published": "2021-01-01"})["ai"]
+    # only news and version-bound pages age, a lasting idea does not (2026-12-28)
+    idea = score.page([g], {**row, "published": "2021-01-01"})["ai"].content
+    assert idea == base
+    news = {**row, "title": f"Announcing {row['title']}"}
+    old = score.page([g], {**news, "published": "2021-01-01"})["ai"]
     good = score.page([g], {**row, "quality": 0.9})["ai"].content
     assert thin.content < base and "thin page" in thin.why
     assert old.content < base and any("value left" in w for w in old.why)

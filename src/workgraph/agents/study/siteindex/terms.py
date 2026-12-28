@@ -163,6 +163,12 @@ COMPOUND = {
     "ratelimit": ("rate", "limit"),
     "ratelimiter": ("rate", "limiter"),
     "ratelimiting": ("rate", "limiting"),
+    # plurals too short for ``stem``: "LLMs" never matched "LLM" (2026-12-28)
+    "llms": ("llm",),
+    "apis": ("api",),
+    "gpus": ("gpu",),
+    "cpus": ("cpu",),
+    "slas": ("sla",),
 }
 
 

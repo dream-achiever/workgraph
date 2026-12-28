@@ -135,14 +135,17 @@ def _scores(
 ) -> dict[str, score.Score]:
     """Word scores, moved by the page's stored meaning vector when semantic
     scoring is on (``siteindex_semantic``)."""
-    scores = score.page(goals, row)
+    vec = None
     if sem is not None and row.get("url"):
         from workgraph.agents.study.siteindex import semantic
 
         vec = semantic.page_vec(con, row["url"], sem.model)
         if vec is not None:
-            sem.adjust(goals, scores, vec)
-            score.cap_listing(row, scores)
+            row = {**row, "meaning": sem.meanings(goals, vec)}
+    scores = score.page(goals, row)
+    if vec is not None:
+        sem.adjust(goals, scores, vec)
+        score.cap_listing(row, scores)
     previews.cap(con, row, scores)
     return scores
 

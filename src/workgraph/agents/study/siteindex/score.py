@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.study.core import promo
-from workgraph.agents.study.siteindex import offtrack, senses, terms
+from workgraph.agents.study.siteindex import notlesson, offtrack, senses, terms
 from workgraph.agents.study.siteindex.extract import _KIND_URL, LISTING, own_title
 from workgraph.agents.study.siteindex.goal import Goal
 
@@ -142,13 +143,18 @@ def _clip(x: float) -> float:
 
 
 def field_score(
-    goal: Goal, text: str, page: AbstractSet[str] | None = None
+    goal: Goal,
+    text: str,
+    page: AbstractSet[str] | None = None,
+    alone: AbstractSet[str] = frozenset(),
 ) -> tuple[float, list[str]]:
     """Weighted share of the goal's topics found in ``text`` (saturates at 1).
 
     ``page``: stems of the whole page, to judge which meaning a topic word
     has (``siteindex_senses``). A title "Parking lot" alone reads as the LLD
-    problem; the body (Rust, mutex, lock) says it is a lock library."""
+    problem; the body (Rust, mutex, lock) says it is a lock library.
+    ``alone``: vague topics nothing else on the page backs (``_alone``); each
+    counts for ``ALONE`` of its weight."""
     bag = terms.bag(text)
     if not bag:
         return 0.0, []
@@ -160,9 +166,120 @@ def field_score(
         # the field itself (a title saying "Calendar") and the whole page
         # (a body full of Rust and mutex) must both read the track's meaning
         if m and senses.fits(t, bag) and (page is None or senses.fits(t, page | bag)):
-            total += m * float(t["w"])
+            total += m * float(t["w"]) * (ALONE if t["label"] in alone else 1.0)
             hits.append(str(t["label"]))
     return _clip(total), hits
+
+
+# clear topics of other tracks that back a vague word. Read on 2026-12-28: about
+# half of the 569 pages that three bring back fit the goal, fewer of the 581
+# more that two would.
+OTHERS = 3
+Clear = Sequence[dict[str, Any]]
+
+
+def _clear(goals: list[Goal]) -> Clear:
+    """Every topic of every track that is enough alone, each once."""
+    vague = {tuple(t["stems"]) for g in goals for t in g.topics if t.get("vague")}
+    out = {tuple(t["stems"]): t for g in goals for t in g.topics}
+    return [t for st, t in out.items() if st not in vague]
+
+
+ALONE = 0.3  # what a vague word is worth with nothing to back it
+OPENING = 1500  # characters of text that say what a page is about
+SURE = 0.5  # stored meaning (0..1) at or above this backs a vague word
+
+
+_THREAD = re.compile(r"/t/[^/]+/\d+/?$")  # a forum thread's address
+
+
+def single(topic: dict[str, Any]) -> bool:
+    return len(topic["stems"]) == 1
+
+
+def _alone(
+    goal: Goal,
+    title: str,
+    head: str,
+    body: str,
+    whole: AbstractSet[str],
+    sure: float,
+    thread: bool = False,
+    every: Clear = (),
+) -> frozenset[str]:
+    """Vague topics (``senses.VAGUE``) that no other topic of the track backs
+    in the title, headings or opening text, nor the page's stored meaning, nor
+    ``OTHERS`` clear topics of the other tracks (``every``: "Monitoring and
+    Alerting" that opens with sharding and load balancing). In a forum
+    ``thread`` (one person's question) every single word is vague."""
+    if sure >= SURE:
+        return frozenset()
+    seen = terms.bag(title) | terms.bag(head)
+    weak = [
+        t
+        for t in goal.topics
+        if (t.get("vague") or (thread and single(t)))
+        and terms.match(tuple(t["stems"]), seen)
+    ]
+    if not weak:  # most pages: the opening text is not split for nothing
+        return frozenset()
+    front = terms.bag(f"{title} {head} {body[:OPENING]}")
+    named = [
+        t
+        for t in goal.topics
+        if terms.match(tuple(t["stems"]), front) and senses.fits(t, whole)
+    ]
+    if len(named) > 1:
+        return frozenset()
+    own = {tuple(t["stems"]) for t in weak}
+    if not thread and OTHERS <= sum(
+        1
+        for t in every
+        if tuple(t["stems"]) not in own
+        and terms.match(tuple(t["stems"]), front) == 1.0
+        and senses.fits(t, whole)
+    ):
+        return frozenset()
+    return frozenset(str(t["label"]) for t in weak)
+
+
+BACKED = 0.55  # a section or heading names a clear topic and the text agrees
+
+
+def _whole(goal: Goal, words: AbstractSet[str], page: AbstractSet[str]) -> set[str]:
+    """Topics with every word in ``words``: "change ... data" is no "change
+    data capture" here."""
+    return {
+        str(t["label"])
+        for t in goal.topics
+        if terms.match(tuple(t["stems"]), words) == 1.0 and senses.fits(t, page)
+    }
+
+
+def _backed(
+    goal: Goal,
+    row: dict[str, Any],
+    heads: list[Any],
+    whole: AbstractSet[str],
+    alone: AbstractSet[str],
+) -> float:
+    """The page's place (its folders and the site part of its title) or one of
+    its first headings names a clear topic, and the text names ``BACK`` more:
+    "Find Median from Data Stream | LeetCode" never says so in its own title."""
+    folder = str(row.get("url") or "").rstrip("/").rsplit("/", 1)[0]
+    place = terms.bag(f"{terms.slug_words(folder)} {row.get('title') or ''}")
+    vague = {str(t["label"]) for t in goal.topics if t.get("vague")}
+    # late headings are often the site's own ("Try our coding agent")
+    top = terms.bag(" ".join(str(x) for x in heads[:TOP_HEADS]))
+    named = (_whole(goal, place, whole) - vague) | (_whole(goal, top, whole) - alone)
+    if not named:
+        return 0.0
+    body = terms.bag(str(row.get("text") or "")[:20000])
+    return BACKED if len(_whole(goal, body, whole) - named) >= BACK else 0.0
+
+
+BACK = 3
+TOP_HEADS = 8
 
 
 def own_headings(heads: list[Any]) -> list[Any]:
@@ -277,7 +394,7 @@ def link(
     return best
 
 
-def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
+def _page_one(goal: Goal, row: dict[str, Any], every: Clear = ()) -> Score:
     url = str(row.get("url") or "")
     s = Score(goal=goal.name)
     if url in goal.not_useful:
@@ -294,16 +411,24 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
     head = " ".join(str(x) for x in heads[:40])
     body = str(row.get("text") or "")[:20000]
     whole = terms.bag(f"{title} {head} {body}")
-    t, th = field_score(goal, title, whole)
-    h, hh = field_score(goal, head, whole)
-    b, bh = field_score(goal, body, whole)
+    sure = float((row.get("meaning") or {}).get(goal.name) or 0.0)
+    thread = bool(_THREAD.search(urllib.parse.urlsplit(url).path))
+    alone = _alone(goal, title, head, body, whole, sure, thread, every)
+    t, th = field_score(goal, title, whole, alone)
+    h, hh = field_score(goal, head, whole, alone)
+    b, bh = field_score(goal, body, whole, alone)
     b = _clip(b / 3)  # the body must name several goal topics to count alone
     s.content = max(
-        0.45 * t + 0.25 * h + 0.30 * b, 0.75 * t, 0.6 * h if len(hh) >= 2 else 0
+        0.45 * t + 0.25 * h + 0.30 * b,
+        0.75 * t,
+        0.6 * h if len(hh) >= 2 else 0,
+        _backed(goal, row, heads, whole, alone),
     )
     for lab, xs in (("title", th), ("headings", hh), ("text", bh)):
         if xs:
             s.why.append(f"{lab}: " + ", ".join(xs[:4]))
+    if alone & {*th, *hh}:
+        s.why.append("vague word alone")
     kind = str(row.get("kind") or "page")
     if s.content and kind in goal.kinds:
         s.content += 0.1
@@ -335,18 +460,20 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
         s.hub = (0.3 + 0.7 * share) if listing else 0.8 * share
         if good:
             s.why.append(f"leads to {good} goal pages")
-    _not_an_article(url, title, s)
+    _not_an_article(url, title, s, str(row.get("text") or ""))
     _off_track(goal, own_title(str(row.get("title") or "")), url, s)
     s.content, s.hub = _clip(s.content), _clip(s.hub)
     return s
 
 
-def _not_an_article(url: str, title: str, s: Score) -> None:
+def _not_an_article(url: str, title: str, s: Score, text: str = "") -> None:
     """A list of other posts is not read as a lesson: its content score is
     capped at ``LISTING_CAP``; its hub score (it leads to lessons) stays.
     A page whose text was not captured is left alone: that is a reading
-    failure (``siteindex_unread``), not a page that is off the goal."""
-    why = listing_page(url, title)
+    failure (``siteindex_unread``), not a page that is off the goal. Pages of
+    a kind that is never a lesson (``siteindex_notlesson``: API listings, old
+    manuals, translations, comments, notices) are capped the same way."""
+    why = listing_page(url, title) or notlesson.why(url, title, text)
     if why and s.content > LISTING_CAP:
         s.content = LISTING_CAP
         s.why.append(f"{why}, not an article")
@@ -357,11 +484,12 @@ def cap_listing(row: dict[str, Any], scores: dict[str, Score]) -> None:
     (``siteindex_semantic.adjust``): it lifted a tag page capped at 0.3 back
     to 0.6, so 247 lists of posts were indexed as articles (2026-12-26)."""
     url, title = str(row.get("url") or ""), own_title(str(row.get("title") or ""))
-    if not listing_page(url, title):
+    text = str(row.get("text") or "")
+    if not listing_page(url, title) and not notlesson.why(url, title, text):
         return
     for s in scores.values():
         if not any(w.startswith("marked") for w in s.why):
-            _not_an_article(url, title, s)
+            _not_an_article(url, title, s, text)
 
 
 def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
@@ -379,7 +507,7 @@ def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
             s.why.append("thin page")
     pub = str(row.get("published") or "")
     left = qual.freshness(pub, goal.half_life, row.get("today"))
-    if left < 0.95:
+    if left < 0.95 and qual.dated(str(row.get("url") or ""), str(row.get("title"))):
         s.content -= 0.2 * (1 - left)
         s.why.append(f"published {pub[:7]}: {left:.0%} of its value left")
 
@@ -387,7 +515,8 @@ def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
 def page(goals: list[Goal], row: dict[str, Any]) -> dict[str, Score]:
     """Every goal's score for a fetched page (``row``: url, title, headings,
     text, kind, tier, outline, links; optional quality, published, today)."""
-    return {g.name: _page_one(g, row) for g in goals}
+    every = _clear(goals)
+    return {g.name: _page_one(g, row, every) for g in goals}
 
 
 def best(scores: dict[str, Score]) -> Score:

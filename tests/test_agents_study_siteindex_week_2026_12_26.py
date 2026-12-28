@@ -49,6 +49,9 @@ class _Sem:
 
     model = "m"
 
+    def meanings(self, goals: Any, vec: Any) -> dict[str, float]:
+        return {g.name: 1.0 for g in goals}
+
     def adjust(self, goals: Any, scores: dict[str, score.Score], vec: Any) -> Any:
         for s in scores.values():
             s.content = min(1.0, s.content + 0.3)

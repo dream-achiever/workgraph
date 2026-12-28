@@ -143,7 +143,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "text": "forward deployed engineer, customer facing engineering, "
         "solutions engineering, solutions architecture, technical discovery, "
         "integrations, rapid prototyping, deploying AI to customers, "
-        "data pipelines, demos, stakeholder communication",
+        "data pipelines, demos, stakeholder communication, webhooks",
         "kinds": list(_ALL),
         "targets": {"read": 2, "practice": 1},
         "half_life": 720,
@@ -168,7 +168,7 @@ EXTRA: dict[str, dict[str, Any]] = {
     "eng-blogs": {
         "text": "engineering blog, architecture case study, postmortem, "
         "incident review, outage, incident report, how we scaled, migration, "
-        "lessons learned, "
+        "lessons learned, incident response, "
         "behind the scenes, infrastructure at scale",
         "kinds": ["blog", "post", "paper"],
         "targets": {"read": 3},
@@ -224,7 +224,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "paxos, leader election, quorum, CRDT, cache stampede, thundering herd, "
         "fan out on write, LSM tree, write amplification, idempotency, "
         "exactly once delivery, event sourcing, CQRS, autoscaling, "
-        "capacity planning",
+        "capacity planning, graceful degradation, logical clocks, vector clocks, "
+        "hybrid clock",
         "kinds": [
             "blog",
             "post",

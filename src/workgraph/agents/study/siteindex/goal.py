@@ -65,7 +65,8 @@ PRESETS: dict[str, dict[str, Any]] = {
         "conditions, two phase commit, change data capture, stream processing, "
         "batch processing, materialized views, read replicas, object storage, "
         "horizontal scaling, vertical scaling, stateless servers, high level "
-        "design, mapreduce, lambda architecture, OLTP OLAP, latency throughput",
+        "design, mapreduce, lambda architecture, OLTP OLAP, latency throughput, "
+        "event driven architecture, cassandra",
         "kinds": [
             "course",
             "lesson",
@@ -95,7 +96,9 @@ PRESETS: dict[str, dict[str, Any]] = {
     },
     "lld": {
         "text": "low level design, object oriented design, design patterns, "
-        "SOLID principles, UML class diagram, machine coding, clean code",
+        "SOLID principles, UML class diagram, machine coding, clean code, "
+        "decorator pattern, factory pattern, strategy pattern, observer pattern, "
+        "singleton pattern",
         "kinds": [
             "course",
             "lesson",
@@ -111,7 +114,8 @@ PRESETS: dict[str, dict[str, Any]] = {
         "text": "backend engineering, API design, REST, gRPC, SQL databases, "
         "transactions, concurrency, microservices, kafka, redis, caching, "
         "MongoDB, MySQL, PostgreSQL, observability, OpenTelemetry, performance, "
-        "API authentication, API authorization, API pagination",
+        "API authentication, API authorization, API pagination, hibernate, JPA, "
+        "spring boot",
         "kinds": list(LEARN_KINDS),
     },
     "ai-engineer": {
@@ -260,6 +264,7 @@ class Goal:
         from workgraph.agents.study.siteindex import senses
 
         sense = senses.of(preset) if preset else {}
+        vague = senses.vague(preset) if preset else frozenset()
         have = {tuple(t["stems"]): t for t in self.topics}
         for p in terms.phrases(text):
             t = have.get(p)
@@ -269,6 +274,8 @@ class Goal:
                 have[p] = t
             if p in sense and "not" not in t:
                 t.update(sense[p])
+            if p in vague:
+                t["vague"] = True
 
     @property
     def version(self) -> str:
@@ -609,12 +616,13 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 9  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 10  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
 # 9: score._TAXONOMY_DEEP (nested category and /tagged/ pages are lists); marks left
 # the version, audit marks teach nothing (ADR-0115)
+# 10: senses.VAGUE, siteindex_notlesson, _backed, quality.dated, "LLMs" = "LLM"
 
 
 def version(goals: list[Goal]) -> str:
