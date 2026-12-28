@@ -359,11 +359,16 @@ def set_manual(
 
 
 def apply(
-    paths: HubPaths, rows: list[dict[str, Any]], now: dt.datetime | None = None
+    paths: HubPaths,
+    rows: list[dict[str, Any]],
+    now: dt.datetime | None = None,
+    sweep: bool = True,
 ) -> dict[str, Any]:
     """Drops -> ``skip`` (indexed pages to the Trash, listed as left out),
     never-kinds swept now, path roots saved for ``restrict``. Logged by day
-    for ``undo``. Returns {"skip", "swept", "paths", "dropped_pages"}."""
+    for ``undo``. ``sweep`` false: only the given rows change.
+    Returns {"skip", "swept", "paths", "dropped_pages"}.
+    """
     from workgraph.agents.study.siteindex import discard, signin
 
     day = (now or clock.local()).strftime("%Y-%m-%d")
@@ -383,7 +388,8 @@ def apply(
     log["paths"] = old_paths
     _save(paths, data)
     gone = signin.choose_many(paths, skip, "skip") if skip else {}
-    swept = discard.sweep(paths)  # never-kinds (news, trackers, redirects ...)
+    # never-kinds (news, trackers, redirects ...)
+    swept = discard.sweep(paths) if sweep else {}
     return {"skip": skip, "swept": sorted(swept), "paths": new_paths,
             "dropped_pages": sum(gone.values()) + sum(swept.values())}  # fmt: skip
 

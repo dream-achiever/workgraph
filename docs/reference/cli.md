@@ -2905,7 +2905,7 @@ workgraph agents study config [--roles ROLES] [--quiet-from QUIET_FROM] [--quiet
 | `--talks-unsubscribe TALKS_UNSUBSCRIBE` | unsubscribe from YouTube channels a local model finds off your goals (study talks review shows them first). Default off Choices: `on`, `off`. |
 | `--talks-strict TALKS_STRICT` | talks_auto keeps a video only when a local model finds its meaning fits your goals (a goal word alone is not enough; queued in the model hours) and skips YouTube Shorts. Default off Choices: `on`, `off`. |
 | `--talks-catalog TALKS_CATALOG` | follow a built-in list of goal channels (distributed systems, inference, agentic AI, interviews); one you unfollow stays off. Default off Choices: `on`, `off`. |
-| `--site-sources-auto SITE_SOURCES_AUTO` | approve or reject websites your sites cite by meaning (local model, model hours); news, social and file hosts are rejected. Default off: study site sources --approve HOST Choices: `on`, `off`. |
+| `--site-sources-auto SITE_SOURCES_AUTO` | approve websites your sites cite when enough of up to ten of their own pages fit a goal; the others stay suggested; news, social and file hosts are rejected. Default off: study site sources --approve HOST Choices: `on`, `off`. |
 | `--site-keep-awake SITE_KEEP_AWAKE` | no idle sleep while the site index runs online (macOS caffeinate, lapses by itself; no system setting changes). Default off Choices: `on`, `off`. |
 | `--site-doctor SITE_DOCTOR` | daily site doctor: status report, failures that do not heal queued again, junk and off-goal indexed pages out of search (study site doctor). Default on Choices: `on`, `off`. |
 | `--on-battery MODEL_ON_BATTERY` | run local-model work on battery too, in model hours (you take care of charging; Low Power Mode still pauses it). Default off: mains only Choices: `on`, `off`. |
@@ -3544,7 +3544,7 @@ workgraph agents study site rescope [host] [--host HOST] [--show] [--undo DAY]
 Review discovered websites (keep / drop / keep path only) before they are read; a dry run unless --apply
 
 ```text
-workgraph agents study site triage [--apply] [--undo DAY] [--drop HOST WHY] [--path-only HOST ROOT] [--keep-host HOST] [--forget HOST] [--json]
+workgraph agents study site triage [--apply] [--undo DAY] [--drop HOST WHY] [--path-only HOST ROOT] [--keep-host HOST] [--forget HOST] [--all] [--only HOST] [--json]
 ```
 
 | Argument | Meaning |
@@ -3555,6 +3555,8 @@ workgraph agents study site triage [--apply] [--undo DAY] [--drop HOST WHY] [--p
 | `--path-only HOST ROOT` | your decision: keep only ROOT(s) |
 | `--keep-host HOST` | your decision: keep |
 | `--forget HOST` | remove your decision |
+| `--all` | recheck every site on the pages read; saves a verdict, reason, date and titles per site |
+| `--only HOST` | with --all --apply: the hosts to change, no others |
 | `--json` | the decisions as JSON |
 
 ##### workgraph agents study site doctor

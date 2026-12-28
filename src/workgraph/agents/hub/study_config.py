@@ -211,8 +211,9 @@ class StudyConfig:
     # follow a built-in list of goal channels (talks_catalog): distributed
     # systems, inference, agentic AI, interviews; one you unfollow stays off
     talks_catalog: bool = False
-    # approve or reject discovered websites by meaning (local model, model
-    # hours); news, social and file hosts are rejected (siteindex_sources)
+    # approve discovered websites on up to ten of their own pages (no model;
+    # siteindex/admit); the others stay suggested, news, social and file
+    # hosts are rejected (siteindex_sources)
     site_sources_auto: bool = False
     # daily site doctor (siteindex_doctor): status report, failures that do
     # not heal queued again, junk and off-goal indexed pages out of search

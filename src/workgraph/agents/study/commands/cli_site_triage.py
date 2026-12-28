@@ -2,7 +2,11 @@
 """``study site triage [--apply | --undo DAY | --drop HOST WHY | --path-only
 HOST ROOT | --keep-host HOST | --forget HOST] [--json]``: review every discovered
 website (``siteindex.triage``) before it is read. Without ``--apply`` it is a
-dry run: it writes ``siteindex/triage.md`` and changes nothing else."""
+dry run: it writes ``siteindex/triage.md`` and changes nothing else.
+
+``--all`` rechecks every site on the pages read (``siteindex.verdicts``) and
+saves the verdicts; ``--all --apply --only HOST ...`` makes those of the named
+hosts real, undone with ``--undo DAY`` like any apply."""
 
 from __future__ import annotations
 
@@ -37,6 +41,17 @@ def add_parser(sub: Any) -> None:
         "--keep-host", dest="keep", metavar="HOST", help="your decision: keep"
     )
     tr.add_argument("--forget", metavar="HOST", help="remove your decision")
+    tr.add_argument(
+        "--all",
+        dest="every",
+        action="store_true",
+        help="recheck every site on the pages read; saves a verdict, reason, "
+        "date and titles per site",
+    )
+    tr.add_argument(
+        "--only", nargs="+", default=[], metavar="HOST",
+        help="with --all --apply: the hosts to change, no others",
+    )  # fmt: skip
     tr.add_argument("--json", action="store_true", help="the decisions as JSON")
 
 
@@ -62,6 +77,8 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         triage.set_manual(paths, args.keep, "keep", "your choice")
     if args.forget:
         triage.set_manual(paths, args.forget, "")
+    if args.every:
+        return _every(args, paths)
     rows = triage.review_sites(paths)
     report = triage.write(paths, rows)
     if args.json:
@@ -76,5 +93,31 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
           f"indexes swept, {len(got['paths'])} cut to their post section, "
           f"{got['dropped_pages']} indexed pages moved to the Trash")  # fmt: skip
     print("undo: workgraph agents study site triage --undo "
+          f"{clock.local():%Y-%m-%d}")  # fmt: skip
+    return 0
+
+
+def _every(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.study.siteindex import triage, verdicts
+
+    if args.apply and not args.only:
+        print("name the hosts to change: --all --apply --only HOST ...")
+        return 2
+    rows = verdicts.build(paths)
+    saved = verdicts.write(paths, rows)
+    print(json.dumps(rows, indent=1) if args.json else verdicts.render(rows))
+    if not args.json:
+        print(f"every verdict: {saved}")
+    if not args.apply:
+        return 0
+    mine = [r for r in verdicts.named(rows, args.only) if r["decision"] != "keep"]
+    got = triage.apply(paths, mine, sweep=False)
+    left = {h.lower().removeprefix("www.") for h in args.only}
+    left -= {r["host"] for r in mine}
+    if left:
+        print("unchanged (verdict keep, or unknown): " + ", ".join(sorted(left)))
+    print(f"applied: {len(got['skip'])} removed, {len(got['paths'])} cut to a "
+          f"section, {got['dropped_pages']} indexed pages moved to the Trash; undo: "
+          "workgraph agents study site triage --undo "
           f"{clock.local():%Y-%m-%d}")  # fmt: skip
     return 0

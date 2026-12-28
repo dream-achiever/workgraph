@@ -7,7 +7,7 @@
   ``MIN_PAGES`` relevant pages, whose link texts look relevant to a goal,
   and that you have not indexed, bookmarked or skipped, is *suggested*. It is
   never crawled until you ``approve`` it, or until ``auto_decide``
-  (``site_sources_auto``) approves it by meaning.
+  (``site_sources_auto``) approves it on its own pages (``admit``).
 - **Seed packs** (``siteindex_seedpacks``): added per preset with ``add_pack``.
 
 ``extra_sites`` gives the approved and pack sites in the shape of
@@ -183,6 +183,7 @@ def discover(
             **f,
             "status": "suggested",
             "day": old.get("day", day),
+            **({"own": old["own"]} if old.get("own") else {}),  # pages read before
         }
     _save(paths, data)
     return found
@@ -285,24 +286,45 @@ def auto_decide(
     today: dt.date | None = None,
     limit: int = AUTO_PER_RUN,
     stop: Callable[[], bool] | None = None,
+    own: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, int]:
     """Approve or reject the best suggested sites by meaning (``judge.fit``
     with ``meaning_only``); hosts matching ``NOT_SOURCE`` are rejected
     without a model. Without a judge, or while no model may run, the rest
     wait (``goal-check``). Decisions carry ``by: auto``. ``stop()`` true:
-    no more model checks this run (the scheduled run's time is up)."""
+    no more model checks this run (the scheduled run's time is up).
+
+    With ``own`` (``admit.sample``) no model is asked: a site joins when enough
+    of its own pages fit a goal, else it stays suggested with what was read."""
+    from workgraph.agents.study.siteindex import admit
+
+    now = today or clock.today()
     counts = {"approved": 0, "rejected": 0, "waiting": 0}
     data = load(paths)
     rows = sorted(
         (r for r in data["discovered"].values() if r.get("status") == "suggested"),
         key=lambda r: (-float(r.get("value") or 0), str(r.get("host"))),
     )
-    day = (today or clock.today()).isoformat()
+    day = now.isoformat()
     judged, wait = 0, False
     for row in rows:
         host = str(row.get("host") or "")
         if not_source(host):
             verdict = "off-goal"
+        elif own is not None:
+            if judged >= limit or admit.fresh(row, now) or (stop and stop()):
+                continue
+            judged += 1
+            _save(paths, data)
+            read = own(row)
+            data = load(paths)  # you may have decided while the pages were read
+            if (data["discovered"].get(host) or {}).get("status") != "suggested":
+                continue
+            row = data["discovered"][host] = {**row, "own": read}
+            if not admit.enough(read):
+                counts["waiting"] += 1
+                continue
+            verdict = "keep"
         elif judge is None or wait or judged >= limit or (stop and stop()):
             continue
         else:

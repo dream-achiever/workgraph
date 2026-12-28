@@ -77,7 +77,8 @@ def job(
             out["review"] = _base.review_step(paths, log)
     if cfg is not None and getattr(cfg, "site_signin_advice", True):
         out["advice"] = _base.advice_step(paths, cfg, today, log)
-    if cfg is not None and getattr(cfg, "site_sources_auto", False):
+    offline = out.get("stopped") == "offline"  # no site can be sampled
+    if cfg is not None and getattr(cfg, "site_sources_auto", False) and not offline:
         if late := _late(paths, "sources", SOURCES_SECONDS):
             log(f"site sources wait for the next run: {late}")
             out["sources"] = {"stopped": "time"}
@@ -143,10 +144,10 @@ def _keep_awake(paths: HubPaths, cfg: Any, log: _base.Log) -> bool:
 def sources_step(
     paths: HubPaths, cfg: Any, today: dt.date, log: _base.Log = lambda m: None
 ) -> dict[str, Any]:
-    """``site_sources_auto``: approve or reject the next suggested sites by
-    meaning (``siteindex_sources.auto_decide``); approved ones are crawled
-    from the next run (``extra_sites``). Never fails the job."""
-    from workgraph.agents.study.siteindex import goal_fit, sources
+    """``site_sources_auto``: approve the next suggested sites on up to ten of
+    their own pages (``admit``), or by meaning while no goal is set; approved
+    ones are crawled from the next run (``extra_sites``). Never fails the job."""
+    from workgraph.agents.study.siteindex import admit, frontier, goal_fit, sources
 
     # the doctor's and sign-in's shares stay free (``_doctor_deadline``): one
     # embedding call on a busy model server once waited past the scheduler's
@@ -157,8 +158,18 @@ def sources_step(
         return deadline is not None and time.monotonic() >= deadline
 
     try:
-        judge = goal_fit.judge(paths, cfg, deadline=deadline)
-        got = sources.auto_decide(paths, judge, today, stop=stop)
+        goals = frontier.for_run(paths, cfg, today)
+        if goals:
+            if deadline is not None:  # a sample starts only with its full time
+                deadline = min(deadline, time.monotonic() + admit.STEP_SECONDS)
+                deadline -= admit.MINUTES * 60
+            got = sources.auto_decide(
+                paths, None, today, limit=admit.PER_RUN, stop=stop,
+                own=lambda row: admit.sample(row, goals, today),
+            )  # fmt: skip
+        else:
+            judge = goal_fit.judge(paths, cfg, deadline=deadline)
+            got = sources.auto_decide(paths, judge, today, stop=stop)
     except (OSError, ValueError) as exc:
         log(f"site sources skipped: {type(exc).__name__}: {exc}")
         return {"error": str(exc)[:200]}

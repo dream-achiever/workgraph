@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.0] - 2026-12-28
+
+- feat(siteindex): judge every site on its own pages, before and after it joins
+
 ## [0.192.13] - 2026-12-28
 
 - fix(siteindex): keep essays and site-first titles, drop command reference pages

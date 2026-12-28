@@ -213,8 +213,9 @@ def add_parsers(s: Any) -> None:
     c.add_argument(
         "--site-sources-auto",
         choices=["on", "off"],
-        help="approve or reject websites your sites cite by meaning (local "
-        "model, model hours); news, social and file hosts are rejected. "
+        help="approve websites your sites cite when enough of up to ten of "
+        "their own pages fit a goal; the others stay suggested; news, social "
+        "and file hosts are rejected. "
         "Default off: study site sources --approve HOST",
     )
     c.add_argument(

@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One verdict for every website: does it fit the goal, and why (ADR-0077 §39).
+
+``triage`` decides on a discovered site before it is read, by its links. This
+rechecks *every* site (indexed, planned, approved but unread) on what is known
+now: ``triage.decide`` first (your decisions, sites you kept, never-kinds and
+review rules win), then the pages read, by their score after the last rescore:
+
+* ``remove``: at least ``MIN_READ`` pages read and under ``POOR`` of them fit;
+* ``keep only this section``: the goal pages sit in one section and the many
+  pages read outside it do not fit;
+* ``keep``: everything else, with the numbers. Few pages read is never a
+  reason to remove: of 18 sites with no good page in their first 20, 11 were
+  good sites (2026-12-28).
+
+``write`` saves verdict, reason, date and three titles per site
+(``site-verdicts.json``). Nothing is removed here: ``triage.apply`` does that
+for the hosts you name, and ``triage --undo DAY`` reverts it.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import urllib.parse
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from workgraph import clock
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study.siteindex import store, triage
+from workgraph.agents.study.siteindex.score import RELEVANT
+from workgraph.state import write_text_atomic
+
+NAME = "site-verdicts.json"
+NAMES = {"keep": "keep", "path": "keep only this section", "drop": "remove"}
+MIN_READ = 30  # pages read before a poor share says something about the site
+POOR = 0.03
+SECTION_MIN = 5  # goal pages in the section
+SECTION_SHARE = 0.95  # of the site's goal pages
+OUTSIDE_POOR = 0.05  # goal share of the pages read outside it, at most
+TITLES = 3
+
+Page = tuple[str, str, float]  # url, title, score
+
+
+def _pages(paths: HubPaths, host: str) -> list[Page]:
+    """The pages read, best first (read only)."""
+    try:
+        with store.connect(paths, host, create=False) as con:
+            rows = con.execute(
+                "SELECT url, title, content FROM pages WHERE status='ok' "
+                "ORDER BY content DESC, url"
+            ).fetchall()
+    except (OSError, sqlite3.Error):
+        return []
+    return [(str(r[0]), str(r[1] or ""), float(r[2] or 0)) for r in rows]
+
+
+def _section(url: str) -> str:
+    segs = [x for x in urllib.parse.urlsplit(url).path.split("/") if x]
+    return f"/{segs[0]}/" if len(segs) > 1 else "/"
+
+
+def section_of(pages: list[Page]) -> str:
+    """The one section worth keeping, or "" (the goal pages are spread, or the
+    rest of the site is not clearly off the goal)."""
+    good = Counter(_section(u) for u, _t, s in pages if s >= RELEVANT)
+    if not good:
+        return ""
+    root, n = good.most_common(1)[0]
+    if root == "/" or n < SECTION_MIN or n < SECTION_SHARE * sum(good.values()):
+        return ""
+    out = [s >= RELEVANT for u, _t, s in pages if _section(u) != root]
+    return root if len(out) >= MIN_READ and sum(out) <= OUTSIDE_POOR * len(out) else ""
+
+
+def judge(row: dict[str, Any], pages: list[Page], chosen: bool) -> dict[str, Any]:
+    """``row`` (``triage.decide``) with the pages' say. ``chosen``: you or a
+    seed pack picked the site, so its pages never remove it."""
+    good = sum(1 for _u, _t, s in pages if s >= RELEVANT)
+    if row["decision"] != "keep" or row["rule"] in ("kept", "manual"):
+        return row
+    if not pages:
+        return row
+    share = good / len(pages)
+    seen = f"{good} of {len(pages)} pages read fit a goal"
+    if len(pages) >= MIN_READ and share < POOR and not chosen:
+        return row | {"decision": "drop", "rule": "pages", "why": seen}
+    root = "" if chosen or row["rule"] == "scoped" else section_of(pages)
+    if root:
+        return row | {"decision": "path", "rule": "section", "roots": [root],
+                      "why": f"{seen}, nearly all in {root}"}  # fmt: skip
+    if len(pages) < MIN_READ and share < POOR:
+        seen += ": too few read to judge the site"
+    return row | {"rule": "pages", "why": seen}
+
+
+def _own(info: dict[str, Any]) -> str:
+    own = info.get("own") or {}
+    if not own:
+        return "not read yet: approved on the links to it"
+    return (
+        f"not read yet: {own.get('good', 0)} of {own.get('read', 0)} sampled pages fit"
+    )
+
+
+def build(paths: HubPaths) -> list[dict[str, Any]]:
+    """One row per site, removals first; every row has a reason, the day and
+    up to ``TITLES`` titles (pages, else link texts or your bookmarks)."""
+    from workgraph.agents.study.browser import bookmarks
+    from workgraph.agents.study.siteindex import crawl, signin, sources
+    from workgraph.agents.study.siteindex import review as rv
+
+    day = clock.local().strftime("%Y-%m-%d")
+    data, kept = triage.load(paths), rv.kept(paths)
+    folders = {store.folder(paths, h).name: h for h in store.hosts(paths)}
+    skip = {h for h, c in signin.choices(paths).items() if c == "skip"}
+    found = sources.load(paths)["discovered"]
+    marks = rv.titles_by_host(bookmarks.items(paths))
+    sites = [s for s in crawl.candidates(paths) if s["host"] not in skip]
+    planned = {store.folder(paths, s["host"]).name for s in sites}
+    sites += [
+        {"host": h, "source": "unplanned"}
+        for f, h in folders.items() if f not in planned and h not in skip
+    ]  # fmt: skip
+    out = []
+    for s in sites:
+        host = str(s["host"])
+        info = found.get(host) or found.get(str(s.get("moved_from") or "")) or {}
+        texts = marks.get(host, []) + [str(a) for a in info.get("anchors") or []]
+        indexed = store.folder(paths, host).name in folders
+        pages = _pages(paths, host) if indexed else []
+        goal = [urllib.parse.urlsplit(u).path for u, _t, x in pages if x >= RELEVANT]
+        row = triage.decide(s, texts, kept, data["manual"], goal or None)
+        row = judge(row, pages, s.get("source") != "discovered")
+        if not pages and row["rule"] in ("goal", "scoped"):
+            row = row | {"why": _own(info) if info else "yours, not read yet"}
+        own = [str(t) for t in (info.get("own") or {}).get("titles") or []]
+        titles = [t or u for u, t, _x in pages] or own or [t for t in texts if t]
+        out.append(
+            row | {
+                "verdict": NAMES[row["decision"]],
+                "day": day,
+                "indexed": indexed,
+                "source": str(s.get("source") or "bookmarks"),
+                "read": len(pages),
+                "goal": len(goal),
+                "titles": list(dict.fromkeys(titles))[:TITLES] or [host],
+            }
+        )  # fmt: skip
+    order = {"drop": 0, "path": 1, "keep": 2}
+    out.sort(key=lambda r: (order[r["decision"]], r["rule"], r["host"]))
+    return out
+
+
+def named(rows: Iterable[dict[str, Any]], hosts: Iterable[str]) -> list[dict[str, Any]]:
+    """The rows of the hosts you named: only these may be applied."""
+    want = {h.lower().removeprefix("www.") for h in hosts}
+    return [r for r in rows if r["host"] in want]
+
+
+def write(paths: HubPaths, rows: list[dict[str, Any]]) -> Path:
+    p = store.root(paths) / NAME
+    p.parent.mkdir(parents=True, exist_ok=True)
+    keys = ("verdict", "why", "rule", "day", "titles", "roots", "read", "goal",
+            "indexed", "source")  # fmt: skip
+    write_text_atomic(
+        p, json.dumps({r["host"]: {k: r[k] for k in keys} for r in rows}, indent=1)
+    )
+    return p
+
+
+def render(rows: list[dict[str, Any]]) -> str:
+    n = Counter(r["verdict"] for r in rows)
+    lines = [f"{len(rows)} sites: " + ", ".join(f"{v} {n[v]}" for v in NAMES.values())]
+    for r in rows:
+        if r["decision"] == "keep":
+            continue
+        roots = f" {' '.join(r['roots'])}" if r["roots"] else ""
+        lines.append(f"{r['verdict']}: {r['host']}{roots}  {r['why']}")
+        lines += [f"    - {t[:90]}" for t in r["titles"]]
+    return "\n".join(lines)
