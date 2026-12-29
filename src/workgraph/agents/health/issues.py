@@ -364,12 +364,13 @@ def _verify(
     """Close what the evidence shows is gone; runs before the sightings are
     folded in, so a finding of this run still reopens or keeps its issue."""
     here = {f.id: f for f in found}
+    stamps = {k: sorted(_stamp(t) for t in v or []) for k, v in ok_runs.items()}
     for e in ledger.values():
         f = here.get(e.id)
         if e.name in live and f is None and e.state in ACTIVE:
             _close(e, now, "gone from the check", _stamp(now))
             continue
-        oks = [] if e.name in STATE_KINDS else _oks(ok_runs, e)
+        oks = [] if e.name in STATE_KINDS else stamps.get(e.feature, [])
         last = max(e.last, _stamp(f.last)) if f else e.last
         passed = _passed(e, passes.get(e.feature) or [], last)
         if e.state in CLOSABLE and last:

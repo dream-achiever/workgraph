@@ -259,7 +259,8 @@ def run(
         _contained(seen, [f for f in shown if f.held]),
         ok_runs=status_mod.ok_runs(runs, hand),
         live=(status_mod.LIVE if providers.doctor(paths)[1] else set())
-        | providers.live_checks(paths),
+        | providers.live_checks(paths)
+        | providers.grid_checks(a.cells),
         passes=status_mod.passes(checks),
     )
     if fix:  # --no-fix changes nothing, the ledger included

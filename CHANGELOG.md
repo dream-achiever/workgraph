@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.4] - 2026-12-29
+
+- fix(health): close grid issues once over, wait after wake, and repair indexed pages queued as links
+
 ## [0.193.3] - 2026-12-29
 
 - fix(siteindex): keep the download when a browser tab never opens, and name why a site is empty

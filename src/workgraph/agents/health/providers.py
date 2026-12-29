@@ -143,6 +143,13 @@ def from_cells(cells: list[Cell]) -> list[Found]:
     return out
 
 
+def grid_checks(cells: list[Cell]) -> set[str]:
+    """The grid's issue names it can answer for now: an issue it no longer
+    shows is over (``issues.update`` ``live``). A feature whose every day is
+    a skip has no evidence (no history read), so it closes nothing."""
+    return {f"{c.feature}-missing" for c in cells if c.status != "skip"}
+
+
 def _same_cell(feature: str, why: str) -> Callable[[Entry], bool]:
     """An older issue of the same cell filed with "back at ..." in its id
     (before ``_sig``; scheduler 2ed5e7, 2026-12-25)."""

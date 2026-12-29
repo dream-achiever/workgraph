@@ -21,7 +21,7 @@ site's empty shell: ``empty``, out of search, ``siteindex_guess``),
 settle_bad_urls``), ``thin_reread`` (thin pages and short failures
 read before the page reader last changed: queued to be read again first,
 ``siteindex_reader.queue_thin``) and ``read_bookmark`` (an indexed page
-queued as a bookmark not read yet: a re-read, invariant I2,
+queued as not read yet: a re-read, invariant I2,
 ``siteindex_refresh.settle_bookmarks``). ``old_goal`` (``goal_rule``) is added
 at run time: a site scored for an older goal, or by older scoring rules, is
 scored again offline (invariant I3). The daily audit did that alone, by day
@@ -182,7 +182,7 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule(
         "read_bookmark",
-        "indexed pages queued as bookmarks not read yet: queued as re-reads",
+        "indexed pages queued as not read yet: queued as re-reads",
         _bookmark_count,
         _bookmark_fix,
     ),

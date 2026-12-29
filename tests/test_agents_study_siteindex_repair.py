@@ -460,7 +460,10 @@ def test_failed_guesses_no_page_links_to_are_empty_not_failures(
 def test_repair_turns_a_read_bookmarks_row_into_a_re_read(tmp_path: Path) -> None:
     """Invariant I2 (ambitionbox.com, 10 pages, 2026-12-26): rows an older
     version queued as ``bookmark`` for indexed pages waited for the site's
-    next crawl; the hourly repair settles them."""
+    next crawl; the hourly repair settles them. So does a ``link`` row a second
+    crawl left for a page being read (cadenceworkflow.io, 2 pages, 2026-12-29):
+    its site was over its budget, so no crawl reached the row. A new cause still
+    shows: I2 is checked after each site run, before the hourly repair."""
     from workgraph.agents.study.siteindex import invariants
 
     paths = HubPaths(home=tmp_path)
@@ -475,12 +478,13 @@ def test_repair_turns_a_read_bookmarks_row_into_a_re_read(tmp_path: Path) -> Non
         store.enqueue(con, link, 1, 0.5, "link")
         assert invariants.i2(con)[0] == 2
     out = repair.run(paths, NOW)
-    assert out["fixed"]["read_bookmark"] == 1
-    assert out["samples"]["read_bookmark"] == [read]
+    assert out["fixed"]["read_bookmark"] == 2
+    assert out["samples"]["read_bookmark"] == [link, read]
     with store.connect(paths, h) as con:
         got = {r["url"]: (r["via"], r["prio"]) for r in con.execute(
             "SELECT url, via, prio FROM queue")}  # fmt: skip
         assert got[read] == ("refresh", 3.0)
         assert got[failed][0] == got[new][0] == "bookmark"  # not read: still wait
-        assert invariants.i2(con) == (1, [link])  # any other via stays red
+        assert got[link] == ("refresh", 0.5)  # its place in the queue is kept
+        assert invariants.i2(con) == (0, [])
     assert repair.run(paths, NOW)["fixed"]["read_bookmark"] == 0

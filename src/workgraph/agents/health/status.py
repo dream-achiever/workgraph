@@ -228,7 +228,9 @@ def build(
         [f for r in rows.values() for f in r.found],
         now,
         ok_runs=ok_runs(runs, hand),
-        live=(LIVE if hub_at else set()) | providers.live_checks(paths),
+        live=(LIVE if hub_at else set())
+        | providers.live_checks(paths)
+        | providers.grid_checks(a.cells),
         passes=passes(checks),
     )
     for name, summary in providers.summaries(paths).items():

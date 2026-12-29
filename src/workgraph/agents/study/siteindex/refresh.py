@@ -135,13 +135,19 @@ def bookmark(con: sqlite3.Connection, url: str, prio: float = 3.0) -> str:
     return via
 
 
-_READ_BOOKMARK = "via=? AND url IN (SELECT url FROM pages WHERE status='ok')"
+# the rows invariant I2 counts: an indexed page waiting as anything but a re-read
+_READ_WAITING = (
+    "coalesce(via, '')!=? AND url IN (SELECT url FROM pages WHERE status='ok')"
+)
 
 
 def read_bookmarks(con: sqlite3.Connection) -> list[str]:
-    """Indexed pages an older version queued as ``bookmark`` (:func:`bookmark`)."""
-    sql = f"SELECT url FROM queue WHERE {_READ_BOOKMARK} ORDER BY url"
-    return [str(r[0]) for r in con.execute(sql, (BOOKMARK,))]
+    """Indexed pages queued as not read yet: as ``bookmark`` by an older version
+    (:func:`bookmark`), or as a new ``link`` by a second crawl while the page
+    was being read (cadenceworkflow.io: 2 rows its next crawls never reached,
+    their off-goal budget was used up, 2026-12-29)."""
+    sql = f"SELECT url FROM queue WHERE {_READ_WAITING} ORDER BY url"
+    return [str(r[0]) for r in con.execute(sql, (VIA,))]
 
 
 def settle_bookmarks(con: sqlite3.Connection) -> list[str]:
@@ -150,7 +156,7 @@ def settle_bookmarks(con: sqlite3.Connection) -> list[str]:
     wait for the site's next crawl (2026-12-26)."""
     urls = read_bookmarks(con)
     if urls:
-        con.execute(f"UPDATE queue SET via=? WHERE {_READ_BOOKMARK}", (VIA, BOOKMARK))
+        con.execute(f"UPDATE queue SET via=? WHERE {_READ_WAITING}", (VIA, VIA))
     return urls
 
 

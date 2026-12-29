@@ -103,6 +103,17 @@ def _slot_day(job: Job, day: dt.date) -> bool:
     return bool(job.at) and (not job.days or DAYS[day.weekday()] in job.days)
 
 
+LATE = dt.timedelta(hours=2)  # a job this long after it could run is missed
+
+
+def _awake(on_day: list[Run], slot: dt.datetime, now: dt.datetime) -> dt.datetime:
+    """When a job first really ran after ``slot``. A deferred run is no proof:
+    a sleeping Mac wakes for seconds, offline, all night (2026-12-29: held at
+    00:08..06:32, first run at 08:22). None ran yet: ``now``."""
+    ran = (r.start for r in on_day if r.start >= slot and r.status != "deferred")
+    return min(ran, default=now)
+
+
 def never_ran(
     runs: list[Run],
     jobs: dict[str, Job],
@@ -125,10 +136,12 @@ def never_ran(
         first = min(job.at)
         hh, mm = (int(x) for x in first.split(":"))
         slot = dt.datetime.combine(day, dt.time(hh, mm))
-        if now < slot + dt.timedelta(hours=2):
+        if now < slot + LATE:
             continue  # not late yet
         if not any(r.start >= slot for r in on_day):
             continue  # the Mac was off or asleep after the slot
+        if day == now.date() and now < _awake(on_day, slot, now) + LATE:
+            continue  # just back: the jobs that waited still run one by one
         mine = [r for r in on_day if r.job == name]
         if any(r.status != "deferred" for r in mine):
             continue
