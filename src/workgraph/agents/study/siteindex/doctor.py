@@ -542,9 +542,8 @@ def run(
     with contextlib.ExitStack() as held:
         try:
             held.enter_context(locked(folder(paths) / "run", timeout=0))
-        except TimeoutError as exc:
+        except TimeoutError:  # one at a time, by design: not a failure
             log("site doctor: another site doctor run holds the lock; skipped")
-            _report.exception("study-sites", "site doctor run lock held", exc)
             return dict(_read(p, {}))
         state: dict[str, Any] = dict(_read(p, {}))
         due = force or state.get("day") != today.isoformat()

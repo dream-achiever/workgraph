@@ -37,7 +37,9 @@ themselves), right after the daily sites.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import sqlite3
+import time
 from typing import Any
 
 from workgraph import clock
@@ -51,6 +53,7 @@ YIELD_MIN_PAGES = 5  # pages read before the yield is trusted
 PACK_PULL = 1.0  # share of its tracks' gaps a barely-read pack site is worth
 STALE_DAYS = 4  # a site with unread pages not run for this long goes first
 TOPIC_PULL = 1.0  # share of its tracks' gaps a site listing empty-topic links is worth
+ORDER_SECONDS = 120.0  # opening changed sites, at most, in one plan
 TOPIC_STEP = 0.05  # added per extra empty topic the site can fill
 
 
@@ -83,17 +86,13 @@ def pack_value(site: dict[str, Any], gaps: dict[str, float]) -> float:
     return sum(v for g, v in gaps.items() if g.rsplit("/", 1)[-1] in packs)
 
 
-def topic_value(
-    con: sqlite3.Connection, empty: list[dict[str, Any]], gaps: dict[str, float]
-) -> tuple[float, list[str]]:
-    """(pull, topics): the gaps of the tracks whose *empty* topics (no page
-    read anywhere, ``siteindex_thin.empty``) this site's unread links name,
-    plus ``TOPIC_STEP`` per extra topic it can fill."""
+def _named(con: sqlite3.Connection, empty: list[dict[str, Any]]) -> dict[str, str]:
+    """Empty topic -> its goal, for the topics this site's unread links name."""
+    found: dict[str, str] = {}
     if not empty:
-        return 0.0, []
+        return found
     from workgraph.agents.study.siteindex import thin as thinmod
 
-    found: dict[str, str] = {}  # topic label -> goal
     rows = con.execute(
         "SELECT url, anchor FROM inventory WHERE url NOT IN (SELECT url FROM pages)"
     ).fetchall()
@@ -102,11 +101,23 @@ def topic_value(
             found.setdefault(str(t["label"]), str(t.get("goal_name") or ""))
         if len(found) == len(empty):
             break
+    return found
+
+
+def _pull(found: dict[str, str], gaps: dict[str, float]) -> tuple[float, list[str]]:
     if not found:
         return 0.0, []
-    goals = set(found.values())
-    pull = TOPIC_PULL * sum(gaps.get(g, 0.0) for g in goals)
+    pull = TOPIC_PULL * sum(gaps.get(g, 0.0) for g in set(found.values()))
     return pull + TOPIC_STEP * (len(found) - 1), sorted(found)
+
+
+def topic_value(
+    con: sqlite3.Connection, empty: list[dict[str, Any]], gaps: dict[str, float]
+) -> tuple[float, list[str]]:
+    """(pull, topics): the gaps of the tracks whose *empty* topics (no page
+    read anywhere, ``siteindex_thin.empty``) this site's unread links name,
+    plus ``TOPIC_STEP`` per extra topic it can fill."""
+    return _pull(_named(con, empty), gaps)
 
 
 def _read(con: sqlite3.Connection) -> int:
@@ -124,24 +135,38 @@ def _stale(con: sqlite3.Connection, today: dt.date) -> bool:
     sank to the end of the plan and never ran again: 24 finished sites had
     no run for 9-14 days, heroku/coinbase/monzo/databricks/discord kept
     their blog listings and none of the posts."""
-    from workgraph.agents.study.siteindex import pageaudit, refresh
+    return _is_stale(_waits(con), today)
 
-    if pageaudit.waiting(con):
+
+def _waits(con: sqlite3.Connection) -> dict[str, Any]:
+    """What :func:`_stale` judges, without the date."""
+    from workgraph.agents.study.siteindex import pageaudit
+
+    return {
+        "audit": pageaudit.waiting(con),
+        "day": str((store.get_meta(con, "last_run") or {}).get("day") or ""),
+        "queued": con.execute("SELECT 1 FROM queue LIMIT 1").fetchone() is not None,
+    }
+
+
+def _is_stale(w: dict[str, Any], today: dt.date) -> bool:
+    from workgraph.agents.study.siteindex import refresh
+
+    if w["audit"]:
         return True
-    day = str((store.get_meta(con, "last_run") or {}).get("day") or "")
+    day = str(w["day"])
     try:
         age = (today - dt.date.fromisoformat(day[:10])).days
     except ValueError:
         return False  # never run by the job: the NEW_SITE value decides
-    queued = con.execute("SELECT 1 FROM queue LIMIT 1").fetchone() is not None
-    if queued:
+    if w["queued"]:
         return age >= STALE_DAYS
     return age >= refresh.EVERY
 
 
-def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float, float]:
-    """(the site's value for the gaps, its pages-per-run factor)."""
-    ok = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[0]
+def _counts(con: sqlite3.Connection) -> dict[str, Any]:
+    """The site's counts :func:`_value` weighs, without the gaps."""
+    ok = _read(con)
     rel = dict(
         con.execute(
             "SELECT goal, COUNT(*) FROM page_goal WHERE content>=? GROUP BY goal",
@@ -154,18 +179,44 @@ def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float,
         (score.RELEVANT,),
     ).fetchone()[0]
     queued = con.execute("SELECT COUNT(*) FROM queue").fetchone()[0]
-    left = min(UNREAD_CAP, unread + (1 if queued else 0)) / UNREAD_CAP
-    value = float(
-        sum(
-            gap * (rel.get(g, 0) + 1) / (ok + 2) * (0.2 + 0.8 * left)
-            for g, gap in gaps.items()
-        )
-    )
     relevant = con.execute(
         "SELECT COUNT(*) FROM pages WHERE status='ok' AND content>=?",
         (score.RELEVANT,),
     ).fetchone()[0]
-    return value, page_factor(ok, relevant, left > 0)
+    left = min(UNREAD_CAP, unread + (1 if queued else 0)) / UNREAD_CAP
+    return {"ok": ok, "rel": rel, "left": left, "relevant": relevant}
+
+
+def _value(c: dict[str, Any], gaps: dict[str, float]) -> tuple[float, float]:
+    value = float(
+        sum(
+            gap * (c["rel"].get(g, 0) + 1) / (c["ok"] + 2) * (0.2 + 0.8 * c["left"])
+            for g, gap in gaps.items()
+        )
+    )
+    return value, page_factor(c["ok"], c["relevant"], c["left"] > 0)
+
+
+# the code :func:`_facts` depends on: an edit works every site out again
+FACTS = ("planner", "thin", "senses", "terms", "score", "pageaudit", "metrics")
+
+
+def _facts(
+    paths: HubPaths, host: str, empty: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """What ``order`` needs from one site's index, as one kept row
+    (``plan_cache``): no gaps and no date in it, both change every day."""
+    from workgraph.agents.study.siteindex import pageaudit
+
+    with store.connect(paths, host, create=False) as con:
+        return [
+            {
+                "counts": _counts(con),
+                "waits": _waits(con),
+                "complete": pageaudit.completeness(con),
+                "named": _named(con, empty),
+            }
+        ]
 
 
 def order(
@@ -174,6 +225,7 @@ def order(
     gaps: dict[str, float],
     empty: list[dict[str, Any]] | None = None,
     today: dt.date | None = None,
+    seconds: float = ORDER_SECONDS,
 ) -> list[dict[str, Any]]:
     """``sites`` best first for ``gaps`` (goal -> weighted gap); each site
     gets ``plan_value`` and ``page_factor`` (``pages_for``), and ``fills``
@@ -184,29 +236,44 @@ def order(
     ``siteindex_pageaudit.completeness``). A site never indexed has no
     ``complete`` (None) and keeps its place by value, so new sites are tried
     as often as before (1,263 of 1,589 candidates on 2026-12-13). No gaps:
-    the order is unchanged."""
-    from workgraph.agents.study.siteindex import pageaudit
+    the order is unchanged.
+
+    Only a site whose index changed is opened (``plan_cache``). After
+    ``seconds`` no further site is: the facts kept last time count, however
+    old, so planning cannot use up a run (four runs of 2026-12-28 were killed
+    at 900 s before they read a page); the next run goes on from there."""
+    from workgraph.agents.study.siteindex import plan_cache
 
     if not gaps or not any(gaps.values()):
         return sorted(sites, key=lambda s: not s.get("daily"))  # stable
     have = set(store.hosts(paths))
     top = max(gaps.values())
     today = today or clock.today()
+    empty = empty or []
+    key = plan_cache.key_of(FACTS, empty)
+    stop = time.monotonic() + seconds
     for i, s in enumerate(sites):
         v, f, ok = NEW_SITE * top, 1.0, 0
         s["complete"] = None  # never indexed: unknown, keeps its value place
         if store.folder(paths, s["host"]).name in have:
             try:
-                with store.connect(paths, s["host"], create=False) as con:
-                    v, f = _site_value(con, gaps)
-                    ok = _read(con)
-                    s["stale"] = _stale(con, today)
-                    s["complete"] = pageaudit.completeness(con)
-                    tv, fills = topic_value(con, empty or [], gaps)
-                    if fills:
-                        v, s["fills"] = max(v, tv), fills
-            except (OSError, sqlite3.Error):
-                pass
+                row = plan_cache.rows(
+                    paths,
+                    s["host"],
+                    "facts",
+                    key,
+                    functools.partial(_facts, paths, s["host"], empty),
+                    late=time.monotonic() >= stop,
+                )[0]
+                v, f = _value(row["counts"], gaps)
+                ok = int(row["counts"]["ok"])
+                s["stale"] = _is_stale(row["waits"], today)
+                s["complete"] = row["complete"]
+                tv, fills = _pull(row["named"], gaps)
+                if fills:
+                    v, s["fills"] = max(v, tv), fills
+            except (OSError, sqlite3.Error, LookupError, TypeError):
+                pass  # unreadable, no time, or facts kept by older code
         pull = pack_value(s, gaps)
         if pull and ok < YIELD_MIN_PAGES:
             v = max(v, PACK_PULL * pull)

@@ -11,6 +11,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+# zsh glob flags that end a word (``*.log(N)``, ``*(.om[1,3])``). Few on purpose:
+# ``e`` and ``+`` run a command, and with NO_BARE_GLOB_QUAL ``/bin/(rm)`` is the
+# path /bin/rm, so no other letters. Anything else falls back to the whole text.
+_GLOB_FLAGS_RE = re.compile(
+    r"\([ND./]+(?:[oO][nLmac])?(?:\[[0-9,-]+\])?\)(?=[\s;&|)<>]|$)"
+)
+
 
 class ShellParseError(ValueError):
     """The command is not plain enough to split; callers fall back to whole text."""
@@ -242,7 +249,15 @@ class _Lexer:
                     word, started = [], False
                     self.i += 2
                     continue
-                if started and not (not quoted and _ARRAY_RE.match(text)):
+                array = _ARRAY_RE.match(text)  # ``a=(N)``: a list, never flags
+                flags = _GLOB_FLAGS_RE.match(s, self.i)
+                # an argument only: a program's name, ``=(cmd)`` and a list fall
+                # back. The flags only filter matches, so the rules get the word
+                # without them (``rm -rf ~/.ssh(/)`` names ~/.ssh)
+                if started and flags and cur.words and text != "=" and not array:
+                    self.i = flags.end()
+                    continue
+                if started and not (not quoted and array):
                     raise ShellParseError("function or array syntax")
                 # ``name=(a b)``: the assignment stays a word; the list is read
                 # like a subshell, so a command kept in an array is still checked

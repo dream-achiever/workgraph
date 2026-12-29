@@ -54,9 +54,10 @@ SAME_CODE = {"b6d3a6ba6d452b1f": "d2e0d38934f442ab"}
 
 
 @functools.cache
-def _code() -> str:
+def _hash(modules: tuple[str, ...]) -> str:
+    """The source of ``modules`` as one key ("" = cannot be read)."""
     h = hashlib.sha256()
-    for name in MODULES:
+    for name in modules:
         spec = importlib.util.find_spec(name)
         if spec is None or spec.origin is None:
             return ""
@@ -64,8 +65,26 @@ def _code() -> str:
             h.update(Path(spec.origin).read_bytes())
         except OSError:
             return ""
-    code = h.hexdigest()[:16]
+    return h.hexdigest()[:16]
+
+
+def _code() -> str:
+    code = _hash(MODULES)
     return SAME_CODE.get(code, code)
+
+
+def key_of(modules: tuple[str, ...], value: Any) -> str:
+    """One key for ``value`` and the code of ``modules`` (names in this
+    package) that works the rows out ("" = do not keep)."""
+    code = _hash(tuple(_PKG + m for m in modules))
+    if not code:
+        return ""
+    blob = json.dumps(value, sort_keys=True)
+    return hashlib.sha256((code + blob).encode()).hexdigest()[:16]
+
+
+class Late(OSError):
+    """No time left and nothing kept for this site."""
 
 
 def goals_key(goals: list[Goal]) -> str:
@@ -101,12 +120,18 @@ def _load(p: Path) -> dict[str, Any]:
 
 
 def rows(
-    paths: HubPaths, host: str, part: str, key: str, make: Callable[[], list[Any]]
+    paths: HubPaths,
+    host: str,
+    part: str,
+    key: str,
+    make: Callable[[], list[Any]],
+    late: bool = False,
 ) -> list[Any]:
     """The site's kept rows for ``part``, or ``make()`` (then kept). An error
-    in ``make`` is the caller's and nothing is kept."""
+    in ``make`` is the caller's and nothing is kept. ``late`` (no time left):
+    never ``make()``; the last rows kept, however old, or :class:`Late`."""
     stamp = _stamp(paths, host)
-    if not key or not stamp:
+    if not late and (not key or not stamp):
         return make()
     p = store.folder(paths, host) / FILE
     data = _load(p)
@@ -118,6 +143,11 @@ def rows(
         and isinstance(have.get("rows"), list)
     ):
         return list(have["rows"])
+    if late:
+        old = have.get("rows") if isinstance(have, dict) else None
+        if isinstance(old, list):
+            return list(old)
+        raise Late(host)
     # the stamp from before the read: a write during it makes these rows stale
     got = make()
     data[part] = {"key": key, "stamp": stamp, "rows": got}

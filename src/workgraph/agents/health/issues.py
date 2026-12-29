@@ -262,6 +262,8 @@ def update(
         e.type = type_of(f.name, f.type)
         e.run = e.run or f.run
         e.seen = max(e.seen, f.count)
+        if last >= e.last:  # the newest words: counts and limits change
+            e.text = f.text[:300]
         e.last = max(e.last, last)
         if e.state == "fixed" and last > e.fixed_at:  # seen after the fix
             _move(e, "reopened", now)

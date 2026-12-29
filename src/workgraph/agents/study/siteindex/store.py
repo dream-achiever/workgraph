@@ -285,6 +285,11 @@ def save_page(con: sqlite3.Connection, row: dict[str, Any]) -> None:
     )
     if old is not None:  # a page read again keeps its goal columns
         update_page(con, row["url"], **dict(zip(PAGE_EXTRA, tuple(old), strict=True)))
+    if st == "ok":
+        # read now: it waits for nothing. A page being read is in neither table
+        # (``inflight.hold``), so another crawl of the site could queue it as a
+        # new link meanwhile (invariant I2, cadenceworkflow.io, 2026-12-29)
+        done(con, row["url"])
     con.execute("DELETE FROM fts WHERE url=?", (row["url"],))
     if row.get("status") == "ok" and row.get("text"):
         con.execute(

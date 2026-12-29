@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import re
 import sqlite3
@@ -361,32 +362,44 @@ def set_finish(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+# the code :func:`_ends` depends on: an edit counts every site again
+ENDS_CODE = ("query", "metrics", "goal_index", "guess", "lifecycle")
+
+
+def _ends(paths: HubPaths, host: str, strict: bool) -> list[dict[str, Any]]:
+    """One site's counts and guessed ends, read only (no DDL)."""
+    from workgraph import state as _state
+    from workgraph.agents.study.siteindex import metrics
+
+    con = _state.connect(store.db_path(paths, host), readonly=True, timeout_s=5)
+    try:
+        # the counts :func:`status` reads (siteindex_metrics.part), not a
+        # formula of its own: before 2026-12-26 they were counted here
+        m = metrics.part(con, strict)
+        return [m, guess_ends(con) if not m["indexed"] else {}]
+    finally:
+        con.close()
+
+
 def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
     """Sites whose crawl finished with nothing indexed, read only and with
     the same counts as :func:`status` (no DDL, a busy index is left out):
     ``host``, ``kind``, ``why``, ``tried``. For the health check."""
-    from workgraph import state as _state
     from workgraph.agents.study.siteindex import goal_index as gidx
-    from workgraph.agents.study.siteindex import metrics
+    from workgraph.agents.study.siteindex import plan_cache
 
     strict = gidx.enabled(paths)
+    # a site's counts are kept until its index changes: opening all 900 cost
+    # the health run minutes under launchd (stopped at 600 s, 2026-12-28)
+    key = plan_cache.key_of(ENDS_CODE, strict)
     out = []
     for h in store.hosts(paths):
         try:
-            con = _state.connect(store.db_path(paths, h), readonly=True, timeout_s=5)
+            m, ends = plan_cache.rows(
+                paths, h, "ends", key, functools.partial(_ends, paths, h, strict)
+            )
         except (OSError, sqlite3.Error):
             continue
-        ends: dict[str, int] = {}
-        try:
-            # the counts :func:`status` reads (siteindex_metrics.part), not a
-            # formula of its own: before 2026-12-26 they were counted here
-            m = metrics.part(con, strict)
-            if not m["indexed"]:
-                ends = guess_ends(con)
-        except sqlite3.Error:
-            continue
-        finally:
-            con.close()
         by = m["outcomes"]
         row = {
             "progress": m["crawl_pct"],

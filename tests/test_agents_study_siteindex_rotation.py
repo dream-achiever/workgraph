@@ -56,9 +56,10 @@ def test_a_site_waiting_too_long_goes_before_higher_value_sites(
             store.set_meta(con, "test_value", v)
     monkeypatch.setattr(
         planner,
-        "_site_value",
-        lambda con, gaps: (float(store.get_meta(con, "test_value")), 1.0),
+        "_counts",
+        lambda con: {"ok": 0, "test_value": float(store.get_meta(con, "test_value"))},
     )
+    monkeypatch.setattr(planner, "_value", lambda c, gaps: (c["test_value"], 1.0))
     hosts = ("top.com", "recent.com", "starved.com", "empty.com")
     sites: list[dict[str, Any]] = [{"host": h} for h in hosts]
     sites += [{"host": "daily.com", "daily": True}]
