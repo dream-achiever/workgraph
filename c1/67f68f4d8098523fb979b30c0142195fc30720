@@ -1,0 +1,36 @@
+tests/test_agents_health_grid_closes.py
+  s_2b80d52a512d37::t_16447e2bec13f1 106-107
+  s_2b80d52a512d37::t_f4dc63691c9d15 1-105
+src/workgraph/agents/health/run.py
+  s_2b80d52a512d37::t_f4dc63691c9d15 262-263
+src/workgraph/agents/study/siteindex/refresh.py
+  s_2b80d52a512d37::t_feec134841d42d 138-141,145-150,159
+src/workgraph/agents/health/status.py
+  s_2b80d52a512d37::t_f4dc63691c9d15 231-233
+src/workgraph/agents/health/waits.py
+  s_2b80d52a512d37::t_f4dc63691c9d15 106-116,139,143-144
+tests/test_agents_study_siteindex_repair.py
+  s_2b80d52a512d37::t_a5e463996cab8f 463-466,481-482,488-489
+src/workgraph/agents/study/siteindex/repair.py
+  s_2b80d52a512d37::t_feec134841d42d 24,185
+src/workgraph/agents/health/providers.py
+  s_2b80d52a512d37::t_f4dc63691c9d15 146-152
+src/workgraph/agents/health/issues.py
+  s_2b80d52a512d37::t_f4dc63691c9d15 367,373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c167f68f4d8098523fb979b30c0142195fc30720",
+  "prompts": {},
+  "sessions": {
+    "s_2b80d52a512d37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c98ef29d-830f-4bb1-9bc0-e650e1fa8671",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
