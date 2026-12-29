@@ -404,8 +404,18 @@ def forwarded(url: str, raw: str, ex: Extract) -> None:
     browser (``refresh_target``); the crawl queues a target on the site. Both
     reads call it: the goal crawl's ``read_cond`` lacked it, so forwards on
     goal sites stayed "short" failures retried for ever (blog.ploeh.dk 13,
-    enterprisecraftsmanship.com 15, industrialempathy.com 8; 2026-12-20)."""
-    if len(ex.text) < 200 and (target := refresh_target(url, raw)):
+    enterprisecraftsmanship.com 15, industrialempathy.com 8; 2026-12-20).
+    A stub whose canonical is on another site has moved there too
+    (henryr.github.io/cap-faq: "Now hosted here", 2026-12-29)."""
+    if len(ex.text) >= 200:
+        return
+    from workgraph.agents.study.siteindex.dedup import elsewhere
+    from workgraph.agents.study.siteindex.render import needs_render
+
+    target = refresh_target(url, raw)
+    if not target and not needs_render(raw):  # a script shell is not a stub
+        target = elsewhere(raw, url)
+    if target:
         from workgraph.agents.study.browser.bookmarks_readers import ReadError
 
         err = ReadError("gone", f"moved to {target}")

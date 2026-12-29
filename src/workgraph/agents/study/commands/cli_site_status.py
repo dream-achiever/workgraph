@@ -490,7 +490,10 @@ def _empty_note(r: dict[str, Any]) -> str:
 
 def _nothing_kinds(rows: list[dict[str, Any]]) -> str:
     """'out of scope 3, read but fit no goal 2' over the main kinds."""
-    labels = dict(_q().EMPTY_KINDS) | {"none": _q().NO_URLS}
+    labels = dict(_q().EMPTY_KINDS) | {
+        "none": _q().NO_URLS,
+        _q().UNREAD: _q().NOT_READ,
+    }
     n: dict[str, int] = {}
     for r in rows:
         k = labels.get(str(r.get("empty_kind") or "none"), "other")

@@ -17,7 +17,7 @@ import datetime as dt
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -125,7 +125,14 @@ def run(
     # a board that answered "not found" for days is asked weekly (ADR-0103)
     board_rows = board_state.load(paths)
     waiting = {s.name for s in srcs if not board_state.due(board_rows.get(s.name), day)}
-    raw, status = sources.collect([s for s in srcs if s.name not in waiting], get, log)
+    moved = {n for n, r in board_rows.items() if r.get("state") == board_state.MOVED}
+    ask = [
+        replace(s, moved=True) if s.name in moved else s
+        for s in srcs
+        if s.name not in waiting
+    ]
+    raw, status = sources.collect(ask, get, log)
+    board_state.keep_moved(board_rows, status)
     status |= {n: board_state.waiting_status(board_rows[n]) for n in waiting}
     for name in board_state.update(board_rows, status, day):
         log(f"{name}: not found on {board_state.MOVED_RUNS} runs: moved, asked weekly")

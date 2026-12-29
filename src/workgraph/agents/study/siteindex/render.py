@@ -432,6 +432,10 @@ class Renderer:
                 # Chrome's own "This site can't be reached" page, not the
                 # site's: stored, it became 3 pages of ERR_TIMED_OUT (12-15)
                 raise OSError(f"study browser could not load {url} (Chrome error page)")
+            if not host_of(str(href or "")):
+                # the tab never left about:blank: its empty page replaced a
+                # good download and was stored "short" (algomaster.io, 12-29)
+                raise OSError(f"study browser never opened {url} (still {href!r})")
             if _BOT_CHECK.search(page[:20_000]):
                 raise ReadError("blocked", "the site showed a bot check")
             vtt = ""

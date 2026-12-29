@@ -40,6 +40,7 @@ class Source:
     # cheap and allowed to ask often: the frequent "just posted" run uses it
     fresh: bool = False
     bookmarked: bool = False  # a company board found in your browser bookmarks
+    moved: bool = False  # a board known to have moved (boards.py), asked weekly
 
     def all_urls(self) -> list[str]:
         return self.urls or [self.url]
@@ -616,7 +617,8 @@ def enabled(cfg: Any, bookmarked: Sequence[str] = ()) -> list[Source]:
 def collect(
     sources: list[Source], fetch: Fetch, log: Callable[[str], None] = lambda _m: None
 ) -> tuple[list[Lead], dict[str, str]]:
-    """Every lead from every source; ``status``: source -> "N leads" or the error."""
+    """Every lead from every source; ``status``: source -> "N leads" or the
+    error. A failed weekly check of a ``moved`` board is logged, not filed."""
     leads: list[Lead] = []
     status: dict[str, str] = {}
     for src in sources:
@@ -640,7 +642,9 @@ def collect(
         if errors and not got:
             status[src.name] = f"error: {errors[0]}"
             log(f"{src.name}: {status[src.name]}")
-            if not (boards.is_board(src.name) and boards.gone_code(status[src.name])):
+            if not src.moved and not (
+                boards.is_board(src.name) and boards.gone_code(status[src.name])
+            ):
                 # a board "not found" is tracked in boards.json (ADR-0103)
                 featurelog.problem("source-error", errors[0], source=src.name)
             continue

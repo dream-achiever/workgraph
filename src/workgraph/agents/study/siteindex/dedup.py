@@ -33,22 +33,33 @@ _CANON = re.compile(r"<link\b[^>]*\brel\s*=\s*[\"']?canonical[\"']?[^>]*>", re.I
 _HREF = re.compile(r"href\s*=\s*[\"']?([^\"'<>\s]+)", re.I)
 
 
-def canonical(raw: str, url: str) -> str:
-    """The same-site canonical URL of a page, or "" (none, or itself)."""
+def _canon(raw: str, url: str) -> tuple[str, bool]:
+    """(canonical URL of a page or "" for none or itself, on the same site)."""
     m = _CANON.search(raw[:300_000])
     h = _HREF.search(m.group(0)) if m else None
     if not h:
-        return ""
+        return "", False
     try:
         c = norm_url(urllib.parse.urljoin(url, html.unescape(h.group(1).strip())))
     except ValueError:  # a canonical urllib refuses ("https://[https://x")
-        return ""
+        return "", False
     me = norm_url(url)
     if c == me or not c.startswith(("http://", "https://")):
-        return ""
+        return "", False
     a, b = host_of(c), host_of(me)
-    same = a == b or a.endswith("." + b) or b.endswith("." + a)
+    return c, a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def canonical(raw: str, url: str) -> str:
+    """The same-site canonical URL of a page, or "" (none, or itself)."""
+    c, same = _canon(raw, url)
     return c if same else ""
+
+
+def elsewhere(raw: str, url: str) -> str:
+    """The canonical URL of a page that names another site as its home, or ""."""
+    c, same = _canon(raw, url)
+    return "" if same else c
 
 
 def simhash(text: str) -> str:

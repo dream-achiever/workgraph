@@ -45,6 +45,8 @@ def test_time_limit_stops_the_child_and_its_children(tmp_path: Path) -> None:
 
 def test_sigterm_first_so_the_child_can_clean_up(tmp_path: Path) -> None:
     mark = tmp_path / "cleaned"
-    script = f"trap 'echo bye > {mark}; exit 75' TERM; sleep 60 & wait"
-    done = procgroup.run(["/bin/sh", "-c", script], 1, grace=5)
+    script = f"trap 'echo bye > {mark}; exit 75' TERM; sleep 60 & wait; sleep 1"
+    # the group signal ends ``sleep 60`` too: when ``wait`` returns for that
+    # first, a script with nothing after it ends before its trap runs
+    done = procgroup.run(["/bin/sh", "-c", script], 2, grace=5)
     assert done.timed_out and mark.read_text() == "bye\n"

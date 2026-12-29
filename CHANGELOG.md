@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.3] - 2026-12-29
+
+- fix(siteindex): keep the download when a browser tab never opens, and name why a site is empty
+
 ## [0.193.2] - 2026-12-29
 
 - fix(siteindex): plan from kept site facts within a time limit, and show current health counts

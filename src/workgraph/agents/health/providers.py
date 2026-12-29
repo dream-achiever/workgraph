@@ -235,6 +235,7 @@ NOTHING_TYPE = {
     "offgoal": "decision",
     "robots": "environment",
     "gone": "environment",
+    "blocked": "environment",
     "signin": "environment",
 }
 

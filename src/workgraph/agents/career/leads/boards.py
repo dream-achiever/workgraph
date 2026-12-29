@@ -99,6 +99,17 @@ def waiting_status(row: dict[str, Any]) -> str:
     )
 
 
+def keep_moved(rows: dict[str, dict[str, Any]], status: dict[str, str]) -> None:
+    """A moved board whose weekly check met another error (HTTP 502, a
+    timeout) is still moved: its status says so, and the next run asks again
+    (``checked`` stays). Before 2026-12-29 the board came back as a source
+    error (lever:shopify)."""
+    for name, st in status.items():
+        row = rows.get(name) or {}
+        if row.get("state") == MOVED and st.startswith("error") and not gone_code(st):
+            status[name] = f"{waiting_status(row)}; this check failed: {st[7:]}"
+
+
 def update(
     rows: dict[str, dict[str, Any]], status: dict[str, str], day: dt.date
 ) -> list[str]:

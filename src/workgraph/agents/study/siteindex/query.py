@@ -290,6 +290,7 @@ EMPTY_KINDS = (
     ("offscope", "out of scope"),
     ("offgoal", "read but fit no goal"),
     ("failed", "failed"),
+    ("blocked", "refused by the site"),
     ("gone", "gone"),
     ("robots", "refused by robots.txt"),
     ("duplicate", "duplicates"),
@@ -299,15 +300,20 @@ EMPTY_KINDS = (
     ("skipped", "skipped"),
 )
 NO_URLS = "no URLs found"
+UNREAD = "unread"  # no crawl has run on the site yet: waiting, not finished
+NOT_READ = "not read yet"
 # ends a guessed address (``siteindex_guess``: /course, /learn ... on every
 # site) may have; they say nothing about the site
-GUESS_ENDS = ("gone", "empty", "duplicate")
+GUESS_ENDS = ("gone", "empty", "duplicate", "blocked")
 
 
-def guess_ends(con: sqlite3.Connection) -> dict[str, int]:
+def guess_ends(con: sqlite3.Connection, host: str = "") -> dict[str, int]:
     """How many of the site's ``GUESS_ENDS`` pages were only guessed: 32
     sites read "nothing found: gone" for the crawl's own 19 guesses, though
-    every real page was read and fits no goal (2026-12-26)."""
+    every real page was read and fits no goal (2026-12-26). With ``host``,
+    out-of-scope pages of another site count here too: they say nothing about
+    this one (ryanlr.github.io is gone; its one bookmark forwards to
+    programcreek.com, 2026-12-29)."""
     from workgraph.agents.study.siteindex import guess
 
     marks = ",".join("?" * len(GUESS_ENDS))
@@ -319,6 +325,15 @@ def guess_ends(con: sqlite3.Connection) -> dict[str, int]:
     ).fetchall():
         if guess.only_guessed(con, url):
             out[st] = out.get(st, 0) + 1
+    if host:
+        from workgraph.agents.study.siteindex.extract import same_site
+
+        n = sum(
+            not same_site(str(url), host)
+            for (url,) in con.execute("SELECT url FROM pages WHERE status='offscope'")
+        )
+        if n:
+            out["offscope"] = n
     return out
 
 
@@ -332,11 +347,15 @@ def finish(row: dict[str, Any]) -> tuple[str, str, str]:
     if int(row.get("indexed", row.get("ok", 0)) or 0) > 0:
         return DONE, "", ""
     if not int(row.get("tried") or 0):
+        if row.get("last") == "":  # never crawled (addons.mozilla.org)
+            return NOTHING, UNREAD, NOT_READ
         return NOTHING, "none", NO_URLS
     outcomes = row.get("outcomes") or {}
     have = {
         "offgoal": int(row.get("offgoal") or 0),
-        "failed": int(row.get("failed") or 0),
+        # a bot block or HTTP 403 is the site's refusal, not a failed read
+        "failed": int(row.get("failed") or 0) - int(row.get("blocked") or 0),
+        "blocked": int(row.get("blocked") or 0),
         "gone": int(row.get("gone") or 0),
         "signin": int(row.get("signin") or 0),
     }
@@ -376,7 +395,8 @@ def _ends(paths: HubPaths, host: str, strict: bool) -> list[dict[str, Any]]:
         # the counts :func:`status` reads (siteindex_metrics.part), not a
         # formula of its own: before 2026-12-26 they were counted here
         m = metrics.part(con, strict)
-        return [m, guess_ends(con) if not m["indexed"] else {}]
+        day = str((store.get_meta(con, "last_run") or {}).get("day") or "")
+        return [m, guess_ends(con, host) if not m["indexed"] else {}, {"day": day}]
     finally:
         con.close()
 
@@ -395,7 +415,7 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
     out = []
     for h in store.hosts(paths):
         try:
-            m, ends = plan_cache.rows(
+            m, ends, last = plan_cache.rows(
                 paths, h, "ends", key, functools.partial(_ends, paths, h, strict)
             )
         except (OSError, sqlite3.Error):
@@ -408,13 +428,15 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
             "offgoal": m["offgoal_dormant"],
             "tried": sum(by.values()),
             "failed": sum(m["failures"].values()),
+            "blocked": by.get("blocked", 0),
+            "last": last["day"],
             "gone": by.get("gone", 0),
             "signin": by.get("signin", 0),
             "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
             "guess_ends": ends,
         }
         state, kind, why = finish(row)
-        if state == NOTHING:
+        if state == NOTHING and kind != UNREAD:
             out.append({"host": h, "kind": kind, "why": why, "tried": row["tried"]})
     return out
 
@@ -469,6 +491,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
                     "tried": tried,
                     "failed": sum(causes.values()),
+                    "blocked": by.get("blocked", 0),
                     "causes": causes,
                     # failures workgraph can still fix, and those the site
                     # refuses after every fix ("failed" stays the sum of both)
@@ -476,7 +499,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "refused": m["refused"],
                     "refused_causes": gave,
                     "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
-                    "guess_ends": {} if m["indexed"] else guess_ends(con),
+                    "guess_ends": {} if m["indexed"] else guess_ends(con, h),
                     "healed": healed,
                     "retrying": retrying,
                     "refreshing": refreshing,
