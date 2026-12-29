@@ -214,7 +214,7 @@ def reference(url: str, title: str, text: str) -> bool:
         _USAGE.search(text)
         and _FLAGS.search(text)
         and len(set(_FLAG.findall(text))) >= FLAGS
-        and _is_docs(url)
+        and is_docs(url)
     )
 
 
@@ -314,7 +314,7 @@ def url_why(url: str) -> str:
     return ""
 
 
-def _is_docs(url: str) -> bool:
+def is_docs(url: str) -> bool:
     parts = urllib.parse.urlsplit(url)
     return bool(_DOCS.search(parts.path) or _DOCS_HOST.search(parts.netloc))
 
@@ -325,7 +325,7 @@ def why(url: str, title: str = "", text: str = "") -> str:
     if got := url_why(url):
         return got
     t = (title or "").strip()
-    if _API_TITLE.search(t) or (_IDENT.match(t) and _is_docs(url)):
+    if _API_TITLE.search(t) or (_IDENT.match(t) and is_docs(url)):
         return "API reference"
     if reference(url, t, text or ""):
         return "command or settings reference"
@@ -342,7 +342,7 @@ def why(url: str, title: str = "", text: str = "") -> str:
         return "customer or partner story"
     if _INTEGRATION.search(path):
         return "product integration page"
-    if _is_docs(url) and _STEP.search(t) and not _COURSE.search(path):
+    if is_docs(url) and _STEP.search(t) and not _COURSE.search(path):
         return "steps in a product's manual"
     if _OLD_TEXT.search((text or "")[:OLD_HEAD]):
         return "retired product or old version"

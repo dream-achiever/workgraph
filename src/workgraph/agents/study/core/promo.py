@@ -154,7 +154,9 @@ def title_why(title: str, video: bool = False) -> str:
 # full member post read with your session keeps its words and stays.
 _MEMBER = re.compile(r"^\s*member-only\s+story\b", re.I | re.M)
 _READ_TIME = re.compile(r"\b(\d{1,3})\s+min\s+read\b", re.I)
-WORDS_PER_MIN = 200
+# Medium's own rate. At 200 a cut "2 min read" of 232 words passed as whole and
+# was a goal page the audit called a wall (invariant I4, 2026-12-29)
+WORDS_PER_MIN = 265
 PREVIEW_SHARE = 0.5  # under half the words the reading time promises
 MEMBER_HEAD = 400  # the header sits at the top of the page text
 

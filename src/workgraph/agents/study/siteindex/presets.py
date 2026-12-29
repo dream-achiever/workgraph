@@ -103,7 +103,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "database internals, B-trees, write ahead log, write ahead logging, "
         "transactions and isolation, semaphores, deadlocks, compilers, "
         "computer architecture, CPU caches, page replacement, thread safety, "
-        "memory leaks",
+        "memory leaks, NAT",
         "kinds": [
             "course",
             "lesson",
@@ -257,7 +257,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "time to first token, tokens per second, inference cost, "
         "inference engine, LLM serving, GPU memory, GPU scheduling, "
         "GPU architecture, cost per token, tensor parallelism, CUDA, "
-        "GPU kernels, mixture of experts, PyTorch",
+        "GPU kernels, mixture of experts, PyTorch, prompt caching",
         "kinds": [
             "blog",
             "post",

@@ -9,6 +9,9 @@ review rules win), then the pages read, by their score after the last rescore:
 * ``remove``: at least ``MIN_READ`` pages read and under ``POOR`` of them fit;
 * ``keep only this section``: the goal pages sit in one section and the many
   pages read outside it do not fit;
+* ``not read``: you or the job approved the site, but the crawl plan leaves it
+  out (a company's website whose posts are read elsewhere, a dead or moved
+  address): the reason is saved, nothing changes (``_unplanned``);
 * ``keep``: everything else, with the numbers. Few pages read is never a
   reason to remove: of 18 sites with no good page in their first 20, 11 were
   good sites (2026-12-28).
@@ -22,6 +25,7 @@ is removed here: ``triage.apply`` does that for the hosts you name, and
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import urllib.parse
 from collections import Counter
@@ -37,6 +41,7 @@ from workgraph.state import read_json, write_text_atomic
 
 NAME = "site-verdicts.json"
 NAMES = {"keep": "keep", "path": "keep only this section", "drop": "remove"}
+NOT_READ = "not read"  # approved, but no crawl plans it
 MIN_READ = 30  # pages read before a poor share says something about the site
 POOR = 0.03
 SECTION_MIN = 5  # goal pages in the section
@@ -45,6 +50,16 @@ OUTSIDE_POOR = 0.05  # goal share of the pages read outside it, at most
 TITLES = 3
 
 Page = tuple[str, str, float]  # url, title, score
+
+
+def _number(x: Any) -> float:
+    """A stored score; 0 for a damaged one: a single text value in one site's
+    index stopped the verdicts of every site (2026-12-29)."""
+    try:
+        n = float(x or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return n if math.isfinite(n) else 0.0
 
 
 def _pages(paths: HubPaths, host: str) -> list[Page]:
@@ -57,7 +72,8 @@ def _pages(paths: HubPaths, host: str) -> list[Page]:
             ).fetchall()
     except (OSError, sqlite3.Error):
         return []
-    return [(str(r[0]), str(r[1] or ""), float(r[2] or 0)) for r in rows]
+    pages = [(str(r[0]), str(r[1] or ""), _number(r[2])) for r in rows]
+    return sorted(pages, key=lambda p: (-p[2], p[0]))
 
 
 def _section(url: str) -> str:
@@ -108,11 +124,38 @@ def _own(info: dict[str, Any]) -> str:
     )
 
 
+def _unplanned(host: str, state: dict[str, Any], blocked: bool) -> str:
+    """Why no crawl plans an approved site."""
+    from workgraph.agents.study.siteindex import alive, companies, company_posts, never
+
+    if why := never.reason(host):
+        return why
+    if blocked:
+        return "on the malware and phishing blocklist"
+    seen = str(state.get("state") or "")
+    if seen in alive.GONE or seen == "moved":
+        return f"{seen}: {state.get('detail') or 'by the last alive check'}"
+    if companies.is_career(host):
+        return "a career website: never read"
+    if company_posts.is_company_site(host):
+        blog = companies.blog_for(host)
+        return "a company's website: only its engineering posts are read" + (
+            f" ({blog})" if blog else ", and no link points to one here"
+        )
+    return "the crawl plan leaves it out"
+
+
 def build(paths: HubPaths) -> list[dict[str, Any]]:
     """One row per site, removals first; every row has a reason, the day and
     up to ``TITLES`` titles (pages, else link texts or your bookmarks)."""
     from workgraph.agents.study.browser import bookmarks
-    from workgraph.agents.study.siteindex import crawl, signin, sources
+    from workgraph.agents.study.siteindex import (
+        alive,
+        blocklist,
+        crawl,
+        signin,
+        sources,
+    )
     from workgraph.agents.study.siteindex import review as rv
 
     day = clock.local().strftime("%Y-%m-%d")
@@ -152,6 +195,32 @@ def build(paths: HubPaths) -> list[dict[str, Any]]:
                 "titles": list(dict.fromkeys(titles))[:TITLES] or [host],
             }
         )  # fmt: skip
+    have = {r["host"] for r in out} | {str(s.get("moved_from") or "") for s in sites}
+    states, bad = alive.load(paths), blocklist.load(paths)
+    for host, info in found.items():
+        if info.get("status") != "approved" or host in have or host in skip:
+            continue
+        own = [str(t) for t in (info.get("own") or {}).get("titles") or []]
+        texts = own + [str(a) for a in info.get("anchors") or [] if a]
+        why = _unplanned(
+            host, states.get(host) or {}, bool(blocklist.listed(host, bad))
+        )
+        out.append(
+            {
+                "host": host,
+                "decision": "keep",  # never applied: there is nothing to change
+                "why": why,
+                "roots": [],
+                "rule": "unplanned",
+                "verdict": NOT_READ,
+                "day": day,
+                "indexed": False,
+                "source": "discovered",
+                "read": 0,
+                "goal": 0,
+                "titles": list(dict.fromkeys(texts))[:TITLES] or [host],
+            }
+        )
     order = {"drop": 0, "path": 1, "keep": 2}
     out.sort(key=lambda r: (order[r["decision"]], r["rule"], r["host"]))
     return out
@@ -189,7 +258,8 @@ def daily(paths: HubPaths, today: str, again: bool = False) -> int:
 
 def render(rows: list[dict[str, Any]]) -> str:
     n = Counter(r["verdict"] for r in rows)
-    lines = [f"{len(rows)} sites: " + ", ".join(f"{v} {n[v]}" for v in NAMES.values())]
+    names = [*NAMES.values(), *([NOT_READ] if n[NOT_READ] else [])]
+    lines = [f"{len(rows)} sites: " + ", ".join(f"{v} {n[v]}" for v in names)]
     for r in rows:
         if r["decision"] == "keep":
             continue

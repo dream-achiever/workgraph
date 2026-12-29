@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.5] - 2026-12-29
+
+- fix(siteindex): keep lessons on a vague word, hide cut previews, give every approved site a verdict
+
 ## [0.193.4] - 2026-12-29
 
 - fix(health): close grid issues once over, wait after wake, and repair indexed pages queued as links

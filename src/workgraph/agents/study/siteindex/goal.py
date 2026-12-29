@@ -621,7 +621,7 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 13  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
+RULES = 14  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_promo;
 # 5: siteindex_promo false positives (docs paths, articles that name a sale)
 # 6: promo.preview_why (members-only previews: "Member-only story" + few words)
 # 7: score.cap_listing (a tag page's meaning no longer lifts it over the cap)
@@ -631,6 +631,8 @@ RULES = 13  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out"); 4: siteindex_
 # 11: senses.VAGUE from judged pages, more headings that start a list of other posts
 # 12: senses.SHELF (a product's manual folder in a link), previews.paid_end
 # 13: score._essay, notlesson.reference and _DEAL, "CDN" and other missing topics
+# 14: score._essay for lessons, numbered issues with a subject, promo.WORDS_PER_MIN,
+# "prompt caching" and "NAT"
 
 
 def version(goals: list[Goal]) -> str:

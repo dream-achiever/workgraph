@@ -99,6 +99,11 @@ _DATED_POST = re.compile(r"/(?:19|20)\d\d/[01]?\d/.+")
 _ARTICLE_START = re.compile(r"^(?:how|why|what|when|where|i|we|my|our)\b", re.I)
 
 
+_JOIN = f" |-:{_DASHES}"  # between the parts of a title
+# "Redis weekly update #7 - Full of keys": a numbered issue with its own subject
+_ISSUE = re.compile(r"^(\w[\w .-]*?)\s+weekly\s+update\s*#?\d+$", re.I)
+
+
 def page_title(title: str, url: str = "") -> str:
     """``own_title``, also when the site writes its name first: "ByteByteGo |
     How Does CDN Work?" on bytebytego.com. All 270 guides there were scored
@@ -106,6 +111,10 @@ def page_title(title: str, url: str = "") -> str:
     Kept out of ``extract``: an edit there makes ``reader`` read every goal
     page again."""
     head = own_title(title)
+    if m := _ISSUE.match(head):  # what this issue is about, not its number
+        about = own_title((title or "").strip()[len(head) :].lstrip(_JOIN))
+        if about and not about.startswith("<"):
+            return f"{m.group(1)}: {about}"
     host = host_of(url)
     if not head or not host:
         return head
@@ -114,7 +123,7 @@ def page_title(title: str, url: str = "") -> str:
     if name not in (re.sub(r"[^a-z0-9]", "", x) for x in (host, *labels[-2:-1])):
         return head
     rest = (title or "").strip()[len(head) :]
-    return own_title(rest.lstrip(f" |-:{_DASHES}")) or head
+    return own_title(rest.lstrip(_JOIN)) or head
 
 
 def listing_page(url: str, title: str) -> str:
@@ -324,6 +333,12 @@ def _alone(
 ESSAY_WORDS = 700
 ESSAY_TIMES = 5  # the word in the text
 ESSAY_TOPICS = 5  # clear topics of any track in the text
+# When the word comes back often, a post needs fewer subjects and a tutorial or
+# lesson counts too ("A decade of major cache incidents", "Hash Join Algorithm").
+# Read on the whole index: tutorials that name two to four subjects were mostly
+# about people ("ownership economy") or data science (2026-12-29).
+OFTEN = 8
+OFTEN_TOPICS = {"post": 3, "blog": 3, "tutorial": 5, "lesson": 5}
 
 
 # the same words in another field: "Convolutional Neural Networks" is no
@@ -332,6 +347,12 @@ _ELSEWHERE = re.compile(
     r"\b(?:neural (?:network|net)s?|ios|iphone|android|mobile|react|browsers?|"
     r"web (?:vitals|performance)|front-?end|social app|generally available|"
     r"welcomes?|the future of)\b",
+    re.I,
+)
+# the word about people or statistics, not machines: no short cut (``OFTEN``)
+_PEOPLE = re.compile(
+    r"\bperformance (?:reviews?|management|calibrations?|conversations?)\b|"
+    r"\b(?:social|bayesian|adversarial|professional|support|alumni) networks?\b",
     re.I,
 )
 _TELLS = re.compile(r"\b(?:how|why|what|when|story|lessons?|inside|behind)\b", re.I)
@@ -358,10 +379,12 @@ def _essay(
     whole: AbstractSet[str],
     every: Clear,
 ) -> bool:
-    """A written-out post about its title's vague word, not an announcement."""
-    if str(row.get("kind") or "") not in ("post", "blog"):
-        return False
+    """A written-out post or lesson about its title's vague word, not an
+    announcement nor a page of a product's manual."""
+    kind = str(row.get("kind") or "")
     url = str(row.get("url") or "")
+    if kind not in OFTEN_TOPICS or _THREAD.search(urllib.parse.urlsplit(url).path):
+        return False
     if qual.dated(url, title) or _ELSEWHERE.search(title) or _own_product(url, title):
         return False
     said = terms.bag(title)
@@ -375,7 +398,11 @@ def _essay(
     stems = terms.words(str(row.get("text") or "")[:20000])
     if len(stems) < ESSAY_WORDS:
         return False
-    if max(min(stems.count(x) for x in w) for w in weak) < ESSAY_TIMES:
+    times = max(min(stems.count(x) for x in w) for w in weak)
+    need = ESSAY_TOPICS if times >= ESSAY_TIMES and kind in ("post", "blog") else 0
+    if times >= OFTEN and not notlesson.is_docs(url) and not _PEOPLE.search(title):
+        need = OFTEN_TOPICS[kind]
+    if not need:
         return False
     own = {x for w in weak for x in w}
     named = sum(
@@ -385,7 +412,7 @@ def _essay(
         and terms.match(tuple(t["stems"]), whole) == 1.0
         and senses.fits(t, whole)
     )
-    return named >= ESSAY_TOPICS
+    return named >= need
 
 
 def _folders(row: dict[str, Any]) -> str:
