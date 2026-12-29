@@ -88,6 +88,14 @@ def test_good_link_texts_do_not_let_a_site_in() -> None:
     assert own is not None and own["good"] == 0 and not admit.enough(own)
 
 
+def test_copies_of_one_page_count_once() -> None:
+    """2026-12-29: one front page, read at three addresses, let a site in."""
+    same = LESSON.replace("{n}", "")
+    own = admit.sample(_row("c.example"), [GOAL], DAY, get=Site(same), pause=0)
+    assert own["read"] == 5 and own["good"] == 1 and not admit.enough(own)
+    assert own["titles"] == ["How consistent hashing works"]
+
+
 def test_a_dead_host_reads_nothing_and_is_tried_again() -> None:
     def dead(url: str, *a: Any, **k: Any) -> bytes:
         raise urllib.error.URLError("nodename nor servname provided")
@@ -302,3 +310,71 @@ def test_apply_only_the_named_hosts_and_undo(
     day = next(iter(triage.load(hub)["applied"]))
     assert cli.run(_args(undo=day), hub, cfg) == 0
     assert signin.choices(hub) == {} and triage.kept_paths(hub) == {}
+
+
+# ------------------------------------------------------- verdicts in the job
+@pytest.fixture
+def goal_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    from workgraph.agents.study.siteindex import frontier
+
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [GOAL])
+    monkeypatch.setattr(run, "_left", lambda: 5000.0)
+
+
+def _saved(paths: HubPaths) -> dict[str, Any]:
+    got: dict[str, Any] = json.loads((store.root(paths) / verdicts.NAME).read_text())
+    return got
+
+
+def _age(paths: HubPaths, day: str) -> None:
+    old = {h: r | {"day": day} for h, r in _saved(paths).items()}
+    (store.root(paths) / verdicts.NAME).write_text(json.dumps(old))
+
+
+@pytest.mark.usefixtures("goal_set")
+def test_the_job_saves_a_verdict_for_a_site_that_joined(hub: HubPaths) -> None:
+    today = verdicts.clock.local().date()
+    cfg = types.SimpleNamespace()
+    _approve(hub, "a.example")
+    assert job.verdicts_step(hub, cfg, today) == 1
+    _approve(hub, "b.example")
+    assert job.verdicts_step(hub, cfg, today) == 0  # saved today already
+    assert job.verdicts_step(hub, cfg, today, again=True) == 2  # b just joined
+    assert set(_saved(hub)) == {"a.example", "b.example"}
+    _age(hub, "2026-01-01")
+    assert job.verdicts_step(hub, cfg, today) == 2  # a new day
+    assert signin.choices(hub) == {} and triage.kept_paths(hub) == {}
+
+
+@pytest.mark.usefixtures("goal_set")
+@pytest.mark.parametrize("text", ["{broken", "[]", '{"a.example": 1}', "{}"])
+def test_a_broken_verdict_file_is_written_again(hub: HubPaths, text: str) -> None:
+    _approve(hub, "a.example")
+    store.root(hub).mkdir(parents=True, exist_ok=True)
+    (store.root(hub) / verdicts.NAME).write_text(text)
+    assert verdicts.daily(hub, DAY.isoformat()) == 1
+    assert _saved(hub)["a.example"]["verdict"] == "keep"
+
+
+@pytest.mark.usefixtures("goal_set")
+def test_verdicts_wait_without_time_or_goal_and_never_fail_the_job(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study.siteindex import frontier
+
+    cfg, logs = types.SimpleNamespace(), list[str]()
+    _approve(hub, "a.example")
+    monkeypatch.setattr(run, "_left", lambda: job.VERDICTS_SECONDS)
+    assert job.verdicts_step(hub, cfg, DAY) == 0  # no time to spare
+    monkeypatch.setattr(run, "_left", lambda: None)  # by hand: no limit
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [])
+    assert job.verdicts_step(hub, cfg, DAY) == 0  # no goal: nothing to judge by
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [GOAL])
+
+    def broken(p: HubPaths) -> list[dict[str, Any]]:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(verdicts, "build", broken)
+    assert job.verdicts_step(hub, cfg, DAY, log=logs.append) == 0
+    assert logs == ["site verdicts skipped: OSError: disk full"]
+    assert not (store.root(hub) / verdicts.NAME).exists()

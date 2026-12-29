@@ -75,9 +75,15 @@ def sample(
                 "ORDER BY content DESC, url LIMIT ?",
                 (PAGES,),
             ).fetchall()
+    # one page under several addresses is one page: a front page read three
+    # times let a site in on its own (2026-12-29)
+    own: dict[str, float] = {}
+    for p in pages:  # best first
+        name = str(p["title"] or p["url"]).strip()
+        own.setdefault(name[:100], float(p["content"] or 0))
     return {
         "day": today.isoformat(),
         "read": len(pages),
-        "good": sum(1 for p in pages if (p["content"] or 0) >= score.RELEVANT),
-        "titles": [str(p["title"] or p["url"])[:100] for p in pages[:SHOWN]],
+        "good": sum(1 for s in own.values() if s >= score.RELEVANT),
+        "titles": list(own)[:SHOWN],
     }

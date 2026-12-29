@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.1] - 2026-12-29
+
+- fix(siteindex): count a page once when a site joins and save every site's verdict daily
+
 ## [0.193.0] - 2026-12-28
 
 - feat(siteindex): judge every site on its own pages, before and after it joins

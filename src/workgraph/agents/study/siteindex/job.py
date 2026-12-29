@@ -113,6 +113,10 @@ def job(
     else:
         with budget.timed(paths, "remind"):
             out["remind"] = _base.remind(paths, today, post, log, list(waiting))
+    if cfg is not None:  # last: in the time the other steps left over
+        out["verdicts"] = verdicts_step(
+            paths, cfg, today, bool((out.get("sources") or {}).get("approved")), log
+        )
     return out
 
 
@@ -122,6 +126,7 @@ def job(
 REVIEW_SECONDS = 30.0
 SOURCES_SECONDS = 30.0
 REMIND_SECONDS = 15.0
+VERDICTS_SECONDS = 45.0  # 28 s for 1,328 sites at the scheduler's priority
 
 
 def _late(paths: HubPaths, step: str, floor: float) -> str:
@@ -178,6 +183,33 @@ def sources_step(
     if stop():
         log("site sources: the rest wait for the next run (time is up)")
     return got
+
+
+def verdicts_step(
+    paths: HubPaths,
+    cfg: Any,
+    today: dt.date,
+    again: bool = False,
+    log: _base.Log = lambda m: None,
+) -> int:
+    """Save each site's verdict (``verdicts.daily``) once a day, and ``again``
+    when a site joined in this run. It changes no site; without a goal no page
+    has a score to judge by. Never fails the job."""
+    from workgraph.agents.study.siteindex import frontier, verdicts
+
+    if _late(paths, "verdicts", VERDICTS_SECONDS):
+        return 0  # the next run with time to spare saves them
+    try:
+        if not frontier.for_run(paths, cfg, today):
+            return 0
+        start = time.monotonic()
+        n = verdicts.daily(paths, today.isoformat(), again)
+        if n:
+            budget.record(paths, "verdicts", time.monotonic() - start)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        log(f"site verdicts skipped: {type(exc).__name__}: {exc}")
+        return 0
+    return n
 
 
 def _sources_deadline() -> float | None:

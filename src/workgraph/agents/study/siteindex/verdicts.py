@@ -14,8 +14,9 @@ review rules win), then the pages read, by their score after the last rescore:
   good sites (2026-12-28).
 
 ``write`` saves verdict, reason, date and three titles per site
-(``site-verdicts.json``). Nothing is removed here: ``triage.apply`` does that
-for the hosts you name, and ``triage --undo DAY`` reverts it.
+(``site-verdicts.json``); the site job does so once a day (``daily``). Nothing
+is removed here: ``triage.apply`` does that for the hosts you name, and
+``triage --undo DAY`` reverts it.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex import store, triage
 from workgraph.agents.study.siteindex.score import RELEVANT
-from workgraph.state import write_text_atomic
+from workgraph.state import read_json, write_text_atomic
 
 NAME = "site-verdicts.json"
 NAMES = {"keep": "keep", "path": "keep only this section", "drop": "remove"}
@@ -171,6 +172,19 @@ def write(paths: HubPaths, rows: list[dict[str, Any]]) -> Path:
         p, json.dumps({r["host"]: {k: r[k] for k in keys} for r in rows}, indent=1)
     )
     return p
+
+
+def daily(paths: HubPaths, today: str, again: bool = False) -> int:
+    """Save every verdict once a day, so a site that joined has one too;
+    ``again``: also when today's are saved (a site just joined). The number
+    of sites, 0 when nothing was due."""
+    saved = {} if again else read_json(store.root(paths) / NAME, default={})
+    seen = saved.values() if isinstance(saved, dict) else ()
+    if any(isinstance(r, dict) and r.get("day") == today for r in seen):
+        return 0
+    rows = build(paths)
+    write(paths, rows)
+    return len(rows)
 
 
 def render(rows: list[dict[str, Any]]) -> str:
