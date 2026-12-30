@@ -1,0 +1,19 @@
+tests/test_agents_study_siteindex_recheck4.py
+  s_23e7915b1e7414::t_777d87755c4116 54-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b5bd3fe9311a31729993c91a16840663f2dd3fb",
+  "prompts": {},
+  "sessions": {
+    "s_23e7915b1e7414": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94e81bdb-9f92-407f-879c-8b2aa53670bc",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
