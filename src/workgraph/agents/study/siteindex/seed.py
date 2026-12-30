@@ -261,7 +261,11 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     host = site["host"]
     h = bookmarks.host_of(url)
     if h != host and not h.endswith("." + host):
-        return False
+        # your bookmark on the host this site moved from (tech.ebayinc.com ->
+        # innovation.ebayinc.com): read as a seed, then dropped on every run
+        return not job_page(url) and url in {
+            norm_url(s) for s in site.get("seeds") or []
+        }
     if interview.owns(host):  # a job site: its interview experiences only
         return interview.in_scope(url) or url in {
             norm_url(s) for s in site.get("seeds") or []
@@ -495,6 +499,8 @@ def _api_read(url: str, get: Fetch) -> Extract | None:
     try:
         return _read(url, {"whole": False}, get)[0]
     except report.FETCH_ERRORS:  # a) the API refused or is down: no read
+        return None
+    except readers.ReadError:  # a) the post is deleted or too short
         return None
     except Exception:  # c) anything else: no read, recorded
         report.exception("study-sites", "read a page through its site API")

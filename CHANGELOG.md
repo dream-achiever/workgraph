@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.6] - 2026-12-30
+
+- fix(siteindex): stop the doctor before the time limit, keep sign-in and index runs off each other's browser, and keep bookmarks on a moved site's old host
+
 ## [0.193.5] - 2026-12-29
 
 - fix(siteindex): keep lessons on a vague word, hide cut previews, give every approved site a verdict

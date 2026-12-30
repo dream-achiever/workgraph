@@ -568,15 +568,19 @@ def _run_all(
         from workgraph.agents.study.siteindex.headless import close_headless
 
         close_headless(cdp, sleep)
-    if drv is None and not cdp.alive():
+    alive = getattr(driver, "alive", None)
+
+    def open_browser() -> bool:
         folder = study_profile(paths, site_profile) or "Default"
         (start or (lambda: launch(paths, "about:blank", browser, profile=folder)))()
         for _ in range(15):
-            if cdp.alive():
-                break
+            if alive is None or alive():
+                return True
             sleep(1.0)
-        else:
-            return {"blocked": f"could not start the study window of {browser}"}
+        return False
+
+    if drv is None and not cdp.alive() and not open_browser():
+        return {"blocked": f"could not start the study window of {browser}"}
     if not google_ready(driver):
         return {
             "blocked": (
@@ -593,21 +597,30 @@ def _run_all(
         if s["host"] in skipped:
             log(f"site {s['host']}: no auto sign-in (site_noauto): sign in yourself")
             continue
-        try:
-            got = sign_in(
-                s,
-                account,
-                driver,
-                allow_new=allow_new,
-                wait_s=wait_s,
-                raw_home=fetch_home(s["url"]),
-                sleep=sleep,
-                login=login,
-            )
-        except (OSError, ValueError) as exc:  # a slow tab must not stop the rest
-            log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")
-            alive = getattr(driver, "alive", None)
-            got = "closed" if alive is not None and not alive() else "timeout"
+        raw_home = fetch_home(s["url"])
+        # an old http bookmark: sign-in opens https only
+        site = s | {"url": re.sub(r"^http://", "https://", s["url"])}
+        for again in (True, False):
+            try:
+                got = sign_in(
+                    site,
+                    account,
+                    driver,
+                    allow_new=allow_new,
+                    wait_s=wait_s,
+                    raw_home=raw_home,
+                    sleep=sleep,
+                    login=login,
+                )
+            except (OSError, ValueError) as exc:  # a slow tab never stops the rest
+                log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")
+                got = "closed" if alive is not None and not alive() else "timeout"
+            # one closed browser failed every site after it (2026-12-30): open
+            # it again, once per site; a caller's own driver is the caller's
+            mine = drv is None or start is not None
+            if got != "closed" or not again or not mine or not open_browser():
+                break
+            log(f"site {s['host']}: the study browser had closed; opened it again")
         out["sites"][s["host"]] = got
         if got == "signed":  # verified on the rendered page: the gate trusts it
 

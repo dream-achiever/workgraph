@@ -314,7 +314,8 @@ def _status(exc: BaseException) -> str:
         # closed, there is no account to sign in with (damienkatz.net had 22
         # pages "behind a sign-in" and a daily sign-in try, 2026-12-26)
         asks = str(exc.headers.get("WWW-Authenticate") or "") if exc.headers else ""
-        if asks.strip().lower().startswith("basic"):
+        # Digest too: hackage.haskell.org's /maintain and /tags/edit pages
+        if asks.strip().lower().startswith(("basic", "digest")):
             exc.close()
             return "gone"
     return reason_of(exc)

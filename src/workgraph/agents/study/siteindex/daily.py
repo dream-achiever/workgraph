@@ -26,6 +26,7 @@ import datetime as dt
 import re
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -145,14 +146,19 @@ def _counts(paths: HubPaths, h: str, since: str) -> list[Any]:
         con.close()
 
 
-def _pages(paths: HubPaths, since: str, host: str) -> dict[str, Day]:
-    """Pages read, failed and healed per day, from every site's index."""
+def _pages(
+    paths: HubPaths, since: str, host: str, late: Callable[[], bool] = lambda: False
+) -> dict[str, Day]:
+    """Pages read, failed and healed per day, from every site's index;
+    TimeoutError once ``late()`` (half the sites would read as a bad day)."""
     from workgraph.agents.study.siteindex.query import NOT_FAILED
 
     out: dict[str, Day] = {}
     for h in store.hosts(paths):
         if host and host not in h:
             continue
+        if late():
+            raise TimeoutError("progress per day: out of time")
         try:
             rows = _counts(paths, h, since)
         except Exception:  # c) one unreadable index never hides the others
@@ -288,13 +294,15 @@ def days(
     n: int = DAYS,
     host: str = "",
     now: dt.datetime | None = None,
+    late: Callable[[], bool] = lambda: False,
 ) -> list[Day]:
     """The last ``n`` days (today last); ``host``: only sites whose name
-    contains it (the run causes then stay the whole job's)."""
+    contains it (the run causes then stay the whole job's). ``late``: a
+    scheduled run's time check (``_pages``)."""
     now = now or clock.local()
     first = now.date() - dt.timedelta(days=max(1, n) - 1)
     keys = [(first + dt.timedelta(days=i)).isoformat() for i in range(max(1, n))]
-    got = _pages(paths, keys[0], host.lower())
+    got = _pages(paths, keys[0], host.lower(), late)
     out = {k: got.get(k) or Day(k) for k in keys}
     _runs(paths, out, first, now)
     _log(paths, out, first, host.lower())

@@ -364,9 +364,14 @@ class OnDemand:
 
     def up(self) -> bool:
         """Is a study browser answering (started headless once if not)?"""
+        if self._up and self.started and self._ended():
+            self._forget()  # a sign-in closed ours to open its window
         if self._up is not None:
             return self._up
         if self.cdp.alive():  # yours (a sign-in), or another run's: reuse it
+            self._up = True
+            return True
+        if self._sign_in_window():
             self._up = True
             return True
         if not self.yours():
@@ -402,8 +407,31 @@ class OnDemand:
         if not self.started:
             return
         with contextlib.suppress(OSError, ValueError):
-            if self.cdp.alive():
+            # ours ended: what answers now is a sign-in window, never closed
+            # here (ionos.com, neuronpedia.org lost theirs, 2026-12-30 21:34)
+            if not self._ended() and self.cdp.alive():
                 self.cdp.browser_call("Browser.close", {})
+        self._forget()
+
+    def _sign_in_window(self) -> bool:
+        """An automatic sign-in is opening its window: wait for that one (a
+        second browser on the same profile would take it over)."""
+        from workgraph.agents.study.siteindex import signin_close
+
+        end = self.clock() + START_S
+        while signin_close.driving(self.paths) and self.clock() < end:
+            if self.cdp.alive():
+                return True
+            self.sleep(0.5)
+        return False
+
+    def _ended(self) -> bool:
+        """Has the browser this run started gone away?"""
+        poll = getattr(self.proc, "poll", None)
+        return poll is not None and poll() is not None
+
+    def _forget(self) -> None:
+        """Let go of the browser this run started; it quits if still up."""
         proc, self.proc = self.proc, None
         if proc is not None:
             cut_lifeline(proc)  # quits even if Browser.close got no answer

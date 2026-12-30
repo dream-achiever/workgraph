@@ -364,12 +364,9 @@ def _hosts(paths: HubPaths) -> list[str]:
 def _each(
     paths: HubPaths, log: Log, fn: Callable[[sqlite3.Connection, str], Any]
 ) -> Iterator[tuple[str, Any]]:
-    for host in _hosts(paths):
-        try:
-            with store.connect(paths, host, create=False) as con:
-                yield host, fn(con, host)
-        except sqlite3.Error as exc:  # an empty or foreign graph.db
-            log(f"site doctor: {host} skipped ({type(exc).__name__}: {exc})")
+    from workgraph.agents.study.siteindex import doctor_day
+
+    return doctor_day.each(paths, _hosts(paths), log, fn)
 
 
 def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> None:
@@ -408,11 +405,9 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
                 f"site doctor: {host}: {got} pages stored as Chrome's error page "
                 "read again"
             )
-    from workgraph.agents.study.siteindex import unread
+    from workgraph.agents.study.siteindex import doctor_day
 
-    found = {
-        h: got for h, got in _each(paths, log, lambda c, h: unread.pages(c)) if got
-    }
+    found = doctor_day.unread_pages(paths, log)
     _write(folder(paths) / "unread.json", {"day": day, "hosts": found})
     # a second run the same day (``site doctor``) adds to the day's counts
     same = state.get("day") == day
@@ -739,9 +734,12 @@ def _choices_alive(
 def _daily_lines(paths: HubPaths) -> list[str]:
     """Progress per day with each short day's cause (``siteindex_daily``)."""
     from workgraph.agents.study.siteindex import daily as siteindex_daily
+    from workgraph.agents.study.siteindex import doctor_day
 
     try:
-        rows = siteindex_daily.days(paths)
+        rows = siteindex_daily.days(paths, late=doctor_day.progress_late())
+    except TimeoutError:
+        return ["", "Progress per day: next run (this run was out of time)."]
     except Exception as exc:  # the report stands without it
         _report.exception("study-sites", "_daily_lines", exc)
         return ["", f"Progress per day not available: {type(exc).__name__}: {exc}"]

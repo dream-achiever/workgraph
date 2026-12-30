@@ -47,7 +47,17 @@ def rule_of(site: dict[str, Any]) -> dict[str, Any]:
         "whole": bool(site.get("whole", True)),
         "seeds": sorted({norm_url(u) for u in site.get("seeds") or []}),
         "post_roots": sorted(site.get("post_roots") or ()),
+        # bookmarks on the host the site moved from are in scope (2026-12-30);
+        # a rule saved before lacks this, so those it dropped come back once
+        "old_hosts": True,
     }
+
+
+def _old_host(url: str, site: dict[str, Any]) -> bool:
+    from workgraph.agents.study.browser.bookmarks import host_of
+
+    h = host_of(url)
+    return bool(h != site["host"] and not h.endswith("." + site["host"]))
 
 
 def _site_for(site: dict[str, Any], rule: dict[str, Any]) -> dict[str, Any]:
@@ -89,13 +99,16 @@ def run(
         if isinstance(old, dict) and {"whole", "seeds", "post_roots"} <= set(old)
         else _site_for(site, now | {"post_roots": []})
     )
+    dropped = not (isinstance(old, dict) and old.get("old_hosts"))
     queued = {r[0] for r in con.execute("SELECT url FROM queue")}
     moved = [
         u
         for (u,) in con.execute(
             "SELECT url FROM pages WHERE status='offscope' ORDER BY url"
         ).fetchall()
-        if u not in queued and _in_scope(u, site) and not _in_scope(u, before)
+        if u not in queued
+        and _in_scope(u, site)
+        and (not _in_scope(u, before) or (dropped and _old_host(u, site)))
     ]
     for u in moved:
         store.enqueue(con, u, 1, PRIO, refresh.VIA)
