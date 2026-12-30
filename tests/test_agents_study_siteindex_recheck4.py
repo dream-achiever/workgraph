@@ -51,9 +51,15 @@ def _text(word: str, times: int = 9, words: int = 2600, topics: str = TOPICS) ->
 # --- lessons about their title's vague word -------------------------------
 
 
-@pytest.mark.parametrize("kind", ["post", "blog", "tutorial", "lesson"])
-def test_a_long_lesson_about_its_vague_word_counts(kind: str) -> None:
-    s = _score("devops", "Terraform modules", _text("terraform"), kind=kind)
+@pytest.mark.parametrize(
+    ("kind", "topics"),
+    # a post with all six subjects counted before too: three show the change
+    [("post", THREE), ("blog", THREE), ("tutorial", TOPICS), ("lesson", TOPICS)],
+    ids=["post", "blog", "tutorial", "lesson"],
+)
+def test_a_long_lesson_about_its_vague_word_counts(kind: str, topics: str) -> None:
+    text = _text("terraform", topics=topics)
+    s = _score("devops", "Terraform modules", text, kind=kind)
     assert "vague word alone" not in s.why
     assert s.content >= score.RELEVANT
 
