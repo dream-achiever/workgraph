@@ -127,7 +127,18 @@ READ_WAIT_S = 2.0  # a read waits this long for an index another job writes
 
 
 def _counts(paths: HubPaths, h: str, since: str) -> list[Any]:
-    """One site's (day, status, retry, n) rows, read only: no schema write
+    """One site's (day, status, retry, n) rows from ``since`` on, kept in
+    ``plan_cache`` until its index changes (the ``status`` table before this
+    one reads the same 1,300 indexes)."""
+    from workgraph.agents.study.siteindex import plan_cache
+
+    key = plan_cache.key_of(("daily",), "days")
+    got = plan_cache.rows(paths, h, "days", key, lambda: _count_days(paths, h))
+    return [r for r in got if str(r[0]) >= since]
+
+
+def _count_days(paths: HubPaths, h: str) -> list[Any]:
+    """Every day of :func:`_counts`, read only: no schema write
     and a short wait. ``store.connect`` ran its schema script on every index
     and waited 30 s on each one the other site job was writing, so this
     report alone ran a ``study-sites`` step past 900 s (2026-12-16 16:14)."""
@@ -137,11 +148,13 @@ def _counts(paths: HubPaths, h: str, since: str) -> list[Any]:
         return []
     con = _state.connect(p, readonly=True, timeout_s=READ_WAIT_S)
     try:
-        return con.execute(
-            "SELECT substr(fetched,1,10), status, via='retry', COUNT(*) "
-            "FROM pages WHERE fetched>=? GROUP BY 1, 2, 3",
-            (since,),
-        ).fetchall()
+        return [
+            list(r)
+            for r in con.execute(
+                "SELECT substr(fetched,1,10), status, via='retry', COUNT(*) "
+                "FROM pages WHERE fetched>'' GROUP BY 1, 2, 3"
+            )
+        ]
     finally:
         con.close()
 

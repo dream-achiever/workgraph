@@ -1056,6 +1056,27 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   reach your country's Google (`google.co.in`) either; and no page is read in the visible window you sign in with,
   where nothing blocks Google. While that window is open (30 minutes at most) JavaScript pages are read as plain
   downloads.
+- **Two browsers, one rule book (§39.1 update 2, 2027-01-02)**: one Chrome did two jobs on the study profile: workgraph
+  drove it over DevTools and you typed your Google sign-in into it, and the Google rules were written in four modules.
+  Now the roles are apart. The *hidden* browser is driven and cannot reach Google; the *sign-in window*
+  (`siteindex/signin_window.py`) is an ordinary Chrome with no DevTools port, so "Continue with Google" there is you in
+  Chrome. They use the profile one at a time (Chrome's `SingletonLock` says which one has it). `signin --auto` first looks
+  in the hidden browser which sessions still work, then opens the rest in the window; running it again opens no second
+  tab. The watcher knows you are done from cookie *names* on disk and the macOS window list.
+  `core/google.py` holds the three rules, each enforced where it cannot be skipped: every browser with a DevTools port
+  gets `browser_flags` and `Cdp` refuses Google tabs; the sign-in window is never driven; `cookies.for_host` gives no
+  Google cookies without `google=True` (three known callers, held by a test). The talks job unsubscribes only with
+  `--google auto`. That opt-in still works as before, default off. Google can still ask you to confirm a first sign-in in
+  a new profile; that one is you.
+- **One profile for indexing (2027-01-02)**: with a profile chosen (`study site profile NAME`) website indexing reads
+  sessions from that profile only (`signin.scope`): cookie names, IndexedDB, cookies sent to a site and the sign-in
+  advice. Before, a session in any personal or work profile counted. A chosen profile that is gone gives no session.
+  None chosen: every profile, as before; a learning site with its own `browser_profile` keeps it. A session that cannot be
+  read right now (the sign-in window has the profile) means public pages for that run, not "expired". The session check
+  also knows an account menu with no sign-in control as signed in (thita.ai shows neither a sign-out link nor an email).
+- **Status from kept counts (2027-01-02)**: `site status` ran schema statements on all 1,313 indexes and then read every
+  one again for the per-day table. Both now read only and keep each site's counts in `plan_cache` until its index or the
+  counting code changes.
 - Outcomes counted as failures (2027-01-02): a blocked guess with no copy anywhere, a short tag
   list and a short source file are `empty` at once; installers and archives are out of scope; HTTP
   405 and Fastly's "Client Challenge" are `blocked`; a browser page with less text than the

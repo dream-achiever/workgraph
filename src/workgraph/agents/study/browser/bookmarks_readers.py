@@ -409,7 +409,7 @@ def _google_cookie() -> str:
         return ""  # your Google session stays in your browser
     jar: dict[str, str] = {}
     for host in ("docs.google.com", "google.com"):
-        jar.update(cookies.for_host(Path.home(), host))
+        jar.update(cookies.for_host(Path.home(), host, google=True))
     return cookies.header(jar) if jar else ""
 
 

@@ -182,7 +182,7 @@ def test_auto_signin_starts_the_close_watcher(tmp_path: Any, monkeypatch: Any) -
     from workgraph.agents.study import config as cfgmod
 
     started = _auto_env(monkeypatch, {"sites": {"example.com": "signed"}})
-    cfg = cfgmod.StudyConfig()
+    cfg = cfgmod.StudyConfig(site_google_auto=True)  # drives a visible window
     assert cli_site._auto_signin(_auto_args(), HubPaths(home=tmp_path), cfg) == 0
     assert started == ["start"]
 
@@ -196,6 +196,6 @@ def test_auto_signin_blocked_still_closes_the_window(
     from workgraph.agents.study import config as cfgmod
 
     started = _auto_env(monkeypatch, {"blocked": "needs --setup"})
-    cfg = cfgmod.StudyConfig()
+    cfg = cfgmod.StudyConfig(site_google_auto=True)  # drives a visible window
     assert cli_site._auto_signin(_auto_args(), HubPaths(home=tmp_path), cfg) == 2
     assert started == ["start"]

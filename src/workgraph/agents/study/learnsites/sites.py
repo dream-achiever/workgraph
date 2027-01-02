@@ -399,22 +399,19 @@ def signed_fetch(
         return base
     if cookies.google_host(host):  # public pages only: never your Google session
         return base
-    jar = (read or cookies.for_host)(
-        Path.home(), host, site.get("browser_profile", ""), log
-    )
-    if not jar and read is None:  # the study Chrome's own session (ADR-0077 §39.1)
-        from workgraph.agents.study.core import upcall
+    from workgraph.agents.study.core import upcall
 
+    si = upcall.module("workgraph.agents.study.siteindex.signin")
+    # the site's own profile, else the one you gave to website indexing
+    profile = site.get("browser_profile", "") or si.scope(Path.home())
+    jar = (read or cookies.for_host)(Path.home(), host, profile, log)
+    if not jar and read is None:  # the study Chrome's own session (ADR-0077 §39.1)
         siteindex_autosignin = upcall.module(
             "workgraph.agents.study.siteindex.autosignin"
         )
 
         jar = (live or siteindex_autosignin.live_cookies)(host)
     elif jar and (read is None or live is not None):
-        from workgraph.agents.study.core import upcall
-
-        si = upcall.module("workgraph.agents.study.siteindex.signin")
-
         # a readable profile holds only tracking cookies (_ga, _fbp) while the
         # session sits in the study Chrome, whose file cannot be decrypted:
         # sending the tracking jar read every course page as 401 (bytebytego)

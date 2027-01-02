@@ -186,7 +186,7 @@ def test_signin_auto_by_hand_records_its_results(
     monkeypatch.setattr(sclose, "start", lambda p: False)
     monkeypatch.setattr(cli_site_signin.clock, "today", lambda: DAY)
     args = argparse.Namespace(auto="example.com", limit=5, allow_new=False, wait=1.0)
-    cfg: Any = cfgmod.StudyConfig()
+    cfg: Any = cfgmod.StudyConfig(site_google_auto=True)
     assert cli_site_signin._auto_signin(args, paths, cfg) == 0
     assert sjob._load(paths)["example.com"] == {"auto": DAY.isoformat(), "fails": 1}
 

@@ -100,6 +100,10 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_autosignin, "PORT", 1)
     monkeypatch.setattr(siteindex_autosignin.Cdp, "alive", lambda self: False)
     monkeypatch.setattr(siteindex_autosignin, "live_cookies", lambda *a, **k: {})
+    # nor open a sign-in page in the developer's own browser (1 = did not open)
+    from workgraph.agents.study import siteindex_signin
+
+    monkeypatch.setattr(siteindex_signin, "_run", lambda argv: 1)
     # never start a real Chrome to render JavaScript pages (siteindex_render)
     from workgraph.agents.study import siteindex_render
 

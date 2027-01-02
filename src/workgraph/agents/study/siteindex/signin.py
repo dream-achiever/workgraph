@@ -64,14 +64,34 @@ _NOT_ADDRESS = re.compile(
 )
 
 
+def scope(home: Path) -> str:
+    """The one browser profile website indexing may read (a ``cookies.stores``
+    profile name): the one you chose with ``study site profile NAME``; "" (every
+    profile) when you chose none. A profile that is gone gives no session at
+    all, never somebody else's: work and personal profiles stay out of it."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study.siteindex import autosignin as auto
+
+    paths = HubPaths(home)
+    cfg = cfgmod.load(paths)
+    if not cfg.site_profile:
+        return ""
+    if folder := auto.study_profile(paths, cfg.site_profile):
+        return f"{cookies.STUDY}:{folder}"
+    browser = auto.APP_DIR.get(cfg.site_browser, "Chrome")
+    folder = auto.profile_for(home, cfg.site_browser, cfg.site_profile)
+    return f"{browser}:{folder or cfg.site_profile}"
+
+
 def cookie_names(home: Path, host: str, profile: str = "") -> list[str]:
-    """Names of the site's live cookies across your Chromium browsers. A
+    """Names of the site's live cookies in ``profile``, else in the profile
+    indexing may read (``scope``; every Chromium profile when none is set). A
     cookie set for ``www.<host>`` only counts too: teamblind.com keeps its
     session there, so the bare host never saw your sign-in (2026-12-16)."""
     now_us = int(time.time() * 1_000_000) + cookies.EPOCH_DELTA_US
     names: set[str] = set()
     bare = host.removeprefix("www.")
-    for _, db in cookies.stores(home, profile):
+    for _, db in cookies.stores(home, profile or scope(home)):
         for h in dict.fromkeys((host, bare, f"www.{bare}")):
             try:
                 _, found = cookies.rows(db, h, now_us)
@@ -98,16 +118,23 @@ _FIREBASE_USER = "firebase:authUser:".encode("utf-16-be")  # IndexedDB key text
 
 def idb_dirs(home: Path, host: str) -> list[Path]:
     """The site's IndexedDB folders in every Chromium profile and in
-    workgraph's study profile (``<study>/siteindex/browser``)."""
+    workgraph's study profile (``<study>/siteindex/browser``); only the one
+    of ``scope`` when you chose a profile."""
     from workgraph.agents.study.core import signin as browsers
 
-    profiles = [
-        root / folder
-        for rel in browsers.BROWSERS.values()
-        if (root := home / rel).is_dir()
-        for folder in browsers._profiles(root)
-    ]
-    profiles.append(store.root(HubPaths(home)) / "browser" / "Default")
+    study = store.root(HubPaths(home)) / "browser"
+    only, _, folder_ = scope(home).partition(":")
+    if only:
+        root = study if only == cookies.STUDY else home / browsers.BROWSERS[only]
+        profiles = [root / folder_]
+    else:
+        profiles = [
+            root / folder
+            for rel in browsers.BROWSERS.values()
+            if (root := home / rel).is_dir()
+            for folder in browsers._profiles(root)
+        ]
+        profiles.append(study / "Default")
     bare = host.removeprefix("www.")
     return [
         d
@@ -332,7 +359,9 @@ def _run(argv: list[str]) -> int:
         return 1
 
 
-def open_site(url: str, browser: str, run: Runner = _run, profile: str = "") -> bool:
+def open_site(
+    url: str, browser: str, run: Runner | None = None, profile: str = ""
+) -> bool:
     """Open ``url`` in your browser for you to sign in (macOS ``open``); with
     ``profile``, a new window of that profile (the one signed in to Google)."""
     if not url.startswith("https://"):
@@ -350,7 +379,7 @@ def open_site(url: str, browser: str, run: Runner = _run, profile: str = "") -> 
         argv = ["/usr/bin/open", "-a", browser, url]
     else:
         argv = ["/usr/bin/open", url]
-    return run(argv) == 0
+    return (run or _run)(argv) == 0
 
 
 # ------------------------------------------------- signed in first (gate)

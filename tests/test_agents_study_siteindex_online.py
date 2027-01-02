@@ -234,7 +234,9 @@ def test_job_auto_signin_uses_headless_browser_without_a_window(
     assert seen["drv"] is not None and seen["closed"] is True
     monkeypatch.setattr(sjob, "_window_open", lambda: True)  # yours: reuse it
     sjob._run_all_quietly(HubPaths(tmp_path), SITES[:1], "me@example.com")
-    assert seen["drv"] is None
+    assert seen["drv"] is not None  # only looks: hidden, never in your window
+    sjob._run_all_quietly(HubPaths(tmp_path), SITES[:1], "me@example.com", google=True)
+    assert seen["drv"] is None  # `--google auto` clicks: in the visible one
 
 
 def test_signin_step_is_off_by_default_and_waits_out_quiet_hours(

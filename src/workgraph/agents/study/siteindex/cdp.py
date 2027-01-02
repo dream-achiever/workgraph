@@ -17,6 +17,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from workgraph.agents.study.core import google as google_rules
+
 PORT = 9339
 
 
@@ -94,9 +96,14 @@ class _WS:
 
 
 class Cdp:
-    """Driver over Chrome's DevTools endpoint on ``127.0.0.1:port``."""
+    """Driver over Chrome's DevTools endpoint on ``127.0.0.1:port``.
 
-    def __init__(self, port: int = PORT) -> None:
+    It never opens, reads or scripts a tab of a host that holds your Google
+    session (``core.google``, rule 1) unless ``google`` (you turned
+    ``study site signin --google auto`` on)."""
+
+    def __init__(self, port: int = PORT, google: bool = False) -> None:
+        self.google = google
         self.base = f"http://127.0.0.1:{port}"
         self.n = 0
 
@@ -114,6 +121,8 @@ class Cdp:
     def _ws(self, tab: str) -> str:
         for t in self._http("/json/list"):
             if t.get("id") == tab:
+                if not self.google and google_rules.session_url(str(t.get("url"))):
+                    return ""
                 return str(t.get("webSocketDebuggerUrl") or "")
         return ""
 
@@ -146,6 +155,8 @@ class Cdp:
             ws.close()
 
     def open(self, url: str) -> str:
+        if not self.google and google_rules.session_url(url):
+            return ""
         t = self._http("/json/new?" + urllib.parse.quote(url, safe=":/?&=%"), "PUT")
         return str(t.get("id") or "")
 

@@ -119,7 +119,7 @@ def signed_hosts(home: Path, profile: str = "") -> set[str]:
 
     now_us = int(time.time() * 1_000_000) + cookies.EPOCH_DELTA_US
     out: set[str] = set()
-    for _, db in cookies.stores(home, profile):
+    for _, db in cookies.stores(home, profile or signin.scope(home)):
         got: set[str] = set()
         try:
             con = _state.connect(db, immutable=True, timeout_s=5)

@@ -105,6 +105,13 @@ def read(c: Any) -> None:
             if signed and get is None
             else base
         )
+        # a session is there but cannot be read now (your sign-in window has the
+        # profile, or your own Chrome is closed): public pages this time. Read as
+        # "signed out" it put the site in the sign-in queue (2027-01-02)
+        unread = bool(signed) and get is None and g is base
+        if unread:
+            signed = False
+            log(f"site {s['host']}: your session cannot be read now; public pages")
         if signed and account:
             with store.connect(paths, s["host"]) as con:
                 checked = store.get_meta(con, "account")
@@ -113,7 +120,13 @@ def read(c: Any) -> None:
                     paths, s, account, g, log, base if get is None else None
                 )
                 log(f"site {s['host']}: account check: {got}")
-        if signin_first:
+        if unread:
+            with store.connect(paths, s["host"]) as con:
+                old = (store.get_meta(con, "signin") or {}).get("state")
+            if signin_first and old == "needs":
+                out["waiting"].append(s["host"])
+                return None
+        elif signin_first:
             state = signin.gate(
                 paths, s, bool(signed), base, g, account, today.isoformat()
             )

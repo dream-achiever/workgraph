@@ -200,7 +200,7 @@ def test_auto_by_hand_picks_the_sites_the_job_picks(
     )
     monkeypatch.setattr(sclose, "start", lambda p: False)
     args = argparse.Namespace(auto="*", limit=30, allow_new=False, wait=1.0)
-    cfg = cfgmod.StudyConfig(site_account=ACC)
+    cfg = cfgmod.StudyConfig(site_account=ACC, site_google_auto=True)
     assert cli_site._auto_signin(args, paths, cfg) == 0
     assert tried == [[walled]]
 

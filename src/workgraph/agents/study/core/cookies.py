@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import re
 import sqlite3
 import subprocess
 import time
@@ -28,6 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from workgraph import state as _state
+from workgraph.agents.study.core import google as google_rules
 from workgraph.agents.study.core import signin
 
 Log = Callable[[str], None]
@@ -41,11 +41,23 @@ SAFE_STORAGE = {
 EPOCH_DELTA_US = 11_644_473_600 * 1_000_000  # 1601-01-01 to 1970-01-01
 
 
+STUDY = "study"  # workgraph's own Chrome, in a ``stores`` profile name
+
+
 def stores(home: Path, profile: str = "") -> list[tuple[str, Path]]:
     """``(browser, Cookies file)`` of every profile, or only ``profile``
-    (a folder name such as ``Default``, or the signed-in email)."""
+    (a folder name such as ``Default``, or the signed-in email). One exact
+    profile is ``<browser>:<folder>`` (``Chrome:Profile 3``), and
+    ``study:<folder>`` is one of workgraph's own study Chrome."""
     out = []
+    only, sep, folder_ = profile.partition(":")
+    if sep:
+        profile = folder_
+    if only == STUDY and sep:
+        return _study_stores(home, folder_)
     for browser, rel in signin.BROWSERS.items():
+        if sep and browser != only:
+            continue
         root = home / rel
         if not root.is_dir():
             continue
@@ -61,30 +73,27 @@ def stores(home: Path, profile: str = "") -> list[tuple[str, Path]]:
                     out.append((browser, f))
                     break
     if not profile:  # workgraph's own study profile (auto sign-in, ADR-0077 §39.1)
-        from workgraph.agents.context import HubPaths
-        from workgraph.agents.study.core import upcall
-
-        siteindex_store = upcall.module("workgraph.agents.study.siteindex.store")
-
-        study = siteindex_store.root(HubPaths(home)) / "browser" / "Default"
-        for f in (study / "Cookies", study / "Network" / "Cookies"):
-            if f.is_file():
-                out.append(("Chrome", f))
-                break
+        out += _study_stores(home, "Default")
     return out
 
 
-# Google keeps your session on google.com, youtube.com and your country's Google
-# (google.co.in), and every subdomain gets it (cloud.google.com).
-_GOOGLE = re.compile(
-    r"(?:^|\.)(?:google\.(?:com|(?:com?\.)?[a-z]{2})|youtube\.com)$", re.I
-)
+def _study_stores(home: Path, folder: str) -> list[tuple[str, Path]]:
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study.core import upcall
+
+    siteindex_store = upcall.module("workgraph.agents.study.siteindex.store")
+
+    study = siteindex_store.root(HubPaths(home)) / "browser" / folder
+    for f in (study / "Cookies", study / "Network" / "Cookies"):
+        if f.is_file():
+            return [("Chrome", f)]
+    return []
 
 
 def google_host(host: str) -> bool:
     """Does a request to ``host`` (or a cookie of that domain) carry your
     Google session? Sent by a script, Google may report a suspicious sign-in."""
-    return bool(_GOOGLE.search(host.split(":")[0].strip().lstrip(".")))
+    return google_rules.session_host(host)
 
 
 def applies(host_key: str, host: str) -> bool:
@@ -154,12 +163,19 @@ def for_host(
     profile: str = "",
     log: Log = lambda m: None,
     password: Callable[[str], str] | None = None,
+    google: bool = False,
 ) -> dict[str, str]:
     """The site's cookies from the profile that used them last and can be
     read; {} when you are not signed in to it in any browser (or the
     Keychain said no). A profile whose cookies this Keychain key cannot
     decrypt (workgraph's own study Chrome keeps its own key) is passed over
-    for the next newest one."""
+    for the next newest one.
+
+    A host that gets your Google session has no cookies to give unless the
+    caller says ``google=True`` (``core.google``, rule 3)."""
+    if google_rules.session_host(host) and not google:
+        log(f"sign-in: {host}: your Google session stays in your browser")
+        return {}
     now_us = int(time.time() * 1_000_000) + EPOCH_DELTA_US
     found_in: list[tuple[int, str, int, list[tuple[str, bytes, str, int]]]] = []
     for browser, db in stores(home, profile):

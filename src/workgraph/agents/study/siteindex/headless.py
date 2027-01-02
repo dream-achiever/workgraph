@@ -41,7 +41,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.core import google as google_rules
 from workgraph.agents.study.siteindex import autosignin as auto
+from workgraph.agents.study.siteindex import signin_window
 
 Log = Callable[[str], None]
 START_S = 15.0  # longest wait for the headless browser to answer
@@ -99,26 +101,10 @@ def binary(browser: str = "Google Chrome") -> Path | None:
 
 
 # The hidden browser holds your Google session. Google saw it as a second,
-# headless browser using that session (site pages embed Google's sign-in
-# frame, automatic sign-in opened its account chooser) and sent "suspicious
-# sign-in" alerts, so it never talks to Google's sign-in servers at all, nor
-# to any other host that gets your Google session: a reCAPTCHA or YouTube
-# frame in an article sent it there too. Fonts and scripts (googleapis.com,
-# gstatic.com) get no session and still load.
-# Cookies stay: a page that needs Google waits for your visible window.
-GOOGLE_SIGNIN = (
-    "accounts.google.com",
-    "accounts.youtube.com",
-    "oauthaccountmanager.googleapis.com",
-    "oauth2.googleapis.com",
-    "google.com",
-    "*.google.com",
-    "youtube.com",
-    "*.youtube.com",
-    # your country's Google (google.co.in) holds the session too; ai.google.dev
-    # and sre.google do not and still load
-    *(f"{sub}google.{tld}" for tld in ("??", "co.??", "com.??") for sub in ("", "*.")),
-)
+# headless browser using that session and sent "suspicious sign-in" alerts, so
+# it reaches no host that gets the session (``core.google``, rule 1). Cookies
+# stay: a page that needs Google waits for your own window.
+GOOGLE_SIGNIN = google_rules.BLOCKED
 
 
 def argv(exe: Path, user_data: Path, folder: str, port: int = auto.PORT) -> list[str]:
@@ -135,8 +121,7 @@ def argv(exe: Path, user_data: Path, folder: str, port: int = auto.PORT) -> list
         "--no-default-browser-check",
         "--disable-gpu",
         "--disable-sync",
-        "--host-resolver-rules="
-        + ",".join(f"MAP {h} ~NOTFOUND" for h in GOOGLE_SIGNIN),
+        *google_rules.browser_flags(),
         "about:blank",
     ]
 
@@ -387,6 +372,7 @@ class OnDemand:
         self.proc: Any = None
         self.started = False  # this run started the browser
         self._up: bool | None = None
+        self._told = False  # the log names your open sign-in window once
 
     def up(self) -> bool:
         """Is a study browser answering (started headless once if not)?"""
@@ -402,6 +388,14 @@ class OnDemand:
         if self._sign_in_window():
             self._up = True
             return True
+        if signin_window.visible(self.paths):  # asked again: it closes soon
+            if not self._told:
+                self.log(
+                    "site index: your sign-in window is open, so the hidden study "
+                    "browser waits; JavaScript pages are read as plain downloads"
+                )
+            self._told = True
+            return False
         if not self.yours():
             self.log(
                 f"site index: the hidden study browser waits for your own "

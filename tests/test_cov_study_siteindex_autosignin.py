@@ -590,9 +590,9 @@ def test_setup_opens_google_sign_in(
     monkeypatch.setattr(siteindex_headless, "close_headless", lambda *a, **k: False)
     seen: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        auto,
-        "launch",
-        lambda p, url, browser, profile: seen.append((url, profile)) or True,
+        auto.window,
+        "open_page",
+        lambda p, url, browser, folder, run: seen.append((url, folder)) or True,
     )
     paths = HubPaths(tmp_path)
     assert auto.setup(paths) is True
@@ -613,10 +613,11 @@ def test_open_for_signin_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     }
     assert auto.open_for_signin(paths, "http://x/", site_profile="", **kw) == ""
     _study(paths)
-    # the study Chrome runs: a new tab
+    monkeypatch.setattr(auto.window, "WAIT_S", 0.0)
     got = auto.open_for_signin(
-        paths, SITE["url"], site_profile="Study", drv=LiveCdp(), **kw
-    )
+        paths, SITE["url"], site_profile="Study", drv=LiveCdp(up=False),
+        run=lambda a: 0, **kw,
+    )  # fmt: skip
     assert got == "study"
     # not running, the launch fails
     got = auto.open_for_signin(

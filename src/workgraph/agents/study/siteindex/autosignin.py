@@ -20,11 +20,13 @@ Google is already signed in; the indexer reads that profile's cookies too.
    your account in Google's chooser, and finishes when the site's session
    cookie appears. The tab is then closed.
 
-With ``google=False`` (config ``site_google_auto`` off, the default, and always
-in the hidden browser) step 2 never clicks and never opens a Google page: a
-site whose session still works is ``signed``; any other keeps its sign-in tab
-open for you (``needs-you``). Automated clicks on Google's sign-in pages got
-"suspicious sign-in" alerts (2027-01-02).
+Step 2 is off unless you turn it on (``study site signin --google auto``,
+config ``site_google_auto``): automated clicks on Google's sign-in pages got
+"suspicious sign-in" alerts (2027-01-02). By default ``google=False``:
+``run_all`` only looks, in the hidden browser, whether each site's session
+still works (``signed``, else ``needs-you``), and ``open_for_signin`` opens
+the rest in an ordinary window that nobody drives (``signin_window``). The
+rules are in ``core.google``.
 
 It stops and leaves the tab to you on a password, code or challenge
 (``needs-you``) and, unless ``allow_new``, on Google's "share your name and
@@ -47,8 +49,10 @@ from typing import Any, Protocol
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.core import google as google_rules
 from workgraph.agents.study.core import signin as browsers
 from workgraph.agents.study.siteindex import signin as si
+from workgraph.agents.study.siteindex import signin_window as window
 from workgraph.agents.study.siteindex import store
 from workgraph.agents.study.siteindex.cdp import _WS as _WS
 from workgraph.agents.study.siteindex.cdp import PORT as PORT
@@ -72,8 +76,7 @@ PAID_URL = (
     r"/(?:checkout|billing|payment|pricing|subscribe|subscription|upgrade|plans?"
     r"|cart)\b"
 )
-GOOGLE = "accounts.google.com"
-_GOOGLE_SIGNED = re.compile(r"^(?:__Secure-[13]P)?SID$|^SAPISID$")
+GOOGLE = google_rules.SIGNIN
 
 # Click the site's Google button; else its sign-in link. Returns what it did.
 CLICK_SITE_JS = r"""(() => {
@@ -112,7 +115,14 @@ VERIFY = r"""((acc) => {
  const href = /\/(login|signin|sign_in|sign-in|enter)(\b|\?|$)/i;
  const login = [...document.querySelectorAll('a,button')].some(e => vis(e) &&
    (word.test(e.innerText || '') || href.test(e.getAttribute('href') || '')));
- return login ? 'out' : 'unknown';
+ if (login) return 'out';
+ // no sign-in control and your account menu: signed in (thita.ai, 2027-01-02)
+ const who = '((your|my|user) )?(profile|account|user) menu';
+ const menu = new RegExp('^\\s*((open|show|toggle) )?' + who + '\\s*$', 'i');
+ const mine = [...document.querySelectorAll('button,a,[role=button]')]
+   .some(e => vis(e) && (menu.test(e.getAttribute('aria-label') || '') ||
+     menu.test(e.innerText || '')));
+ return mine ? 'in' : 'unknown';
 })"""
 
 # On Google: pick the account, or say why we stop.
@@ -224,7 +234,7 @@ def _match(found: dict[str, tuple[str, str]], spec: str, account: str) -> str:
 
 def profile_dir(paths: HubPaths) -> Path:
     """workgraph's own study browser profile (a Chrome ``--user-data-dir``)."""
-    return store.root(paths) / "browser"
+    return window.profile_dir(paths)
 
 
 def live_cookies(
@@ -287,7 +297,7 @@ def ensure_running(
     paths: HubPaths,
     browser: str = "Google Chrome",
     site_profile: str = "",
-    run: Callable[[list[str]], int] = si._run,
+    run: Callable[[list[str]], int] | None = None,
     drv: Cdp | None = None,
 ) -> bool:
     """Start the study Chrome hidden in the background (``open -g -j``) when
@@ -341,12 +351,15 @@ def launch(
     url: str,
     browser: str = "Google Chrome",
     port: int = PORT,
-    run: Callable[[list[str]], int] = si._run,
+    run: Callable[[list[str]], int] | None = None,
     profile: str = "Default",
     hidden: bool = False,
+    google: bool = False,
 ) -> bool:
     """Start (or reuse) the study Chrome with CDP on localhost, at ``url``,
-    straight into ``profile`` (no "Who's using Chrome?" picker)."""
+    straight into ``profile`` (no "Who's using Chrome?" picker). A driven
+    browser: it reaches Google only with ``google`` (``core.google``). The
+    window you sign in to is ``signin_window.open_page``."""
     d = profile_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
     argv = [
@@ -361,18 +374,18 @@ def launch(
         f"--profile-directory={profile or 'Default'}",
         "--no-first-run",
         "--no-default-browser-check",
+        *google_rules.browser_flags(google),
         url,
     ]
-    return run(argv) == 0
+    return (run or si._run)(argv) == 0
 
 
 def google_ready(drv: Driver) -> bool:
     """Is the study profile signed in to Google?"""
     tab = drv.open("https://accounts.google.com/")
     try:
-        return any(
-            _GOOGLE_SIGNED.match(n)
-            for n in drv.cookie_names(tab, "https://accounts.google.com/")
+        return google_rules.signed_in(
+            drv.cookie_names(tab, "https://accounts.google.com/")
         )
     finally:
         drv.close(tab)
@@ -448,37 +461,25 @@ def _sent_away(drv: Driver, tab: str, url: str) -> bool:
 CHECK_S = 12.0  # a site's page shows within this whether you are signed in
 
 
-def _open_tab(drv: Driver, url: str) -> str:
-    """The tab already open on ``url``'s site, or ''. Each `signin --auto` left
-    one more tab on a site you had not signed in to yet (2027-01-02)."""
-    want = (urllib.parse.urlparse(url).hostname or "").removeprefix("www.")
-    for tab, now in drv.pages():
-        host = (urllib.parse.urlparse(now).hostname or "").removeprefix("www.")
-        if host and host == want:
-            return tab
-    return ""
-
-
 def _session_works(
     drv: Driver,
     tab: str,
     verify: str,
     wait_s: float,
     sleep: Callable[[float], None],
-    keep: bool = False,
 ) -> str:
-    """``signed`` when the open page shows you signed in (twice in a row), else
-    ``needs-you``. Only looks: no click, no Google page. ``keep``: the tab was
-    open before, so it stays."""
+    """``signed`` when the page shows you signed in (twice in a row), else
+    ``needs-you``. Only looks: no click, no Google page; the tab is closed."""
     ins = 0
-    for _ in range(max(2, int(min(wait_s, CHECK_S) // 2))):
-        sleep(2.0)
-        ins = ins + 1 if drv.run_js(tab, verify) == "in" else 0
-        if ins >= 2:
-            if not keep:
-                drv.close(tab)
-            return "signed"
-    return "needs-you"
+    try:
+        for _ in range(max(2, int(min(wait_s, CHECK_S) // 2))):
+            sleep(2.0)
+            ins = ins + 1 if drv.run_js(tab, verify) == "in" else 0
+            if ins >= 2:
+                return "signed"
+        return "needs-you"
+    finally:
+        drv.close(tab)
 
 
 def sign_in(
@@ -494,18 +495,17 @@ def sign_in(
     google: bool = True,
 ) -> str:
     """Sign in to one site in the study profile; one of ``RESULTS``.
-    ``google=False``: only check the session, leave the page to you."""
+    ``google=False``: only check the session (``_session_works``)."""
     start = start_page(site, raw_home, login or {})
     if not start.startswith("https://"):
         return "no-tab"
-    mine = "" if google else _open_tab(drv, start)
-    tab = mine or drv.open(start)
+    tab = drv.open(start)
     if not tab:
         return "no-tab"
     pick = f"({PICK_ACCOUNT})({json.dumps(account.lower())},{json.dumps(allow_new)})"
     verify = f"({VERIFY})({json.dumps(account.lower())})"
     if not google:
-        return _session_works(drv, tab, verify, wait_s, sleep, bool(mine))
+        return _session_works(drv, tab, verify, wait_s, sleep)
     clicks = ins = 0
     result = "timeout"
     since = time.monotonic()
@@ -584,9 +584,12 @@ def run_all(
     google: bool = True,
 ) -> dict[str, Any]:
     """Sign in to each site in turn. ``{"blocked": why}`` when it cannot start.
-    ``google=False``: never touch Google's sign-in (see ``sign_in``)."""
+    ``google=False``: only look, never touch Google's sign-in (``sign_in``);
+    ``drv`` is then the hidden browser (``signin_job.check_sessions``)."""
     if not account:
         return {"blocked": "no site account: `study site account <email>`"}
+    if not google and drv is None:
+        return {"blocked": "sessions are checked in the hidden browser only"}
     from workgraph.agents.study.siteindex import signin_close as sclose
 
     with sclose.busy(paths):  # a watcher left open must not close it under us
@@ -616,7 +619,7 @@ def _run_all(
     sleep: Callable[[float], None],
     google: bool,
 ) -> dict[str, Any]:
-    cdp = Cdp()
+    cdp = Cdp(google=google)
     driver: Driver = drv or cdp
     if drv is None:  # a background run's headless browser: you need a window
         from workgraph.agents.study.siteindex.headless import close_headless
@@ -626,13 +629,25 @@ def _run_all(
 
     def open_browser() -> bool:
         folder = study_profile(paths, site_profile) or "Default"
-        (start or (lambda: launch(paths, "about:blank", browser, profile=folder)))()
+        (
+            start
+            or (
+                lambda: launch(
+                    paths, "about:blank", browser, profile=folder, google=google
+                )
+            )
+        )()
         for _ in range(15):
             if alive is None or alive():
                 return True
             sleep(1.0)
         return False
 
+    if drv is None and window.visible(paths) and not cdp.alive():
+        return {
+            "blocked": "your sign-in window is open: finish there, or close it with "
+            "`workgraph agents study site signin --done`"
+        }
     if drv is None and not cdp.alive() and not open_browser():
         return {"blocked": f"could not start the study window of {browser}"}
     if google and not google_ready(driver):
@@ -681,7 +696,10 @@ def _run_all(
 
             with store.connect(paths, s["host"]) as con:
                 old = store.get_meta(con, "signin") or {}
-                store.set_meta(con, "signin", old | {"auto": clock.today().isoformat()})
+                old.pop("expired", None)  # or the sign-in queue keeps asking
+                day = clock.today().isoformat()
+                now = {"auto": day, "day": day, "state": "signed", "signed": True}
+                store.set_meta(con, "signin", old | now)
         log(f"site {s['host']}: auto sign-in: {got}")
     return out
 
@@ -689,13 +707,17 @@ def _run_all(
 def setup(
     paths: HubPaths, browser: str = "Google Chrome", site_profile: str = ""
 ) -> bool:
-    """Open Google sign-in in the study Chrome for you (once)."""
+    """Open Google sign-in in your sign-in window (once): an ordinary Chrome
+    that nobody drives."""
     from workgraph.agents.study.siteindex.headless import close_headless
 
     close_headless()  # the window you sign in to must be a visible one
-    folder = study_profile(paths, site_profile) or "Default"
-    return launch(
-        paths, "https://accounts.google.com/ServiceLogin", browser, profile=folder
+    return window.open_page(
+        paths,
+        "https://accounts.google.com/ServiceLogin",
+        browser=browser,
+        folder=study_profile(paths, site_profile) or "Default",
+        run=si._run,
     )
 
 
@@ -707,24 +729,24 @@ def open_for_signin(
     browser: str,
     site_profile: str,
     account: str,
-    run: Callable[[list[str]], int] = si._run,
+    run: Callable[[list[str]], int] | None = None,
     drv: Cdp | None = None,
 ) -> str:
-    """Open ``url`` for you to sign in (or sign in again): in the study Chrome
-    when ``site_profile`` is its profile (a new tab if it runs), else a new
-    window of your everyday profile named ``site_profile`` or signed in as
-    ``account``. Returns where: ``study``, ``everyday`` or ''."""
+    """Open ``url`` for you to sign in (or sign in again): in your sign-in
+    window (``signin_window``, no DevTools) when ``site_profile`` is a profile
+    of the study Chrome, else a new window of your everyday profile named
+    ``site_profile`` or signed in as ``account``. Returns where: ``study``,
+    ``everyday`` or ''."""
     if not url.startswith("https://"):
         return ""
     folder = study_profile(paths, site_profile)
     if folder:
-        cdp = drv or Cdp()
-        if drv is None:  # a headless one cannot show you the page
-            from workgraph.agents.study.siteindex.headless import close_headless
+        from workgraph.agents.study.siteindex.headless import close_headless
 
-            close_headless(cdp)
-        if cdp.alive() and cdp.open(url):
-            return "study"
-        return "study" if launch(paths, url, browser, run=run, profile=folder) else ""
+        close_headless(drv or Cdp())  # a hidden one cannot show you the page
+        ok = window.open_page(
+            paths, url, browser=browser, folder=folder, run=run or si._run
+        )
+        return "study" if ok else ""
     mine = profile_for(home, browser, site_profile, account)
     return "everyday" if si.open_site(url, browser, run, mine) else ""

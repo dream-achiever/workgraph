@@ -5,11 +5,11 @@ The sign-in queue (``siteindex_signin_queue``) used to wait for a command.
 With this on, each `study-sites` run (in quiet or office hours only the
 first part, in the hidden browser: you cannot sign in by hand then):
 
-- checks (``siteindex_autosignin.run_all``) whether your session still works on
-  up to ``AUTO_PER_RUN`` queued sites not
-  tried today. It clicks through Google's sign-in only with
-  ``site_google_auto`` on and in a study window you have open, never in the
-  hidden browser: Google sent suspicious sign-in alerts for that;
+- checks in the hidden browser (``check_sessions``) whether your session still
+  works on up to ``AUTO_PER_RUN`` queued sites not tried today. It clicks
+  through Google's sign-in only with ``site_google_auto`` on and in a study
+  window you have open, never in the hidden browser: Google sent suspicious
+  sign-in alerts for that;
 - opens the sign-in page of every queued site (then the sites `study site
   signin` lists, where signing in may unlock more) still not signed in (auto
   sign-in failed, the site is in ``site_noauto``, or auto sign-in cannot
@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import time
 import urllib.parse
 from collections.abc import Callable
@@ -44,6 +45,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.siteindex import signin_window as window
 from workgraph.agents.study.siteindex import store
 from workgraph.state import write_text_atomic
 
@@ -344,23 +346,29 @@ def _run_all_quietly(
     sites: list[dict[str, Any]],
     account: str,
     hidden: bool = False,
+    asked: bool = False,
     **kw: Any,
 ) -> dict[str, Any]:
     """Auto sign-in from the job without ever starting a visible window: in
     your open study window if there is one, else in the headless study browser,
     closed again at the end. While a visible study Chrome runs, macOS sends
     every launch of Chrome (Dock, Spotlight, links) to it, so a job that left
-    one open hid your own profiles."""
+    one open hid your own profiles. ``asked``: you typed the command, so the
+    hidden browser may run for a moment while your own Chrome is closed.
+    ``later``: your sign-in window has the profile, nothing was tried."""
     from workgraph.agents.study.siteindex import autosignin as auto
     from workgraph.agents.study.siteindex.headless import OnDemand
 
-    if not hidden and _window_open():
+    if not hidden and kw.get("google") and _window_open():
         return auto.run_all(paths, sites, account, **kw)
+    if window.visible(paths):
+        return {"blocked": "your sign-in window is open", "later": True}
     od = OnDemand(
         paths,
         kw.get("browser", "Google Chrome"),
         kw.get("site_profile", ""),
         kw.get("log", lambda m: None),
+        yours=(lambda: True) if asked else None,
     )
     kw["google"] = False  # never Google's sign-in from a hidden browser
     try:
@@ -369,6 +377,44 @@ def _run_all_quietly(
         return auto.run_all(paths, sites, account, drv=od.cdp, **kw)
     finally:
         od.close()
+
+
+def check_sessions(
+    paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
+) -> dict[str, Any]:
+    """`study site signin --auto`, first half: which of ``sites`` still have a
+    session that works. Looks only, in the hidden browser; nothing shows on
+    your screen and Google is never reached (``core.google``)."""
+    return _run_all_quietly(paths, sites, account, hidden=True, asked=True, **kw)
+
+
+def open_waiting(
+    paths: HubPaths,
+    cfg: Any,
+    sites: list[dict[str, Any]],
+    home_page: Callable[[str], str],
+    opener: Callable[..., str] | None = None,
+) -> dict[str, str]:
+    """`study site signin --auto`, second half: the sign-in page of each site
+    in a window nobody drives. Host -> ``study``, ``everyday``, ``open`` (it
+    waits in your window already) or '' (could not open)."""
+    from workgraph.agents.study.siteindex import autosignin as auto
+
+    out: dict[str, str] = {}
+    for s in sites:
+        if _has_tab(s["host"], window.open_hosts(paths)):
+            out[s["host"]] = "open"
+            continue
+        site = s | {"url": re.sub(r"^http://", "https://", s["url"])}
+        out[s["host"]] = (opener or auto.open_for_signin)(
+            paths,
+            auto.start_page(site, home_page(s["url"]), cfg.site_login or {}),
+            home=Path.home(),
+            browser=cfg.site_browser,
+            site_profile=cfg.site_profile,
+            account=cfg.site_account,
+        )
+    return out
 
 
 def _has_tab(host: str, tabs: set[str]) -> bool:
@@ -490,7 +536,7 @@ def step(
         if got.get("blocked"):
             log(f"site sign-in: automatic sign-in cannot start: {got['blocked']}")
             out["blocked"] = got["blocked"]
-        for s in want:
+        for s in want if not got.get("later") else ():
             state.setdefault(s["host"], {})["auto"] = day
         out["auto"] = dict(got.get("sites") or {})
         record_auto(state, out["auto"])
@@ -503,10 +549,10 @@ def step(
             state.setdefault(h, {})["signed"] = day
     done = {h for h, r in out["auto"].items() if r in ("signed", "paid")}
     done |= {h for h, v in state.items() if v.get("signed") == day}
-    open_now = tabs()
+    open_now = tabs() | window.open_hosts(paths)
     opened_today = sum(1 for v in state.values() if v.get("opened") == day)
     why_not = start_window(paths, cfg, when)
-    if away or (not window_open() and why_not):
+    if away or (why_not and not window_open() and not window.visible(paths)):
         # start a visible study Chrome only when you allowed it for now: while
         # it runs, every launch of Chrome goes to it and your own profiles stay
         # hidden (it closes itself once you are signed in)

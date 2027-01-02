@@ -39,7 +39,7 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
 
         print(
             "closed workgraph's study browser"
-            if sclose.quit_now()
+            if sclose.quit_now(paths=paths)
             else "workgraph's study browser is not open"
         )
         return 0
@@ -346,19 +346,19 @@ def _auto_signin(
             report.exception("study-sites", "read a home page for sign-in")
             return ""
 
+    how: dict[str, Any] = {
+        "browser": cfg.site_browser,
+        "wait_s": args.wait,
+        "site_profile": cfg.site_profile,
+        "noauto": cfg.site_noauto,
+        "login": cfg.site_login,
+        "log": print,
+        "fetch_home": home_page,
+    }
+    if not cfg.site_google_auto:
+        return _look_then_open(paths, cfg, sites, how)
     out = auto.run_all(
-        paths,
-        sites,
-        cfg.site_account,
-        browser=cfg.site_browser,
-        allow_new=args.allow_new,
-        wait_s=args.wait,
-        site_profile=cfg.site_profile,
-        noauto=cfg.site_noauto,
-        login=cfg.site_login,
-        log=print,
-        fetch_home=home_page,
-        google=cfg.site_google_auto,
+        paths, sites, cfg.site_account, allow_new=args.allow_new, google=True, **how
     )
     from workgraph.agents.study.siteindex import signin_close as sclose
 
@@ -376,11 +376,7 @@ def _auto_signin(
     ok = [h for h, r in got.items() if r == "signed"]
     print(f"signed in to {len(ok)} of {len(got)} sites (study browser profile)")
     hints = {
-        "needs-you": (
-            "Google asks for a password or code: sign in once yourself"
-            if cfg.site_google_auto
-            else "its page is open in the study browser: sign in there"
-        ),
+        "needs-you": "Google asks for a password or code: sign in once yourself",
         "new-account": "no account yet: rerun with --allow-new, or --public HOST",
         "paid": "asks to subscribe, start a trial or pay: workgraph never does; "
         "indexed from public pages (--public HOST)",
@@ -395,6 +391,51 @@ def _auto_signin(
     paid = [h for h, r in got.items() if r == "paid"]
     if paid:  # never asked again: public pages only (`--undo HOST` reverts)
         si.choose_many(paths, paid, "public")
+    if ok:
+        print("next index run reads these signed in: `study site index`")
+    return 0
+
+
+def _look_then_open(
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    sites: list[dict[str, Any]],
+    how: dict[str, Any],
+) -> int:
+    """``--auto`` as it is by default: a hidden browser that cannot reach
+    Google looks which sessions still work; the other sites open in an
+    ordinary window where you click. No program touches Google's sign-in."""
+    from workgraph.agents.study.siteindex import signin_close as sclose
+    from workgraph.agents.study.siteindex import signin_job as sjob
+
+    if not cfg.site_account:
+        print(
+            "auto sign-in cannot start: no site account: `study site account <email>`"
+        )
+        return 2
+    out = sjob.check_sessions(paths, sites, cfg.site_account, **how)
+    if out.get("blocked"):
+        print(f"sessions not checked ({out['blocked']})")
+    got = dict(out.get("sites") or {})
+    ok = [h for h, r in got.items() if r == "signed"]
+    rest = [s for s in sites if s["host"] not in ok]
+    where = sjob.open_waiting(paths, cfg, rest, how["fetch_home"])
+    # "needs-you" = its page is open for you now; the job's back-off reads it
+    got |= {h: "needs-you" for h, w in where.items() if w}
+    sjob.remember(paths, got, clock.today())
+    print(f"signed in to {len(ok)} of {len(sites)} sites")
+    notes = {
+        "study": "its page is open in workgraph's sign-in window: sign in there",
+        "everyday": "its page is open in your own Chrome: sign in there",
+        "open": "waits in the sign-in window that is open already "
+        "(closed its tab? `study site signin --open 1`)",
+        "": "could not open its page: `study site signin --open 1`",
+    }
+    for h, w in where.items():
+        print(f"  {h:30} {notes.get(w, w)}")
+    if {"study", "open"} & set(where.values()):
+        sclose.start(paths)
+        print("an ordinary Chrome window: nothing automated runs in it. " + _CLOSES)
     if ok:
         print("next index run reads these signed in: `study site index`")
     return 0

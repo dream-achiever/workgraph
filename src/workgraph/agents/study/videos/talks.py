@@ -183,7 +183,7 @@ def default_tools(paths: HubPaths) -> Tools:
 
         if not cfgmod.load(paths).site_google_auto:
             return {}  # your Google session stays in your browser
-        return cookies.for_host(paths.home, "youtube.com")
+        return cookies.for_host(paths.home, "youtube.com", google=True)
 
     return Tools(closed=closed, cookies=youtube_cookies)
 

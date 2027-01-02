@@ -554,6 +554,7 @@ def for_run(
     the run's on-demand browser (``siteindex_headless.OnDemand.up``)."""
     if not getattr(cfg, "site_render", True):
         return None
+    from workgraph.agents.study.siteindex import signin_window
     from workgraph.agents.study.siteindex.headless import is_headless
 
     cdp = auto.Cdp(auto.PORT)
@@ -564,7 +565,9 @@ def for_run(
         extra=list(getattr(cfg, "site_render_hosts", []) or []),
         log=log,
         start=start,
-        yours=lambda: cdp.alive() and not is_headless(cdp),
+        yours=lambda: (
+            bool(signin_window.visible(paths)) or (cdp.alive() and not is_headless(cdp))
+        ),
     )
 
 

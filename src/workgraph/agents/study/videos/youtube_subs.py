@@ -107,7 +107,8 @@ def parse(html: str) -> dict[str, Any]:
 
 
 def _cookies(home: Path, profile: str = "") -> dict[str, str]:
-    got = cookies.for_host(home, "youtube.com", profile)
+    # a command you typed, or `talks_unsubscribe` you turned on (rule 3)
+    got = cookies.for_host(home, "youtube.com", profile, google=True)
     if not got.get("SAPISID") and not got.get("__Secure-3PAPISID"):
         raise NotSignedIn(
             "not signed in to YouTube in a browser (sign in, then try again)"

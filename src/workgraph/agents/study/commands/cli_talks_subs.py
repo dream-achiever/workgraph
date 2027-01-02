@@ -38,7 +38,8 @@ def scheduled(
         judge,
         _home(paths),
         log=log,
-        unsubscribe=cfg.talks_unsubscribe,
+        # a job sends your Google session only after `--google auto` (core.google)
+        unsubscribe=cfg.talks_unsubscribe and cfg.site_google_auto,
         strict=cfg.talks_strict,
     )
     return out

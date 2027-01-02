@@ -80,7 +80,20 @@ def test_without_google_nothing_is_clicked_and_google_never_opens(
     assert out["sites"] == {SITE["host"]: want}
     assert not [u for u in drv.urls if "google" in u]
     assert autosignin.CLICK_SITE not in drv.js
-    assert bool(drv.closed) == (want == "signed")  # else the tab stays for you
+    assert drv.closed  # your page opens in your own window, not in this one
+
+
+def test_a_session_seen_working_leaves_the_sign_in_queue(tmp_path: Path) -> None:
+    """thita.ai: signed in, yet the queue said "session expired" for a month."""
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, SITE["host"]) as con:
+        store.set_meta(con, "signin", {"state": "public", "expired": "2026-12-01"})
+    autosignin.run_all(
+        paths, [SITE], ME, drv=Site("in"), sleep=lambda s: None, google=False
+    )
+    with store.connect(paths, SITE["host"]) as con:
+        got = store.get_meta(con, "signin")
+    assert got["state"] == "signed" and "expired" not in got
 
 
 def test_hidden_browser_cannot_reach_google_sign_in() -> None:
@@ -90,17 +103,6 @@ def test_hidden_browser_cannot_reach_google_sign_in() -> None:
     for host in ("google.com", "*.google.com", "*.youtube.com"):  # reCAPTCHA, videos
         assert f"MAP {host} ~NOTFOUND" in rule
     assert "gstatic" not in rule and "*.googleapis.com" not in rule  # fonts load
-
-
-def test_signin_again_reuses_the_tab_it_left_for_you(tmp_path: Path) -> None:
-    drv = Site("out")
-    for state, want in (("out", "needs-you"), ("out", "needs-you"), ("in", "signed")):
-        drv.state = state
-        out = autosignin.run_all(
-            HubPaths(tmp_path), [SITE], ME, drv=drv, sleep=lambda s: None, google=False
-        )
-        assert out["sites"] == {SITE["host"]: want}
-    assert len(drv.urls) == 1 and not drv.closed
 
 
 @pytest.mark.parametrize("allowed", [False, True])

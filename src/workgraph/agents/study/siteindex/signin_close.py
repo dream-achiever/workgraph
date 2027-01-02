@@ -6,11 +6,14 @@ macOS sends every launch of "Google Chrome" (Dock, Spotlight, links) to it,
 so clicking Chrome kept opening the study profile instead of your own. And
 on macOS closing its last window does not quit it.
 
-So whenever workgraph opens a sign-in page in a visible study Chrome it
-starts one small background watcher (``start``) that closes that Chrome
-properly (``Browser.close``: Chrome saves the cookies and quits) when
+So whenever workgraph opens a sign-in page in your sign-in window it starts
+one small background watcher (``start``) that closes that Chrome properly
+(Chrome saves the cookies and quits). That window has no DevTools port
+(``signin_window``), so the watcher (``watch_window``) reads cookie names
+from disk and asks macOS whether a window is left; ``watch`` is the same for
+the driven window of ``--google auto``. It closes when
 
-- every site tab it shows is signed in (a new session cookie appeared since
+- every site opened in it is signed in (a new session cookie appeared since
   the watcher first saw the site; Google: its sign-in cookies), or
 - no web page is left (you closed the sign-in tabs or the window),
 
@@ -23,7 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-import re
+import re  # noqa: F401 (a public name of the old siteindex_signin_close path)
 import subprocess
 import sys
 import time
@@ -34,6 +37,8 @@ from typing import Any
 
 from workgraph import clock as _clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.core import google as google_rules
+from workgraph.agents.study.siteindex import signin_window as window
 from workgraph.agents.study.siteindex import store
 from workgraph.state import write_text_atomic
 
@@ -42,7 +47,6 @@ POLL_S = 5.0
 GRACE_S = 20.0  # done must hold this long (redirects finish, cookies settle)
 PID = "signin-close.pid"
 BUSY = "signin-auto.pid"  # an automatic sign-in drives the study Chrome now
-_GOOGLE = re.compile(r"(?:^|\.)google\.com$")
 
 
 def pid_path(paths: HubPaths) -> Path:
@@ -100,16 +104,16 @@ def signed(host: str, names: set[str], before: set[str]) -> bool:
     """Has ``host`` signed you in? Google: its sign-in cookies; any other site:
     a session cookie that was not there when the watcher first saw it (a site
     sets some session cookies before you sign in, so those do not count)."""
-    from workgraph.agents.study.siteindex.autosignin import _GOOGLE_SIGNED
-
-    if _GOOGLE.search(host):
-        return any(_GOOGLE_SIGNED.match(n) for n in names)
+    if google_rules.session_host(host):
+        return google_rules.signed_in(names)
     return bool(_session(names) - _session(before))
 
 
-def quit_now(drv: Any = None) -> bool:
+def quit_now(drv: Any = None, paths: HubPaths | None = None) -> bool:
     """Close the visible study Chrome now, whatever tabs it has. False when
     none runs (or only a headless one, which an index run closes itself)."""
+    if paths is not None and window.close(paths):
+        return True
     from workgraph.agents.study.siteindex import autosignin as auto
     from workgraph.agents.study.siteindex.headless import is_headless
 
@@ -196,6 +200,67 @@ def watch(
         sleep(poll_s)
 
 
+def watch_window(
+    paths: HubPaths,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    cap_s: float = CAP_S,
+    poll_s: float = POLL_S,
+    grace_s: float = GRACE_S,
+    log: Callable[[str], None] = lambda m: None,
+) -> str:
+    """:func:`watch` for your sign-in window, which has no DevTools port:
+    ``signed``, ``no-tabs`` (no window left), ``timeout`` or ``gone``. The
+    cap counts from the last page opened for you."""
+    start = clock()
+    asked: set[str] = set()
+    before: dict[str, set[str]] = {}  # names each site had before you signed in
+    done_since: float | None = None
+    away_since: float | None = None
+    while True:
+        pid = window.visible(paths)
+        now = clock()
+        if not pid:
+            away_since = now if away_since is None else away_since
+            if now - away_since >= grace_s:
+                window.forget(paths)
+                return "gone"
+            sleep(poll_s)
+            continue
+        away_since = None
+        pages = window.opened(paths)
+        if set(pages) - asked:
+            asked, start = asked | set(pages), now
+        waiting = []
+        for h, old in pages.items():
+            names = window.cookie_names(paths, h)
+            if names is None:  # Chrome is writing them: look again
+                waiting.append(h)
+                continue
+            # an expired session's cookie (thita.ai) that the site cleared
+            # counts as new when it comes back
+            before[h] = before.get(h, old) & names
+            if not signed(h, names, before[h]):
+                waiting.append(h)
+        why = "signed" if pages and not waiting else ""
+        if window.windows(pid) == 0:
+            why = "no-tabs"
+        if not why:
+            done_since = None
+        elif done_since is None:
+            done_since = now
+        elif now - done_since >= grace_s:
+            log(f"sign-in done ({why}): closing the study browser")
+            window.close(paths)
+            return why
+        if now - start >= cap_s:
+            log("sign-in not finished in time: closing the study browser")
+            window.close(paths)
+            return "timeout"
+        sleep(poll_s)
+
+
 def _running(paths: HubPaths) -> bool:
     """Is another process watching (``start`` notes our own pid for us)?"""
     try:
@@ -217,7 +282,13 @@ def serve(paths: HubPaths, log: Callable[[str], None] = print) -> str:
     p.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(p, f"{os.getpid()}\n")
     try:
-        return watch(log=log, busy=lambda: driving(paths))
+        if window.opened(paths):
+            return watch_window(paths, log=log)
+        from workgraph.agents.study import config as cfgmod
+        from workgraph.agents.study.siteindex import autosignin as auto
+
+        drv = auto.Cdp(google=cfgmod.load(paths).site_google_auto)
+        return watch(drv, log=log, busy=lambda: driving(paths))
     finally:
         with contextlib.suppress(OSError):
             p.unlink()

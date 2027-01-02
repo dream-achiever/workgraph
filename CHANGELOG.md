@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.11] - 2027-01-02
+
+- fix(siteindex): keep Google sign-in out of driven browsers, index from one browser profile and make site status fast
+
 ## [0.193.10] - 2027-01-02
 
 - fix(siteindex): stop counting guesses, tag lists and bot checks as failed pages
