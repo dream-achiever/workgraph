@@ -17,12 +17,15 @@ from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import feeds
 from workgraph.agents.study.browser import bookmarks_readers
 from workgraph.agents.study.core import cookies
+from workgraph.agents.study.learnsites import sites
 from workgraph.agents.study.siteindex import (
     autosignin,
     crawl,
     headless,
+    invariants,
     pageaudit,
     query,
+    render,
     repair,
     seed,
     signin,
@@ -35,6 +38,7 @@ from workgraph.agents.study.videos import talks, talks_review
 ME = "learner@example.com"
 SITE = {"host": "learn.example.org", "url": "https://learn.example.org/"}
 TODAY = dt.date(2027, 1, 2)
+REAL_LIVE = autosignin.live_cookies  # conftest replaces it per test, after import
 
 
 class Site:
@@ -310,3 +314,117 @@ def test_status_reads_many_sites_in_the_same_order(tmp_path: Path) -> None:
         with store.connect(paths, h):
             pass
     assert [r["host"] for r in query.status(paths)] == store.hosts(paths)
+
+
+# ---------------------------------- your Google session stays in your browser
+@pytest.mark.parametrize(
+    ("host", "google"),
+    [
+        ("cloud.google.com", True),
+        (".google.com", True),
+        ("www.google.co.in", True),
+        ("google.de", True),
+        ("google.com.au", True),
+        ("m.youtube.com:443", True),
+        ("sre.google", False),
+        ("ai.google.dev", False),
+        ("google.github.io", False),
+        ("notgoogle.com", False),
+    ],
+)
+def test_hosts_that_get_your_google_session(host: str, google: bool) -> None:
+    assert cookies.google_host(host) == google
+
+
+class Jar(autosignin.Cdp):
+    """A running study browser that hands out the cookies it holds."""
+
+    def alive(self) -> bool:
+        return True
+
+    def browser_call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        domains = (".google.com", "cloud.google.com", "learn.example.org")
+        return {"cookies": [{"domain": d, "name": "SID", "value": d} for d in domains]}
+
+
+def test_study_browser_never_hands_out_the_google_session() -> None:
+    assert REAL_LIVE("cloud.google.com", Jar()) == {}
+    mine = REAL_LIVE("learn.example.org", Jar())
+    assert mine == {"SID": "learn.example.org"}
+
+
+@pytest.mark.parametrize(
+    ("host", "sent"), [("developers.google.com", False), ("learn.example.org", True)]
+)
+def test_signed_reading_sends_no_cookie_to_google(host: str, sent: bool) -> None:
+    got: list[dict[str, str]] = []
+
+    def base(url: str, headers: dict[str, str] | None = None) -> bytes:
+        got.append(headers or {})
+        return b""
+
+    site = {"url": f"https://{host}/"}
+    sites.signed_fetch(
+        site, lambda m: None, read=lambda *a: {"session": "x"}, base=base
+    )(site["url"])
+    assert bool(got[0]) == sent
+
+
+def test_hidden_browser_cannot_reach_your_countrys_google() -> None:
+    args = headless.argv(Path("/x/Chrome"), Path("/p"), "Default")
+    rule = next(a for a in args if a.startswith("--host-resolver-rules="))
+    for host in ("google.??", "*.google.co.??", "*.google.com.??"):
+        assert f"MAP {host} ~NOTFOUND" in rule
+
+
+def test_no_page_is_read_in_the_window_you_sign_in_with(tmp_path: Path) -> None:
+    visible = [True]
+    asked: list[str] = []
+
+    class Tab(Jar):
+        def browser_call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+            asked.append(method)
+            return {}
+
+    r = render.Renderer(HubPaths(tmp_path), drv=Tab(), yours=lambda: visible[0])
+    assert not r.ready()
+    with pytest.raises(OSError, match="sign-in window"):
+        r.render("https://learn.example.org/a")
+    assert asked == []
+    visible[0] = False  # closed: the same run reads JavaScript pages again
+    assert r.ready()
+
+
+def test_a_run_starts_its_own_browser_once_your_window_closed(tmp_path: Path) -> None:
+    up = [True]
+    started: list[int] = []
+
+    class Port(Jar):
+        def alive(self) -> bool:
+            return up[0]
+
+    def launch() -> Any:
+        started.append(1)
+        up[0] = True
+        return SimpleNamespace()
+
+    on = headless.OnDemand(
+        HubPaths(tmp_path), drv=Port(), launch=launch, yours=lambda: True
+    )
+    assert on.up() and not started
+    up[0] = False
+    assert on.up() and started == [1]
+
+
+def test_a_result_found_broken_by_older_rules_is_checked_again(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    for h in ("bad.example.org", "good.example.org"):
+        with store.connect(paths, h):
+            pass
+    later = (dt.datetime.now() + dt.timedelta(hours=1)).isoformat()
+    row = {"ver": "v", "at": later, "I1": 0, "I2": 0, "I3": 0, "I4": 0}
+    hosts = {"bad.example.org": row | {"I4": 1}, "good.example.org": row}
+    data = {"ver": "v", "hosts": hosts}
+    assert invariants.out_of_date(paths, data) == ["bad.example.org"]
+    hosts["bad.example.org"]["by"] = invariants.__version__
+    assert invariants.out_of_date(paths, data) == []

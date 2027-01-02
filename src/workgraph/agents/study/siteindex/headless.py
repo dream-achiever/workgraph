@@ -115,6 +115,9 @@ GOOGLE_SIGNIN = (
     "*.google.com",
     "youtube.com",
     "*.youtube.com",
+    # your country's Google (google.co.in) holds the session too; ai.google.dev
+    # and sre.google do not and still load
+    *(f"{sub}google.{tld}" for tld in ("??", "co.??", "com.??") for sub in ("", "*.")),
 )
 
 
@@ -389,6 +392,8 @@ class OnDemand:
         """Is a study browser answering (started headless once if not)?"""
         if self._up and self.started and self._ended():
             self._forget()  # a sign-in closed ours to open its window
+        if self._up and not self.started and not self.cdp.alive():
+            self._up = None  # your sign-in window closed: start our own
         if self._up is not None:
             return self._up
         if self.cdp.alive():  # yours (a sign-in), or another run's: reuse it

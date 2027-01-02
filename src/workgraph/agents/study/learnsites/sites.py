@@ -397,6 +397,8 @@ def signed_fetch(
     if origin.scheme != "https":
         log(f"sites: {host}: sign-in cookies are only sent over https; skipped")
         return base
+    if cookies.google_host(host):  # public pages only: never your Google session
+        return base
     jar = (read or cookies.for_host)(
         Path.home(), host, site.get("browser_profile", ""), log
     )

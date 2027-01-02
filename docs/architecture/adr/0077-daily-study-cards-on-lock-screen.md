@@ -1051,6 +1051,11 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   with `site_google_auto` off no background job sends Google cookies from a script. YouTube subscriptions stay as last
   read until `study talks subscriptions --refresh`; a talk behind YouTube's bot check and a private Google Doc are not
   read. `signin --auto` also goes on in the tab it left open instead of opening one more.
+  Three more the same afternoon: the cookies read from the study browser for a site never include Google's own
+  (`cookies.google_host`: `cloud.google.com` would have got the `.google.com` session); the hidden browser does not
+  reach your country's Google (`google.co.in`) either; and no page is read in the visible window you sign in with,
+  where nothing blocks Google. While that window is open (30 minutes at most) JavaScript pages are read as plain
+  downloads.
 - **Empty topics pull the sites that list them (§39.10, 2026-11-30)**: after §39.9 the developer's real gaps
   were 7 topics (high-scale: billion requests, load shedding, CRDTs, thundering herd, fan-out on write, write
   amplification; fde: rapid prototyping), yet every one was already *listed, unread* in the inventory of a

@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from workgraph import clock
+from workgraph import __version__, clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex import lifecycle, metrics, store
 
@@ -46,6 +46,7 @@ WORDS = {
     "I4": "bad-goal-page",
     "I5": "totals-differ",
 }
+PER_SITE = ("I1", "I2", "I3", "I4")  # I5 compares totals, not one site
 TOTAL_KEYS = ("sites", "indexed", "known", "handled", "waiting", "waiting_reread")
 
 
@@ -257,8 +258,10 @@ def out_of_date(paths: HubPaths, data: dict[str, Any]) -> list[str]:
     return [
         h
         for h in store.hosts(paths)
-        if (got := saved.get(h)) is None
-        or got.get("ver") != ver
+        if (got := saved.get(h)) is None or got.get("ver") != ver
+        # found broken by older rules: a fixed rule clears it in the next run
+        # (I4 named a lesson on HTTP 404 for hours after its fix, 2027-01-02)
+        or (got.get("by") != __version__ and any(got.get(k) for k in PER_SITE))
         or _written(paths, h) >= _stamp(got.get("at"))
     ]
 
@@ -334,7 +337,7 @@ def run(
         except sqlite3.Error as exc:
             failed.append(f"{h} ({type(exc).__name__})")
             return
-        sites[h] = checked[h] = {**got, "at": at, "ver": ver}
+        sites[h] = checked[h] = {**got, "at": at, "ver": ver, "by": __version__}
 
     for h in want:
         check(h)
@@ -415,7 +418,7 @@ def broken(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for h, got in sorted((data.get("hosts") or {}).items()):
         if h in stale or got.get("ver", data.get("ver")) != data.get("ver"):
             continue
-        for k in ("I1", "I2", "I3", "I4"):
+        for k in PER_SITE:
             n = int(got.get(k) or 0)
             if not n:
                 continue

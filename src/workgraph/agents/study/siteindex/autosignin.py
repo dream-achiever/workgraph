@@ -234,9 +234,11 @@ def live_cookies(
     hands them to its own DevTools client on this Mac. Used when its cookie
     file cannot be decrypted (Chrome protects that profile's key); {} when it
     is not running and ``start`` (start it headless, ``siteindex_headless``)
-    is not given or fails."""
+    is not given or fails. Never Google's own cookies (``google_host``)."""
     from workgraph.agents.study.core import cookies
 
+    if cookies.google_host(host):
+        return {}
     cdp = drv or Cdp()
     if not cdp.alive() and not (start is not None and start() and cdp.alive()):
         return {}
@@ -250,7 +252,9 @@ def live_cookies(
     out: dict[str, str] = {}
     for c in got.get("cookies") or []:
         exp = float(c.get("expires") or -1)
-        if not cookies.applies(str(c.get("domain") or ""), host.lower()):
+        domain = str(c.get("domain") or "")
+        # cloud.google.com would get the session of .google.com (2027-01-02)
+        if cookies.google_host(domain) or not cookies.applies(domain, host.lower()):
             continue
         if exp > 0 and exp < now:
             continue

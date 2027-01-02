@@ -300,6 +300,7 @@ class Renderer:
     counts: dict[str, dict[str, int]]
     _learned: dict[str, bool]
     lock: Any = contextlib.nullcontext()
+    yours: Callable[[], bool] | None = None
     outside: Callable[[Callable[..., Any]], Callable[..., Any]] = staticmethod(
         lambda f: f
     )
@@ -315,8 +316,10 @@ class Renderer:
         start: Callable[[], bool] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        yours: Callable[[], bool] | None = None,
     ) -> None:
         self.paths = paths
+        self.yours = yours  # is the browser a window you sign in with?
         self.browser = browser
         self.site_profile = site_profile
         self.extra = tuple(extra)
@@ -359,7 +362,7 @@ class Renderer:
             return self._ready_now()
 
     def _ready_now(self) -> bool:
-        if self._ready is False:
+        if self._ready is False or self._in_your_window():
             return False
         if self._ready and (self.start is None or self.cdp.alive()):
             return True
@@ -384,6 +387,12 @@ class Renderer:
         self._ready = ok
         return ok
 
+    def _in_your_window(self) -> bool:
+        """Is the running browser your visible sign-in window? No page is read
+        in it: unlike the hidden browser it reaches Google, so a page's Google
+        frame would use your session from a script (2027-01-02)."""
+        return self.yours is not None and self.yours()
+
     def _eval(self, tab: str, js: str, wait_promise: bool = False) -> Any:
         got = self.cdp.call(
             tab,
@@ -395,6 +404,8 @@ class Renderer:
     def render(self, url: str) -> bytes:
         """The finished HTML of ``url`` (raises ``ReadError``/``OSError``)."""
         with self.lock:
+            if self._in_your_window():  # it opened while this page waited
+                raise OSError("your sign-in window is open")
             return self._render_now(url)
 
     def _render_now(self, url: str) -> bytes:
@@ -535,6 +546,9 @@ def for_run(
     the run's on-demand browser (``siteindex_headless.OnDemand.up``)."""
     if not getattr(cfg, "site_render", True):
         return None
+    from workgraph.agents.study.siteindex.headless import is_headless
+
+    cdp = auto.Cdp(auto.PORT)
     return Renderer(
         paths,
         browser=cfg.site_browser,
@@ -542,6 +556,7 @@ def for_run(
         extra=list(getattr(cfg, "site_render_hosts", []) or []),
         log=log,
         start=start,
+        yours=lambda: cdp.alive() and not is_headless(cdp),
     )
 
 

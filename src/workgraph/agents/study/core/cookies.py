@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import re
 import sqlite3
 import subprocess
 import time
@@ -71,6 +72,19 @@ def stores(home: Path, profile: str = "") -> list[tuple[str, Path]]:
                 out.append(("Chrome", f))
                 break
     return out
+
+
+# Google keeps your session on google.com, youtube.com and your country's Google
+# (google.co.in), and every subdomain gets it (cloud.google.com).
+_GOOGLE = re.compile(
+    r"(?:^|\.)(?:google\.(?:com|(?:com?\.)?[a-z]{2})|youtube\.com)$", re.I
+)
+
+
+def google_host(host: str) -> bool:
+    """Does a request to ``host`` (or a cookie of that domain) carry your
+    Google session? Sent by a script, Google may report a suspicious sign-in."""
+    return bool(_GOOGLE.search(host.split(":")[0].strip().lstrip(".")))
 
 
 def applies(host_key: str, host: str) -> bool:
