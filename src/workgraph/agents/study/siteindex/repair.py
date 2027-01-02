@@ -358,9 +358,12 @@ def run(
         at = time.monotonic()
         if at >= (old_stop if host in first else stop):
             break
-        if first.get(host, 0.0) > room - (at - began):
+        left = room - (at - began)
+        if host in first and first[host] > left:
             slow[host] = round(first[host])  # a later hour, begun with it
             continue
+        if left < 0:  # the scheduler stops this run: the round goes on next hour
+            break
         try:
             got = _site(paths, host, rules, ver, now.date())
         except sqlite3.OperationalError:  # locked by a running crawl

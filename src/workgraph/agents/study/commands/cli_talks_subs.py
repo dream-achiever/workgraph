@@ -27,7 +27,9 @@ def scheduled(
 
     out: dict[str, dict[str, Any]] = {}
     try:
-        out["subscriptions"] = tr.refresh(paths, _home(paths))
+        out["subscriptions"] = tr.refresh(
+            paths, _home(paths), google=cfg.site_google_auto
+        )
     except (OSError, ValueError, youtube_subs.NotSignedIn) as exc:
         log(f"talks: subscriptions not read: {exc}")
         out["subscriptions"] = {"error": str(exc)[:200]}
@@ -59,7 +61,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
             if args.apply and not cfg.talks_unsubscribe:
                 print("--apply needs: study config --talks-unsubscribe on")
                 return 2
-            tr.refresh(paths, _home(paths))
+            tr.refresh(paths, _home(paths), google=cfg.site_google_auto)
             judge = goal_fit.judge(paths, cfg, always=True)
             got = tr.review(paths, judge, _home(paths), log=base._log,
                             limit=args.limit, unsubscribe=args.apply,
@@ -69,7 +71,9 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
                 print(f"note: judged by words only ({judge.why_not}); "
                       "nothing is called off-goal without the model")  # fmt: skip
             return 0
-        info = tr.refresh(paths, _home(paths), force=args.refresh)
+        info = tr.refresh(
+            paths, _home(paths), force=args.refresh, google=cfg.site_google_auto
+        )
     except (OSError, ValueError, youtube_subs.NotSignedIn) as exc:
         print(f"error: {exc}")
         return 1
@@ -88,6 +92,8 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
     for r in rows:
         v = str(r.get("verdict") or "not reviewed")
         counts[v] = counts.get(v, 0) + 1
+    if info.get("next"):
+        print(f"list read: {info['read']}; read it again: {info['next']}")
     print(f"{info['channels']} subscriptions: "
           + ", ".join(f"{n} {v}" for v, n in sorted(counts.items())))  # fmt: skip
     for r in data["unsubscribed"][-20:]:

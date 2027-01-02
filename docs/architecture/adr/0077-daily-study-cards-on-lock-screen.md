@@ -1046,6 +1046,11 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   still works; for the rest the site's page opens in the visible study window and you click. The hidden browser
   cannot reach Google's sign-in servers at all (`headless.GOOGLE_SIGNIN`). `study site signin --google auto`
   (`site_google_auto`, default off) brings the clicks back, in a visible window only. We do not disguise the browser.
+  Later the same day, two more ways your Google session left your own browser were closed: the hidden browser now
+  reaches no `google.com` or `youtube.com` host (a reCAPTCHA or video frame in an article got the session too), and
+  with `site_google_auto` off no background job sends Google cookies from a script. YouTube subscriptions stay as last
+  read until `study talks subscriptions --refresh`; a talk behind YouTube's bot check and a private Google Doc are not
+  read. `signin --auto` also goes on in the tab it left open instead of opening one more.
 - **Empty topics pull the sites that list them (§39.10, 2026-11-30)**: after §39.9 the developer's real gaps
   were 7 topics (high-scale: billion requests, load shedding, CRDTs, thundering herd, fan-out on write, write
   amplification; fde: rapid prototyping), yet every one was already *listed, unread* in the inventory of a

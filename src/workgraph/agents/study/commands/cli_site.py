@@ -195,8 +195,9 @@ def add_parsers(s: Any) -> None:
     si.add_argument(
         "--google",
         choices=["you", "auto"],
-        help="auto: --auto also clicks through Google's sign-in for you, which "
-        "can bring a suspicious sign-in alert (you: the default)",
+        help="auto: --auto also clicks through Google's sign-in for you, and jobs "
+        "may send your Google session to YouTube and Google Docs, which can bring "
+        "a suspicious sign-in alert (you: the default)",
     )
     si.add_argument("--wait", type=float, default=60.0, help="seconds per site")
     si.add_argument(

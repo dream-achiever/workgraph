@@ -101,13 +101,20 @@ def binary(browser: str = "Google Chrome") -> Path | None:
 # The hidden browser holds your Google session. Google saw it as a second,
 # headless browser using that session (site pages embed Google's sign-in
 # frame, automatic sign-in opened its account chooser) and sent "suspicious
-# sign-in" alerts, so it never talks to Google's sign-in servers at all.
+# sign-in" alerts, so it never talks to Google's sign-in servers at all, nor
+# to any other host that gets your Google session: a reCAPTCHA or YouTube
+# frame in an article sent it there too. Fonts and scripts (googleapis.com,
+# gstatic.com) get no session and still load.
 # Cookies stay: a page that needs Google waits for your visible window.
 GOOGLE_SIGNIN = (
     "accounts.google.com",
     "accounts.youtube.com",
     "oauthaccountmanager.googleapis.com",
     "oauth2.googleapis.com",
+    "google.com",
+    "*.google.com",
+    "youtube.com",
+    "*.youtube.com",
 )
 
 

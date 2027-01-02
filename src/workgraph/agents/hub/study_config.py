@@ -162,7 +162,10 @@ class StudyConfig:
     site_signin_job: bool = False
     # may workgraph click through Google's own sign-in pages for you (only from
     # `signin --auto`'s visible window)? Off: you click Continue with Google
-    # yourself, so Google never sees an automated sign-in on your account
+    # yourself, so Google never sees an automated sign-in on your account.
+    # Off also keeps your Google session inside your browser: no background
+    # job sends its cookies itself (YouTube subscriptions, YouTube's bot check,
+    # a private Google Doc), which looks to Google like a stolen session
     site_google_auto: bool = False
     # may that job START workgraph's study Chrome to open sign-in pages?
     # "never": only into a study window you opened; "off-hours": also start it

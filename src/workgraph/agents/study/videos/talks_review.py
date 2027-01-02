@@ -44,14 +44,22 @@ def refresh(
     today: dt.date | None = None,
     fetch_subs: Callable[..., dict[str, Any]] | None = None,
     force: bool = False,
+    google: bool = True,
 ) -> dict[str, Any]:
-    """Read your subscriptions (once a day unless ``force``)."""
+    """Read your subscriptions (once a day unless ``force``). ``google=False``
+    (``site_google_auto`` off): the saved list stands until you ask for a new
+    one (``force``); reading it sends your Google session from a script, and a
+    daily one looks like a stolen session to Google (2027-01-02)."""
     from workgraph.agents.study.videos import youtube_subs
 
     today = today or clock.today()
     data = disc._load(paths)
     if not force and data.get("subs_day") == today.isoformat():
         return {"channels": len(data["subs"]), "fresh": False}
+    if not force and not google:
+        return {"channels": len(data["subs"]), "fresh": False,
+                "read": data.get("subs_day") or "never",
+                "next": "study talks subscriptions --refresh"}  # fmt: skip
     page = (fetch_subs or youtube_subs.subscriptions)(home, profile)
     data["subs"] = {
         c["id"]: {k: c.get(k, "") for k in

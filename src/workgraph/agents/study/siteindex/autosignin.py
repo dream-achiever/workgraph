@@ -444,21 +444,35 @@ def _sent_away(drv: Driver, tab: str, url: str) -> bool:
 CHECK_S = 12.0  # a site's page shows within this whether you are signed in
 
 
+def _open_tab(drv: Driver, url: str) -> str:
+    """The tab already open on ``url``'s site, or ''. Each `signin --auto` left
+    one more tab on a site you had not signed in to yet (2027-01-02)."""
+    want = (urllib.parse.urlparse(url).hostname or "").removeprefix("www.")
+    for tab, now in drv.pages():
+        host = (urllib.parse.urlparse(now).hostname or "").removeprefix("www.")
+        if host and host == want:
+            return tab
+    return ""
+
+
 def _session_works(
     drv: Driver,
     tab: str,
     verify: str,
     wait_s: float,
     sleep: Callable[[float], None],
+    keep: bool = False,
 ) -> str:
     """``signed`` when the open page shows you signed in (twice in a row), else
-    ``needs-you``. Only looks: no click, no Google page."""
+    ``needs-you``. Only looks: no click, no Google page. ``keep``: the tab was
+    open before, so it stays."""
     ins = 0
     for _ in range(max(2, int(min(wait_s, CHECK_S) // 2))):
         sleep(2.0)
         ins = ins + 1 if drv.run_js(tab, verify) == "in" else 0
         if ins >= 2:
-            drv.close(tab)
+            if not keep:
+                drv.close(tab)
             return "signed"
     return "needs-you"
 
@@ -480,13 +494,14 @@ def sign_in(
     start = start_page(site, raw_home, login or {})
     if not start.startswith("https://"):
         return "no-tab"
-    tab = drv.open(start)
+    mine = "" if google else _open_tab(drv, start)
+    tab = mine or drv.open(start)
     if not tab:
         return "no-tab"
     pick = f"({PICK_ACCOUNT})({json.dumps(account.lower())},{json.dumps(allow_new)})"
     verify = f"({VERIFY})({json.dumps(account.lower())})"
     if not google:
-        return _session_works(drv, tab, verify, wait_s, sleep)
+        return _session_works(drv, tab, verify, wait_s, sleep, bool(mine))
     clicks = ins = 0
     result = "timeout"
     since = time.monotonic()

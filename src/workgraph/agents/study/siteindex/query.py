@@ -454,93 +454,105 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
     return out
 
 
+STATUS_READERS = 8  # indexes read at once: one by one, 1,275 took 37 s of disk waits
+
+
 def status(paths: HubPaths) -> list[dict[str, Any]]:
-    from workgraph.agents.study.siteindex import audit_days, goal_flow, metrics
+    from concurrent.futures import ThreadPoolExecutor
+
+    from workgraph.agents.study.siteindex import audit_days
     from workgraph.agents.study.siteindex import goal_index as gidx
 
-    out = []
     strict = gidx.enabled(paths)  # goal_only: off-goal pages are not indexed
     audits = audit_days.audited(paths)  # host -> its last goal audit
-    for h in store.hosts(paths):
-        with store.connect(paths, h, create=False) as con:
-            c = store.counts(con)
-            # every count under its one definition (siteindex_metrics); the
-            # old keys below stay as aliases because consumers read them
-            m = metrics.row(con, strict)
-            offgoal = m["offgoal_dormant"]
-            by = m["outcomes"]  # stored pages by status
-            tried = sum(by.values())
-            # failures by cause; duplicates, robots.txt refusals and skipped
-            # pages are outcomes, not failures (they never come back)
-            causes = m["failures"]
-            since = (clock.today() - dt.timedelta(days=7)).isoformat()
-            healed = con.execute(
-                "SELECT COUNT(*) FROM pages WHERE via='retry' AND status='ok' "
-                "AND fetched>=?",
-                (since,),
-            ).fetchone()[0]
-            retrying = con.execute(
-                "SELECT COUNT(*) FROM queue WHERE via='retry'"
-            ).fetchone()[0]
-            # a good page queued for its weekly re-read (siteindex_refresh) is
-            # handled already: it must not lower the progress bar every week
-            refreshing = m["waiting_reread"]
-            gave = m["refused_causes"]
-            out.append(
-                {
-                    "host": h,
-                    "ok": by.get("ok", 0),
-                    # read pages that fit no goal: kept out of the index
-                    "offgoal": offgoal,
-                    "indexed": m["indexed"],
-                    # every queue row (metrics.queued): waiting + re-reads
-                    "queued": m["waiting"] + m["waiting_reread"],
-                    "signin": by.get("signin", 0),
-                    "gone": by.get("gone", 0),
-                    "nodes": sum(c["nodes"].values()),
-                    "edges": c["edges"],
-                    "signed": c["signed"],
-                    "kinds": c["kinds"],
-                    "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
-                    "tried": tried,
-                    "failed": sum(causes.values()),
-                    "textless": sum(causes.get(k, 0) for k in TEXTLESS),
-                    "blocked": by.get("blocked", 0),
-                    "causes": causes,
-                    # failures workgraph can still fix, and those the site
-                    # refuses after every fix ("failed" stays the sum of both)
-                    "fixable": m["failed_fixable"],
-                    "refused": m["refused"],
-                    "refused_causes": gave,
-                    "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
-                    "guess_ends": {} if m["indexed"] else guess_ends(con, h),
-                    "healed": healed,
-                    "retrying": retrying,
-                    "refreshing": refreshing,
-                    "refreshed": str(
-                        (store.get_meta(con, "refresh") or {}).get("last") or ""
-                    ),
-                    # crawl_pct (1.0 only when nothing waits: I1)
-                    "progress": m["crawl_pct"],
-                    # the two counts behind progress, so groups add up exactly
-                    "done": m["handled"],
-                    "known": m["known"],
-                    # glossary names (siteindex_metrics); queued = both below
-                    "handled": m["handled"],
-                    "waiting": m["waiting"],
-                    "waiting_reread": m["waiting_reread"],
-                    "offgoal_dormant": offgoal,
-                    "failed_fixable": m["failed_fixable"],
-                    "goal_indexed": m["goal_indexed"],
-                    "goal_unread": m["goal_unread"],
-                    "goal_pct": m["goal_pct"],
-                    # goal links kept in the site's list, not in goal_unread
-                    "goal_listed": m["goal_listed"],
-                    goal_flow.META: goal_flow.counters(con),
-                    "crawl_pct": m["crawl_pct"],
-                    "goal_audit": str((audits.get(h) or {}).get("day") or ""),
-                }
-            )
-            set_finish(out[-1])
+    with ThreadPoolExecutor(STATUS_READERS) as pool:
+        out = list(
+            pool.map(lambda h: _row(paths, h, strict, audits), store.hosts(paths))
+        )
     out.sort(key=lambda r: -r["ok"])
     return out
+
+
+def _row(
+    paths: HubPaths, h: str, strict: bool, audits: dict[str, Any]
+) -> dict[str, Any]:
+    """One site's status counts."""
+    from workgraph.agents.study.siteindex import goal_flow, metrics
+
+    with store.connect(paths, h, create=False) as con:
+        c = store.counts(con)
+        # every count under its one definition (siteindex_metrics); the
+        # old keys below stay as aliases because consumers read them
+        m = metrics.row(con, strict)
+        offgoal = m["offgoal_dormant"]
+        by = m["outcomes"]  # stored pages by status
+        tried = sum(by.values())
+        # failures by cause; duplicates, robots.txt refusals and skipped
+        # pages are outcomes, not failures (they never come back)
+        causes = m["failures"]
+        since = (clock.today() - dt.timedelta(days=7)).isoformat()
+        healed = con.execute(
+            "SELECT COUNT(*) FROM pages WHERE via='retry' AND status='ok' "
+            "AND fetched>=?",
+            (since,),
+        ).fetchone()[0]
+        retrying = con.execute(
+            "SELECT COUNT(*) FROM queue WHERE via='retry'"
+        ).fetchone()[0]
+        # a good page queued for its weekly re-read (siteindex_refresh) is
+        # handled already: it must not lower the progress bar every week
+        refreshing = m["waiting_reread"]
+        gave = m["refused_causes"]
+        row: dict[str, Any] = {
+            "host": h,
+            "ok": by.get("ok", 0),
+            # read pages that fit no goal: kept out of the index
+            "offgoal": offgoal,
+            "indexed": m["indexed"],
+            # every queue row (metrics.queued): waiting + re-reads
+            "queued": m["waiting"] + m["waiting_reread"],
+            "signin": by.get("signin", 0),
+            "gone": by.get("gone", 0),
+            "nodes": sum(c["nodes"].values()),
+            "edges": c["edges"],
+            "signed": c["signed"],
+            "kinds": c["kinds"],
+            "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
+            "tried": tried,
+            "failed": sum(causes.values()),
+            "textless": sum(causes.get(k, 0) for k in TEXTLESS),
+            "blocked": by.get("blocked", 0),
+            "causes": causes,
+            # failures workgraph can still fix, and those the site
+            # refuses after every fix ("failed" stays the sum of both)
+            "fixable": m["failed_fixable"],
+            "refused": m["refused"],
+            "refused_causes": gave,
+            "outcomes": {s: by[s] for s in OUTCOMES if by.get(s)},
+            "guess_ends": {} if m["indexed"] else guess_ends(con, h),
+            "healed": healed,
+            "retrying": retrying,
+            "refreshing": refreshing,
+            "refreshed": str((store.get_meta(con, "refresh") or {}).get("last") or ""),
+            # crawl_pct (1.0 only when nothing waits: I1)
+            "progress": m["crawl_pct"],
+            # the two counts behind progress, so groups add up exactly
+            "done": m["handled"],
+            "known": m["known"],
+            # glossary names (siteindex_metrics); queued = both below
+            "handled": m["handled"],
+            "waiting": m["waiting"],
+            "waiting_reread": m["waiting_reread"],
+            "offgoal_dormant": offgoal,
+            "failed_fixable": m["failed_fixable"],
+            "goal_indexed": m["goal_indexed"],
+            "goal_unread": m["goal_unread"],
+            "goal_pct": m["goal_pct"],
+            # goal links kept in the site's list, not in goal_unread
+            "goal_listed": m["goal_listed"],
+            goal_flow.META: goal_flow.counters(con),
+            "crawl_pct": m["crawl_pct"],
+            "goal_audit": str((audits.get(h) or {}).get("day") or ""),
+        }
+    set_finish(row)
+    return row

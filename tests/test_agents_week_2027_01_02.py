@@ -14,18 +14,23 @@ import pytest
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import feeds
+from workgraph.agents.study.browser import bookmarks_readers
+from workgraph.agents.study.core import cookies
 from workgraph.agents.study.siteindex import (
     autosignin,
     crawl,
     headless,
     pageaudit,
     query,
+    repair,
     seed,
     signin,
     signin_close,
     signin_job,
     store,
 )
+from workgraph.agents.study.videos import talks, talks_review
 
 ME = "learner@example.com"
 SITE = {"host": "learn.example.org", "url": "https://learn.example.org/"}
@@ -78,6 +83,73 @@ def test_hidden_browser_cannot_reach_google_sign_in() -> None:
     args = headless.argv(Path("/x/Chrome"), Path("/p"), "Default")
     rule = next(a for a in args if a.startswith("--host-resolver-rules="))
     assert "MAP accounts.google.com ~NOTFOUND" in rule
+    for host in ("google.com", "*.google.com", "*.youtube.com"):  # reCAPTCHA, videos
+        assert f"MAP {host} ~NOTFOUND" in rule
+    assert "gstatic" not in rule and "*.googleapis.com" not in rule  # fonts load
+
+
+def test_signin_again_reuses_the_tab_it_left_for_you(tmp_path: Path) -> None:
+    drv = Site("out")
+    for state, want in (("out", "needs-you"), ("out", "needs-you"), ("in", "signed")):
+        drv.state = state
+        out = autosignin.run_all(
+            HubPaths(tmp_path), [SITE], ME, drv=drv, sleep=lambda s: None, google=False
+        )
+        assert out["sites"] == {SITE["host"]: want}
+    assert len(drv.urls) == 1 and not drv.closed
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_google_session_is_sent_by_a_script_only_when_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allowed: bool
+) -> None:
+    paths = HubPaths(tmp_path)
+    monkeypatch.setattr(HubPaths, "default", classmethod(lambda cls: paths))
+    cfg = cfgmod.load(paths)
+    cfg.site_google_auto = allowed
+    cfgmod.save(paths, cfg)
+    monkeypatch.setattr(cookies, "for_host", lambda *a, **k: {"SID": "x"})
+    assert bool(talks.default_tools(paths).cookies()) == allowed
+    assert bool(bookmarks_readers._google_cookie()) == allowed
+    sent: list[int] = []
+
+    def private(url: str, headers: dict[str, str] | None = None) -> bytes:
+        if headers:
+            sent.append(1)
+            return b"notes " * 100
+        raise feeds.BotChallenge(url, "captcha")  # any 403
+
+    doc = "https://docs.google.com/document/d/1abcdefghijklmnopqrstuvw/edit"
+    monkeypatch.setattr(
+        bookmarks_readers, "GOOGLE_COOKIE", bookmarks_readers._google_cookie
+    )
+    if allowed:
+        bookmarks_readers.google_doc(doc, private)
+    else:
+        with pytest.raises(bookmarks_readers.ReadError):
+            bookmarks_readers.google_doc(doc, private)
+    assert bool(sent) == allowed
+
+
+def test_saved_subscriptions_stand_until_you_ask(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    read: list[int] = []
+
+    def fetch(home: Path, profile: str) -> dict[str, Any]:
+        read.append(1)
+        return {"channels": [{"id": "UC1", "title": "Systems"}]}
+
+    def refresh(**kw: Any) -> dict[str, Any]:
+        return talks_review.refresh(
+            paths, tmp_path, today=TODAY, fetch_subs=fetch, google=False, **kw
+        )
+
+    assert refresh()["read"] == "never" and not read
+    assert refresh(force=True)["fresh"] and read == [1]
+    later = talks_review.refresh(
+        paths, tmp_path, today=TODAY + dt.timedelta(1), fetch_subs=fetch, google=False
+    )
+    assert later["channels"] == 1 and not later["fresh"] and read == [1]
 
 
 @pytest.mark.parametrize("visible", [True, False])
@@ -215,3 +287,26 @@ def test_a_huge_sitemap_stops_in_time_and_goes_on_next_run(tmp_path: Path) -> No
     with store.connect(paths, SITE["host"]) as con:
         assert store.get_meta(con, seed.REST) == []
     assert set(urls) & set(asked)  # the rest was queued, and its reading began
+
+
+def test_repair_out_of_time_stops_instead_of_failing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """KeyError: '12factor.net' ended the whole hourly repair (2026-12-31)."""
+    from workgraph.agents.schedule import deadline
+
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, SITE["host"]):
+        pass
+    monkeypatch.setattr(deadline, "seconds_left", lambda: 1.0)
+    got = repair.run(paths, rules=())
+    assert got["sites"] == 0 and got["left"] == 1 and got["slow"] == {}
+
+
+def test_status_reads_many_sites_in_the_same_order(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    hosts = [f"s{i:02}.example.org" for i in range(20)]
+    for h in hosts:
+        with store.connect(paths, h):
+            pass
+    assert [r["host"] for r in query.status(paths)] == store.hosts(paths)

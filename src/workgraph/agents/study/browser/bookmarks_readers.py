@@ -401,8 +401,12 @@ GoogleCookies = Callable[[], str]
 
 
 def _google_cookie() -> str:
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study import config as cfgmod
     from workgraph.agents.study.core import cookies
 
+    if not cfgmod.load(HubPaths.default()).site_google_auto:
+        return ""  # your Google session stays in your browser
     jar: dict[str, str] = {}
     for host in ("docs.google.com", "google.com"):
         jar.update(cookies.for_host(Path.home(), host))
@@ -425,7 +429,11 @@ def google_doc(url: str, get: Fetch) -> Page:
             raise
         cookie = GOOGLE_COOKIE()
         if not cookie:
-            raise ReadError("signin", "sign in to Google in your browser") from exc
+            raise ReadError(
+                "signin",
+                "a private document: share it by link, or sign in to Google in your "
+                "browser and run `study site signin --google auto`",
+            ) from exc
         try:  # your sign-in goes to docs.google.com only
             data = get(out, {"Cookie": cookie})  # type: ignore[call-arg]
         except urllib.error.HTTPError as exc2:

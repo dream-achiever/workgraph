@@ -3885,7 +3885,7 @@ workgraph agents study site signin [--open OPEN] [--limit LIMIT] [--reopen] [--q
 | `--undo HOST` | forget the public/skip/signin choice for HOST (back to public first) |
 | `--auto HOST` | check all waiting sites (or HOST) and open the sign-in page of those you are not signed in to; you click Continue with Google |
 | `--allow-new` | with --auto: also create an account where you have none yet |
-| `--google GOOGLE` | auto: --auto also clicks through Google's sign-in for you, which can bring a suspicious sign-in alert (you: the default) Choices: `you`, `auto`. |
+| `--google GOOGLE` | auto: --auto also clicks through Google's sign-in for you, and jobs may send your Google session to YouTube and Google Docs, which can bring a suspicious sign-in alert (you: the default) Choices: `you`, `auto`. |
 | `--wait WAIT` | seconds per site |
 | `--in-job IN_JOB` | on: the scheduled index run signs in to waiting sites itself and opens the sign-in page of the rest for you (outside quiet hours) Choices: `on`, `off`. |
 | `--window WINDOW` | off-hours: that run may also start the study Chrome to open sign-in pages: outside office hours on working days (office or WFH), any time on weekends and holidays (never: only into a study window you opened, the default) Choices: `never`, `off-hours`. |

@@ -181,6 +181,8 @@ def default_tools(paths: HubPaths) -> Tools:
     def youtube_cookies() -> dict[str, str]:
         from workgraph.agents.study.core import cookies
 
+        if not cfgmod.load(paths).site_google_auto:
+            return {}  # your Google session stays in your browser
         return cookies.for_host(paths.home, "youtube.com")
 
     return Tools(closed=closed, cookies=youtube_cookies)
