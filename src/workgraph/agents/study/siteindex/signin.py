@@ -173,8 +173,13 @@ def check(
     account: str,
     get: Fetch,
     log: Log = lambda m: None,
+    public: Fetch | None = None,
 ) -> str:
-    """Account check of one signed-in site, remembered in its index."""
+    """Account check of one signed-in site, remembered in its index.
+    ``public`` (the same page without your session): an address shown there too
+    is the page's own text (``john@company.com`` in a product demo), not
+    another account. devpath.com, fenzo.ai and ionos.com were signed in again
+    through Google every day for it (2027-01-02)."""
     try:
         raw = get(site["url"]).decode("utf-8", errors="replace")
     except Exception as exc:
@@ -182,6 +187,14 @@ def check(
         log(f"site {site['host']}: account check failed ({type(exc).__name__})")
         return "unknown"
     got = account_check(raw, account, site["host"])
+    if got == "other" and public is not None:
+        try:
+            plain = public(site["url"]).decode("utf-8", errors="replace").lower()
+        except Exception as exc:
+            report.exception("study-sites", "check", exc, expected=report.READ_ERRORS)
+            return "unknown"  # nothing to compare with: judged next time
+        own = _EMAIL.sub(lambda m: "" if m[0].lower() in plain else m[0], raw)
+        got = account_check(own, account, site["host"])
     with store.connect(paths, site["host"]) as con:
         store.set_meta(con, "account", got)
     return got
@@ -195,6 +208,7 @@ def recheck_other(
     fetch_for: Callable[[dict[str, Any]], Fetch],
     is_signed: Callable[[Path, str], bool] | None = None,
     log: Log = lambda m: None,
+    public: Fetch | None = None,
 ) -> dict[str, str]:
     """Check again each signed-in site whose saved account check says
     ``other``: you may have signed in again with your own account since, and
@@ -214,7 +228,7 @@ def recheck_other(
             if store.get_meta(con, "account") != "other":
                 continue
         if is_signed(home, host):
-            check(paths, s, account, fetch_for(s), log)
+            check(paths, s, account, fetch_for(s), log, public)
             with store.connect(paths, host) as con:
                 out[host] = str(store.get_meta(con, "account") or "")
     return out

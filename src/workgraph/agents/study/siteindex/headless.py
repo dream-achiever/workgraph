@@ -98,6 +98,19 @@ def binary(browser: str = "Google Chrome") -> Path | None:
     return find_browser()
 
 
+# The hidden browser holds your Google session. Google saw it as a second,
+# headless browser using that session (site pages embed Google's sign-in
+# frame, automatic sign-in opened its account chooser) and sent "suspicious
+# sign-in" alerts, so it never talks to Google's sign-in servers at all.
+# Cookies stay: a page that needs Google waits for your visible window.
+GOOGLE_SIGNIN = (
+    "accounts.google.com",
+    "accounts.youtube.com",
+    "oauthaccountmanager.googleapis.com",
+    "oauth2.googleapis.com",
+)
+
+
 def argv(exe: Path, user_data: Path, folder: str, port: int = auto.PORT) -> list[str]:
     """Headless Chrome on the study profile, DevTools on localhost only."""
     return [
@@ -111,6 +124,9 @@ def argv(exe: Path, user_data: Path, folder: str, port: int = auto.PORT) -> list
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-gpu",
+        "--disable-sync",
+        "--host-resolver-rules="
+        + ",".join(f"MAP {h} ~NOTFOUND" for h in GOOGLE_SIGNIN),
         "about:blank",
     ]
 

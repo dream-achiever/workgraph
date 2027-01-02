@@ -294,6 +294,39 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     )
 
 
+REST = "sitemap_rest"  # sitemap URLs not listed yet: the run's time was up
+
+
+def list_urls(
+    con: Any,
+    site: dict[str, Any],
+    urls: list[str],
+    fr: Frontier | None,
+    deadline: float,
+    log: Log,
+) -> int:
+    """List (or queue) sitemap ``urls`` until ``deadline`` (0: no limit); the
+    rest waits in meta ``REST`` for the next run. Without the limit
+    people.com's and docs.redhat.com's sitemaps held whole runs until the
+    scheduler killed them at 900 s, saving nothing (2026-12-31)."""
+    n = 0
+    rest: list[str] = []
+    for i, u in enumerate(urls):
+        if deadline and time.monotonic() >= deadline:
+            rest = urls[i:]
+            log(f"site {site['host']}: {len(rest)} sitemap URLs wait for the next run")
+            break
+        u = norm_url(u)
+        if fr is not None:
+            n += int(fr.offer(con, u, "", "sitemap", 1))
+        elif _in_scope(u, site):
+            store.enqueue(con, u, 1, _prio(u) * 0.8, "sitemap")
+            n += 1
+    if rest:
+        store.set_meta(con, REST, rest)
+    return n
+
+
 def seed(
     con: Any,
     site: dict[str, Any],
@@ -347,13 +380,7 @@ def seed(
         if most and len(found) >= most:
             break
     urls = list(found) if not most else list(found)[:most]
-    for u in urls:
-        u = norm_url(u)
-        if fr is not None:
-            n += int(fr.offer(con, u, "", "sitemap", 1))
-        elif _in_scope(u, site):
-            store.enqueue(con, u, 1, _prio(u) * 0.8, "sitemap")
-            n += 1
+    n += list_urls(con, site, urls, fr, deadline, log)
     store.set_meta(con, "sitemap", {u: found[u] for u in urls})
     return n
 

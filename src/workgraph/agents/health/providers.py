@@ -236,14 +236,14 @@ NOTHING_FOUND = (
 
 
 # why a finished site is empty, when that is not workgraph's fault: its real
-# pages were read and none fits the goal (keep or skip it: you decide), or the
-# site refuses, is gone or wants a login. Any other reason is a defect.
+# pages were read and none fits the goal (you decide), or the site refuses, is
+# gone, has no text or wants a login. Any other reason is a defect.
 NOTHING_TYPE = {
     "offgoal": "decision",
     "robots": "environment",
     "gone": "environment",
     "blocked": "environment",
-    "signin": "environment",
+    **dict.fromkeys(("signin", "notext"), "environment"),
 }
 
 

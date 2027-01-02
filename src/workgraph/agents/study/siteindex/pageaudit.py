@@ -270,8 +270,9 @@ def error_page(title: str, text: str = "") -> bool:
     Chrome's own net-error page ("This site can't be reached ... ERR_TIMED_OUT")
     stored from a render (``text``; a short page only, so an article about
     the error stays)."""
-    if _ERROR_TITLE.search(title or ""):
-        return True
+    if m := _ERROR_TITLE.search(title or ""):
+        # a long "HTTP Status 404 (Not Found)" is a lesson about the code
+        return m.start() == 0 or len(text or "") < WALL_CHARS
     head = (text or "").strip()
     return len(head) < CHROME_ERROR_CHARS and bool(
         _CHROME_ERROR.search(head[:CHROME_ERROR_CHARS])

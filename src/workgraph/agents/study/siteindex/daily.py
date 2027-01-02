@@ -92,8 +92,8 @@ FIX: dict[str, tuple[str, str]] = {
     ),
     "signin": (
         "auto",
-        "auto sign-in is tried again on the next run; a site that keeps "
-        "failing waits in `workgraph agents study site signin --queue`",
+        "your session is checked again on a later run; a site you are not "
+        "signed in to waits in `workgraph agents study site signin --queue`",
     ),
 }
 

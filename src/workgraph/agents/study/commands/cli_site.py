@@ -184,12 +184,19 @@ def add_parsers(s: Any) -> None:
         const="*",
         default="",
         metavar="HOST",
-        help="sign in for you with Continue with Google (all waiting sites, or HOST)",
+        help="check all waiting sites (or HOST) and open the sign-in page of those "
+        "you are not signed in to; you click Continue with Google",
     )
     si.add_argument(
         "--allow-new",
         action="store_true",
         help="with --auto: also create an account where you have none yet",
+    )
+    si.add_argument(
+        "--google",
+        choices=["you", "auto"],
+        help="auto: --auto also clicks through Google's sign-in for you, which "
+        "can bring a suspicious sign-in alert (you: the default)",
     )
     si.add_argument("--wait", type=float, default=60.0, help="seconds per site")
     si.add_argument(

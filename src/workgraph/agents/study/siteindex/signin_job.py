@@ -5,9 +5,11 @@ The sign-in queue (``siteindex_signin_queue``) used to wait for a command.
 With this on, each `study-sites` run (in quiet or office hours only the
 first part, in the hidden browser: you cannot sign in by hand then):
 
-- signs in automatically (Continue with Google in workgraph's study Chrome,
-  ``siteindex_autosignin.run_all``) to up to ``AUTO_PER_RUN`` queued sites not
-  tried today;
+- checks (``siteindex_autosignin.run_all``) whether your session still works on
+  up to ``AUTO_PER_RUN`` queued sites not
+  tried today. It clicks through Google's sign-in only with
+  ``site_google_auto`` on and in a study window you have open, never in the
+  hidden browser: Google sent suspicious sign-in alerts for that;
 - opens the sign-in page of every queued site (then the sites `study site
   signin` lists, where signing in may unlock more) still not signed in (auto
   sign-in failed, the site is in ``site_noauto``, or auto sign-in cannot
@@ -271,10 +273,21 @@ RETRY_MAX_DAYS = 32
 
 def auto_due(entry: dict[str, Any], today: dt.date) -> bool:
     """May the job try automatic sign-in on this site today?"""
-    last = str(entry.get("auto") or "")
+    return _rested(str(entry.get("auto") or ""), int(entry.get("fails") or 0), today)
+
+
+def open_due(entry: dict[str, Any], today: dt.date) -> bool:
+    """May the job open this site's sign-in page for you today? One you left
+    1, 2, 3 ... times rests 1, 2, 4 ... 32 days (workat.tech was opened six
+    days in a row, 2027-01-02); `signin --open` still opens it at once."""
+    return _rested(str(entry.get("opened") or ""), int(entry.get("opens") or 0), today)
+
+
+def _rested(last: str, fails: int, today: dt.date) -> bool:
+    """Not today, and 1, 2, 4 ... ``RETRY_MAX_DAYS`` days after ``fails``."""
     if last == today.isoformat():
         return False
-    fails = min(int(entry.get("fails") or 0), 16)
+    fails = min(fails, 16)
     if not fails or not last:
         return True
     try:
@@ -293,6 +306,7 @@ def record_auto(state: dict[str, Any], results: dict[str, str]) -> None:
             entry["fails"] = int(entry.get("fails") or 0) + 1
         elif r in ("signed", "paid"):
             entry.pop("fails", None)
+            entry.pop("opens", None)
 
 
 def remember(paths: HubPaths, results: dict[str, str], today: dt.date) -> None:
@@ -310,6 +324,8 @@ def remember(paths: HubPaths, results: dict[str, str], today: dt.date) -> None:
         entry["auto"] = day
         if r == "signed":
             entry["signed"] = day
+        elif r == "needs-you":  # its page is open for you now
+            entry["opened"] = day
     record_auto(state, results)
     _save(paths, state)
 
@@ -346,6 +362,7 @@ def _run_all_quietly(
         kw.get("site_profile", ""),
         kw.get("log", lambda m: None),
     )
+    kw["google"] = False  # never Google's sign-in from a hidden browser
     try:
         if not od.up():
             return {"blocked": "the headless study browser did not start"}
@@ -468,6 +485,7 @@ def step(
             login=cfg.site_login,
             log=log,
             fetch_home=home_page,
+            google=bool(getattr(cfg, "site_google_auto", False)),
         )
         if got.get("blocked"):
             log(f"site sign-in: automatic sign-in cannot start: {got['blocked']}")
@@ -512,7 +530,7 @@ def step(
             log("site sign-in: pages to open wait for the next run (time is up)")
             break
         h = s["host"]
-        if h in done or state.get(h, {}).get("opened") == day:
+        if h in done or not open_due(state.get(h, {}), today):
             continue
         if _has_tab(h, open_now):
             continue  # you are signing in there already
@@ -526,7 +544,9 @@ def step(
             account=cfg.site_account,
         )
         if where:
-            state.setdefault(h, {})["opened"] = day
+            entry = state.setdefault(h, {})
+            entry["opened"] = day
+            entry["opens"] = int(entry.get("opens") or 0) + 1  # type: ignore[assignment]
             out["opened"].append(h)
             opened_today += 1
             log(f"site {h}: opened {url} for you to sign in ({where} profile)")

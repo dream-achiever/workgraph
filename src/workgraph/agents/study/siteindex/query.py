@@ -290,6 +290,7 @@ EMPTY_KINDS = (
     ("offscope", "out of scope"),
     ("offgoal", "read but fit no goal"),
     ("failed", "failed"),
+    ("notext", "with no text to read"),
     ("blocked", "refused by the site"),
     ("gone", "gone"),
     ("robots", "refused by robots.txt"),
@@ -304,7 +305,12 @@ UNREAD = "unread"  # no crawl has run on the site yet: waiting, not finished
 NOT_READ = "not read yet"
 # ends a guessed address (``siteindex_guess``: /course, /learn ... on every
 # site) may have; they say nothing about the site
-GUESS_ENDS = ("gone", "empty", "duplicate", "blocked")
+GUESS_ENDS = ("gone", "empty", "duplicate", "blocked", "network")
+# a site of at most this many real pages, each read as no text even in the
+# study browser, is an app (speedscope.app, portal.azure.com), not a failure;
+# more such pages on one site: its reader is wrong, still "failed"
+APP_PAGES = 2
+TEXTLESS = ("short", "scripts")
 
 
 def guess_ends(con: sqlite3.Connection, host: str = "") -> dict[str, int]:
@@ -359,8 +365,14 @@ def finish(row: dict[str, Any]) -> tuple[str, str, str]:
         "gone": int(row.get("gone") or 0),
         "signin": int(row.get("signin") or 0),
     }
+    guesses = dict(row.get("guess_ends") or {})
+    # an unreachable guessed address is counted in "failed"
+    guesses["failed"] = guesses.pop("network", 0)
+    textless = int(row.get("textless") or 0)
+    if 0 < textless <= APP_PAGES and have["failed"] - guesses["failed"] == textless:
+        have["notext"] = textless
+        have["failed"] = 0
     every = {k: int(have.get(k, outcomes.get(k, 0)) or 0) for k, _ in EMPTY_KINDS}
-    guesses = row.get("guess_ends") or {}
     real = {k: max(0, n - int(guesses.get(k) or 0)) for k, n in every.items()}
     use = real if any(real.values()) else every  # nothing but guesses: say so
     got = [(k, n, label) for k, label in EMPTY_KINDS if (n := use[k])]
@@ -428,6 +440,7 @@ def nothing_found(paths: HubPaths) -> list[dict[str, Any]]:
             "offgoal": m["offgoal_dormant"],
             "tried": sum(by.values()),
             "failed": sum(m["failures"].values()),
+            "textless": sum(m["failures"].get(k, 0) for k in TEXTLESS),
             "blocked": by.get("blocked", 0),
             "last": last["day"],
             "gone": by.get("gone", 0),
@@ -491,6 +504,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
                     "tried": tried,
                     "failed": sum(causes.values()),
+                    "textless": sum(causes.get(k, 0) for k in TEXTLESS),
                     "blocked": by.get("blocked", 0),
                     "causes": causes,
                     # failures workgraph can still fix, and those the site

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.7] - 2027-01-02
+
+- fix(siteindex): never automate Google sign-in, and stop false re-sign-ins and sitemap timeouts
+
 ## [0.193.6] - 2026-12-30
 
 - fix(siteindex): stop the doctor before the time limit, keep sign-in and index runs off each other's browser, and keep bookmarks on a moved site's old host

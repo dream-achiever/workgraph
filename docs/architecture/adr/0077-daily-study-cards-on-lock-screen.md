@@ -1040,6 +1040,12 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     (`signed=0`): the notes are committed and may be pushed, so text from behind a sign-in never reaches
     them. Config `site_ground` (default on) turns it off.
   - `study site goal list|ls|show` lists the goals; before, it made a goal named "list".
+- **No automated clicks on Google's sign-in (§39.1 update, 2027-01-02)**: automatic sign-in drove Google's
+  account chooser from the hidden (headless) study browser, which looks to Google like a second browser using your
+  session and brings suspicious sign-in alerts. Now `signin --auto` and the job only check whether a site's session
+  still works; for the rest the site's page opens in the visible study window and you click. The hidden browser
+  cannot reach Google's sign-in servers at all (`headless.GOOGLE_SIGNIN`). `study site signin --google auto`
+  (`site_google_auto`, default off) brings the clicks back, in a visible window only. We do not disguise the browser.
 - **Empty topics pull the sites that list them (§39.10, 2026-11-30)**: after §39.9 the developer's real gaps
   were 7 topics (high-scale: billion requests, load shedding, CRDTs, thundering herd, fan-out on write, write
   amplification; fde: rapid prototyping), yet every one was already *listed, unread* in the inventory of a

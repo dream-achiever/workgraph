@@ -163,13 +163,13 @@ def test_nothing_found_reasons_name_what_the_site_did(tmp_path: Path) -> None:
         _read(con)
     assert _found(paths) == {
         "refuses.example.org": ("blocked", "all 1 page refused by the site"),
-        "guess.example.org": ("failed", "all 1 page failed"),
+        "guess.example.org": ("notext", "all 1 page with no text to read"),
         "left.example.org": ("gone", "all 1 page gone"),
     }
     types = {f.text.split(": ")[1]: f.type for f in _issues(paths)}
     assert types == {
         "refused by the site": "environment",
-        "failed": "defect",
+        "with no text to read": "environment",
         "gone": "environment",
     }
     rows = {r["host"]: r["empty_kind"] for r in query.status(paths)}

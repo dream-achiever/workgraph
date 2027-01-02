@@ -48,6 +48,11 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfgmod.save(paths, cfg)
         print(f"sign in from the scheduled index run: {args.in_job}")
         return 0
+    if getattr(args, "google", None):
+        cfg.site_google_auto = args.google == "auto"
+        cfgmod.save(paths, cfg)
+        print(f"Google's sign-in pages are clicked by: {args.google}")
+        return 0
     if getattr(args, "window", None):
         from workgraph.agents.study.siteindex import signin_job as sjob
 
@@ -172,6 +177,7 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.site_account,
         Path.home(),
         lambda s: sites.signed_fetch({"url": s["url"]}, lambda m: None),
+        public=siteindex_run._fetch,
     ).items():
         if got != "other":
             print(f"{host}: your sign-in is seen now (account check: {got})")
@@ -352,6 +358,7 @@ def _auto_signin(
         login=cfg.site_login,
         log=print,
         fetch_home=home_page,
+        google=cfg.site_google_auto,
     )
     from workgraph.agents.study.siteindex import signin_close as sclose
 
@@ -369,7 +376,11 @@ def _auto_signin(
     ok = [h for h, r in got.items() if r == "signed"]
     print(f"signed in to {len(ok)} of {len(got)} sites (study browser profile)")
     hints = {
-        "needs-you": "Google asks for a password or code: sign in once yourself",
+        "needs-you": (
+            "Google asks for a password or code: sign in once yourself"
+            if cfg.site_google_auto
+            else "its page is open in the study browser: sign in there"
+        ),
         "new-account": "no account yet: rerun with --allow-new, or --public HOST",
         "paid": "asks to subscribe, start a trial or pay: workgraph never does; "
         "indexed from public pages (--public HOST)",

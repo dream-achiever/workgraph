@@ -88,6 +88,7 @@ from workgraph.agents.study.siteindex.seed import BUDGET_MAX as BUDGET_MAX
 from workgraph.agents.study.siteindex.seed import (
     BUDGET_PER_BOOKMARK as BUDGET_PER_BOOKMARK,
 )
+from workgraph.agents.study.siteindex.seed import REST as REST
 from workgraph.agents.study.siteindex.seed import SITEMAP_MAX as SITEMAP_MAX
 from workgraph.agents.study.siteindex.seed import WAYBACK as WAYBACK
 from workgraph.agents.study.siteindex.seed import WELL_KNOWN as WELL_KNOWN
@@ -106,6 +107,7 @@ from workgraph.agents.study.siteindex.seed import campus_news as campus_news
 from workgraph.agents.study.siteindex.seed import candidates as candidates
 from workgraph.agents.study.siteindex.seed import forwarded as forwarded
 from workgraph.agents.study.siteindex.seed import job_page as job_page
+from workgraph.agents.study.siteindex.seed import list_urls as list_urls
 from workgraph.agents.study.siteindex.seed import page_by_page as page_by_page
 from workgraph.agents.study.siteindex.seed import refresh_target as refresh_target
 from workgraph.agents.study.siteindex.seed import seed as seed
@@ -415,9 +417,9 @@ def crawl(
             fr.start(con, log)
             if site.get("whole", True):  # new posts since the feed's last read
                 got["queued"] += goalcrawl.poll_feed(con, fr, get, today, log)
+        # sitemaps get at most half the time: the rest reads pages
+        half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2
         if not store.get_meta(con, "seeded"):
-            # sitemaps get at most half the time: the rest reads pages
-            half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2
             got["queued"] = seed(
                 con,
                 site,
@@ -434,8 +436,10 @@ def crawl(
             )
         else:  # pages added since (a new bookmark, a company's blog path)
             got["queued"] += outage.reseed(con, site, today, log)
-            # every site: a company blog read post by post once had its
-            # guessed start pages too (blog.palantir.com /practice, 12 pages)
+            if rest := store.get_meta(con, REST):
+                store.set_meta(con, REST, [])
+                got["queued"] += list_urls(con, site, rest, fr, half, log)
+            # every site: company blogs once had guessed start pages too
             outage.settle_blocked(con, site["url"], WELL_KNOWN)
             outage.settle_offscope(con, lambda u: _in_scope(u, site))
             outage.settle_bad_urls(con)

@@ -160,6 +160,10 @@ class StudyConfig:
     # the `study-sites` job signs in to queued sites itself and opens the
     # sign-in page of the rest for you, outside quiet hours (siteindex_signin_job)
     site_signin_job: bool = False
+    # may workgraph click through Google's own sign-in pages for you (only from
+    # `signin --auto`'s visible window)? Off: you click Continue with Google
+    # yourself, so Google never sees an automated sign-in on your account
+    site_google_auto: bool = False
     # may that job START workgraph's study Chrome to open sign-in pages?
     # "never": only into a study window you opened; "off-hours": also start it
     # outside office hours (models hours) on working days, office or
@@ -522,6 +526,7 @@ class StudyConfig:
             "site_review_remove": self.site_review_remove,
             "site_signin_job": self.site_signin_job,
             "site_signin_window": self.site_signin_window,
+            "site_google_auto": self.site_google_auto,
             "site_render": self.site_render,
             "site_pages_per_day": self.site_pages_per_day,
             "site_ground": self.site_ground,
@@ -654,6 +659,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_index=_bool(raw, "site_index", True),
         site_review_remove=_bool(raw, "site_review_remove", False),
         site_signin_job=_bool(raw, "site_signin_job", False),
+        site_google_auto=_bool(raw, "site_google_auto", False),
         site_signin_window=(
             str(raw.get("site_signin_window") or "never").strip()
             if str(raw.get("site_signin_window") or "never").strip() in SIGNIN_WINDOWS

@@ -150,11 +150,19 @@ def watch(
     start = clock()
     before: dict[str, set[str]] = {}
     done_since: float | None = None
+    away_since: float | None = None
     while True:
-        if not cdp.alive():
-            return "gone"
-        if is_hl(cdp):
-            return "headless"
+        # a hidden index browser closing as your window opens looks gone or
+        # headless for a moment: three watchers quit on that and your window
+        # stayed open with none (2027-01-02 12:24)
+        away = "gone" if not cdp.alive() else "headless" if is_hl(cdp) else ""
+        if away:
+            away_since = clock() if away_since is None else away_since
+            if clock() - away_since >= grace_s:
+                return away
+            sleep(poll_s)
+            continue
+        away_since = None
         why = ""
         try:
             pages = [(t, u) for t, u in cdp.pages() if _web(u)]
@@ -189,8 +197,11 @@ def watch(
 
 
 def _running(paths: HubPaths) -> bool:
+    """Is another process watching (``start`` notes our own pid for us)?"""
     try:
         pid = int(pid_path(paths).read_text(encoding="utf-8").strip())
+        if pid == os.getpid():
+            return False
         os.kill(pid, 0)
     except (OSError, ValueError):
         return False
@@ -222,7 +233,7 @@ def start(paths: HubPaths, popen: Callable[..., Any] | None = None) -> bool:
     with log.open("ab") as out:
         out.write(f"\n=== {_clock.local().isoformat(timespec='seconds')}\n".encode())
         out.flush()
-        (popen or subprocess.Popen)(
+        proc = (popen or subprocess.Popen)(
             [*argv, "--close-when-done"],
             stdin=subprocess.DEVNULL,
             stdout=out,
@@ -235,4 +246,7 @@ def start(paths: HubPaths, popen: Callable[..., Any] | None = None) -> bool:
                 "WORKGRAPH_HUB_HOME": str(paths.home),
             },
         )
+    # now, not when it is up: pages opened in the same second started three
+    if pid := getattr(proc, "pid", 0):
+        write_text_atomic(pid_path(paths), f"{pid}\n")
     return True

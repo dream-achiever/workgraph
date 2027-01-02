@@ -20,6 +20,12 @@ Google is already signed in; the indexer reads that profile's cookies too.
    your account in Google's chooser, and finishes when the site's session
    cookie appears. The tab is then closed.
 
+With ``google=False`` (config ``site_google_auto`` off, the default, and always
+in the hidden browser) step 2 never clicks and never opens a Google page: a
+site whose session still works is ``signed``; any other keeps its sign-in tab
+open for you (``needs-you``). Automated clicks on Google's sign-in pages got
+"suspicious sign-in" alerts (2027-01-02).
+
 It stops and leaves the tab to you on a password, code or challenge
 (``needs-you``) and, unless ``allow_new``, on Google's "share your name and
 email" screen for a site you have no account on yet (``new-account``).
@@ -435,6 +441,28 @@ def _sent_away(drv: Driver, tab: str, url: str) -> bool:
     return same and _signed(drv.cookie_names(tab, url))
 
 
+CHECK_S = 12.0  # a site's page shows within this whether you are signed in
+
+
+def _session_works(
+    drv: Driver,
+    tab: str,
+    verify: str,
+    wait_s: float,
+    sleep: Callable[[float], None],
+) -> str:
+    """``signed`` when the open page shows you signed in (twice in a row), else
+    ``needs-you``. Only looks: no click, no Google page."""
+    ins = 0
+    for _ in range(max(2, int(min(wait_s, CHECK_S) // 2))):
+        sleep(2.0)
+        ins = ins + 1 if drv.run_js(tab, verify) == "in" else 0
+        if ins >= 2:
+            drv.close(tab)
+            return "signed"
+    return "needs-you"
+
+
 def sign_in(
     site: dict[str, Any],
     account: str,
@@ -445,8 +473,10 @@ def sign_in(
     raw_home: str = "",
     sleep: Callable[[float], None] = time.sleep,
     login: dict[str, str] | None = None,
+    google: bool = True,
 ) -> str:
-    """Sign in to one site in the study profile; one of ``RESULTS``."""
+    """Sign in to one site in the study profile; one of ``RESULTS``.
+    ``google=False``: only check the session, leave the page to you."""
     start = start_page(site, raw_home, login or {})
     if not start.startswith("https://"):
         return "no-tab"
@@ -455,6 +485,8 @@ def sign_in(
         return "no-tab"
     pick = f"({PICK_ACCOUNT})({json.dumps(account.lower())},{json.dumps(allow_new)})"
     verify = f"({VERIFY})({json.dumps(account.lower())})"
+    if not google:
+        return _session_works(drv, tab, verify, wait_s, sleep)
     clicks = ins = 0
     result = "timeout"
     since = time.monotonic()
@@ -464,11 +496,11 @@ def sign_in(
     fallback = urllib.parse.urljoin(start, "/login")
     while time.monotonic() < deadline:
         sleep(2.0)
-        google = [
+        chooser = [
             t for t, u in drv.pages() if urllib.parse.urlparse(u).hostname == GOOGLE
         ]
-        if google:
-            got = drv.run_js(google[0], pick)
+        if chooser:
+            got = drv.run_js(chooser[0], pick)
             if got in ("password", "challenge"):
                 result = "needs-you"
                 break
@@ -530,8 +562,10 @@ def run_all(
     drv: Driver | None = None,
     start: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    google: bool = True,
 ) -> dict[str, Any]:
-    """Sign in to each site in turn. ``{"blocked": why}`` when it cannot start."""
+    """Sign in to each site in turn. ``{"blocked": why}`` when it cannot start.
+    ``google=False``: never touch Google's sign-in (see ``sign_in``)."""
     if not account:
         return {"blocked": "no site account: `study site account <email>`"}
     from workgraph.agents.study.siteindex import signin_close as sclose
@@ -541,7 +575,7 @@ def run_all(
             paths, sites, account, browser=browser, allow_new=allow_new,
             wait_s=wait_s, log=log, fetch_home=fetch_home,
             site_profile=site_profile, noauto=noauto, login=login, drv=drv,
-            start=start, sleep=sleep,
+            start=start, sleep=sleep, google=google,
         )  # fmt: skip
 
 
@@ -561,6 +595,7 @@ def _run_all(
     drv: Driver | None,
     start: Callable[[], bool] | None,
     sleep: Callable[[float], None],
+    google: bool,
 ) -> dict[str, Any]:
     cdp = Cdp()
     driver: Driver = drv or cdp
@@ -581,7 +616,7 @@ def _run_all(
 
     if drv is None and not cdp.alive() and not open_browser():
         return {"blocked": f"could not start the study window of {browser}"}
-    if not google_ready(driver):
+    if google and not google_ready(driver):
         return {
             "blocked": (
                 "automatic sign-in needs Google signed in once in workgraph's study "
@@ -611,6 +646,7 @@ def _run_all(
                     raw_home=raw_home,
                     sleep=sleep,
                     login=login,
+                    google=google,
                 )
             except (OSError, ValueError) as exc:  # a slow tab never stops the rest
                 log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")
