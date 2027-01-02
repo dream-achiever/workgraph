@@ -1056,6 +1056,10 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   reach your country's Google (`google.co.in`) either; and no page is read in the visible window you sign in with,
   where nothing blocks Google. While that window is open (30 minutes at most) JavaScript pages are read as plain
   downloads.
+- Outcomes counted as failures (2027-01-02): a blocked guess with no copy anywhere, a short tag
+  list and a short source file are `empty` at once; installers and archives are out of scope; HTTP
+  405 and Fastly's "Client Challenge" are `blocked`; a browser page with less text than the
+  download never replaces it.
 - **Empty topics pull the sites that list them (§39.10, 2026-11-30)**: after §39.9 the developer's real gaps
   were 7 topics (high-scale: billion requests, load shedding, CRDTs, thundering herd, fan-out on write, write
   amplification; fde: rapid prototyping), yet every one was already *listed, unread* in the inventory of a

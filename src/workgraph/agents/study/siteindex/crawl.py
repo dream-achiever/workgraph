@@ -305,21 +305,14 @@ def _status(exc: BaseException) -> str:
         return "network"
     if isinstance(exc, ValueError) and "cannot resolve" in str(exc):
         return "network"
-    from workgraph.agents.study.siteindex.http import cert_error
+    from workgraph.agents.study.siteindex.http import cert_error, refused
 
     if cert_error(exc):
         # the site answered with a certificate Python refuses: not offline,
         # and not retried daily (``outage.REREAD`` backs off instead)
         return "tls"
-    if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
-        # the web server's own password box ("Under maintenance"): the site is
-        # closed, there is no account to sign in with (damienkatz.net had 22
-        # pages "behind a sign-in" and a daily sign-in try, 2026-12-26)
-        asks = str(exc.headers.get("WWW-Authenticate") or "") if exc.headers else ""
-        # Digest too: hackage.haskell.org's /maintain and /tags/edit pages
-        if asks.strip().lower().startswith(("basic", "digest")):
-            exc.close()
-            return "gone"
+    if isinstance(exc, urllib.error.HTTPError) and (why := refused(exc)):
+        return why
     return reason_of(exc)
 
 
@@ -610,9 +603,12 @@ def crawl(
                         )
                         if isinstance(miss, urllib.error.HTTPError):
                             miss.close()  # the archive's answer: never left open
+                        offline.clear()  # the server answered: online
+                        if url not in bookmarked and guess.guessed(con, url, q["via"]):
+                            guess.settle_one(con, url, today, got)  # no page there
+                            continue
                         store.mark(con, url, why, today.isoformat())
                         got["failed"] += 1
-                        offline.clear()  # the server answered: online
                         if why == "blocked" and burst.hit(q):
                             got["failed"] -= burst.requeue(con)
                             got["stopped"] = outage.BURST_STOPPED
@@ -620,7 +616,7 @@ def crawl(
                         continue
                 elif why == "short" and (
                     _reader_empty(url, site)
-                    or (url not in bookmarked and guess.guessed(con, url, q["via"]))
+                    or guess.nothing(con, url, q["via"], bookmarked)
                 ):
                     # a guessed path with an empty answer: no page there; or
                     # the site's reader (LeetCode, GitHub ...) read the page
@@ -694,6 +690,9 @@ def crawl(
                 # page; a one-line interview question it kept is a page
                 and site.get("whole", True)
             ):
+                if url not in bookmarked and guess.no_article(url):
+                    guess.settle_one(con, url, today, got)
+                    continue
                 store.mark(con, url, "short", today.isoformat())
                 got["failed"] += 1
                 if burst.hit(q):

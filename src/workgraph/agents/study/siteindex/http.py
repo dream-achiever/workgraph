@@ -76,3 +76,22 @@ def cert_error(exc: BaseException) -> bool:
     return isinstance(reason, ssl.SSLCertVerificationError) or (
         "CERTIFICATE_VERIFY_FAILED" in str(reason)
     )
+
+
+def refused(exc: urllib.error.HTTPError) -> str:
+    """The page state of an HTTP error ``reason_of`` reads wrong, else ''."""
+    if exc.code == 401:
+        # the web server's own password box ("Under maintenance"): the site is
+        # closed, there is no account to sign in with (damienkatz.net had 22
+        # pages "behind a sign-in" and a daily sign-in try, 2026-12-26)
+        asks = str(exc.headers.get("WWW-Authenticate") or "") if exc.headers else ""
+        # Digest too: hackage.haskell.org's /maintain and /tags/edit pages
+        if asks.strip().lower().startswith(("basic", "digest")):
+            exc.close()
+            return "gone"
+    if exc.code == 405:
+        # a plain GET "Not Allowed": the site refuses us, the Mac is online
+        # (helpnetsecurity.com: 25 pages kept as network failures, 2027-01-02)
+        exc.close()
+        return "blocked"
+    return ""

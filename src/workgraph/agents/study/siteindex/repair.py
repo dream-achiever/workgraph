@@ -161,7 +161,7 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule(
         "guess_failed",
-        "guessed well-known paths no page links to that answered with nothing: "
+        "guessed paths, tag lists and source files that answered with nothing: "
         "empty, no longer failures",
         _failed_guess_count,
         _failed_guess_fix,

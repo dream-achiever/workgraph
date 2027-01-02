@@ -195,10 +195,8 @@ def why_stuck(
     read: bool = True,
 ) -> str:
     """Why a stuck site's failures do not heal, from what is known without a
-    fetch: left out by the alive check, your sign-in choice, retries waiting
-    for the site's next run, or a bot block (feed and Internet Archive are
-    the only routes). Else ``NEEDS_FIX``. Before, every stuck site read
-    "needs a code fix" (19 on 2026-12-25), the waiting and refusing ones too.
+    fetch: the alive check, your sign-in choice, retries waiting for the next
+    run, a bot block or a silent server; else ``NEEDS_FIX``.
     ``read`` False: the indexer no longer reads the site (semaphore.io, an
     old address of a bookmark read under its own name)."""
     from workgraph.agents.study.siteindex import alive
@@ -224,6 +222,11 @@ def why_stuck(
         return (
             "the site's bot check refuses automated reading: its pages come "
             "from its feed or the Internet Archive, retried weekly (no code fix)"
+        )
+    if total and causes.get("network", 0) >= BLOCKED_SHARE * total:
+        return (
+            "its server does not answer for these pages: tried again after 7 and "
+            "30 days, then monthly for goal pages (no code fix)"
         )
     return NEEDS_FIX
 

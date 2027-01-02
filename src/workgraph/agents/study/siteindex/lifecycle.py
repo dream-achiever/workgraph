@@ -94,7 +94,7 @@ MOVES: dict[str, Move] = {
     "drop": _m(ANY, {"offscope"}, "company_posts.drop (job, product, interview)"),
     # settling stored rows (no fetch)
     "guess_shell": _m({"ok"}, {"empty"}, "guess.settle"),
-    "guess_failed": _m({"short"}, {"empty"}, "guess.settle_failed"),
+    "guess_failed": _m({"short", "blocked"}, {"empty"}, "guess.settle_failed"),
     "settle_blocked": _m({"blocked"}, {"gone"}, "outage.settle_blocked"),
     "settle_bad_url": _m(
         {*FAILED, "blocked", "ok"}, {"duplicate"}, "outage.settle_bad_urls"

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.193.10] - 2027-01-02
+
+- fix(siteindex): stop counting guesses, tag lists and bot checks as failed pages
+
 ## [0.193.9] - 2027-01-02
 
 - fix(siteindex): never send your Google session from a script and clear fixed health alerts

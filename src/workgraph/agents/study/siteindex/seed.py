@@ -251,6 +251,19 @@ def doc_source(url: str) -> bool:
     return "/_sources/" in urllib.parse.urlsplit(url).path
 
 
+_INSTALLER = re.compile(
+    r"\.(?:deb|rpm|dmg|pkg|exe|msi|appimage|apk|iso|zip|7z|tar|tgz|gz|bz2|xz|jar|whl)$",
+    re.I,
+)
+
+
+def download(url: str) -> bool:
+    """An installer or archive file: never a page. Each was downloaded up to
+    the size limit, then kept as a network failure (opencode.ai .deb and .rpm,
+    2027-01-02)."""
+    return bool(_INSTALLER.search(urllib.parse.urlsplit(url).path))
+
+
 def job_page(url: str) -> bool:
     """A job opening, job post or career page (or any page of a career
     website): never indexed, even when you bookmarked it."""
@@ -278,6 +291,8 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
         return False  # a university's news and events: off-goal (cs.jhu.edu)
     if doc_source(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
         return False  # the raw source of a docs page read as HTML already
+    if download(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
+        return False  # an installer or archive file: no text to read
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path

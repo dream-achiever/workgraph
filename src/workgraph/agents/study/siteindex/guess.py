@@ -13,13 +13,30 @@ and a bookmarked address is never treated as a guess.
 
 from __future__ import annotations
 
+import datetime as dt
+import re
 import sqlite3
 import urllib.parse
+from collections.abc import Container
 from typing import Any
 
 VIA = "well-known"
 MIN_CHARS = 400  # the unread audit's "almost nothing" (``siteindex_unread``)
 MIN_LINKS = 3
+# addresses that hold no article of their own: a tag's post list, a source or
+# data file an article links to (svix.com /blog/tags/aws, vorpus.org *.py,
+# cert-manager.io *.yaml; each "short" and retried for weeks, 2027-01-02)
+_NO_ARTICLE = re.compile(
+    r"/(?:tags?|tagged|category|categories)/[^/]+/?$"
+    r"|\.(?:ya?ml|xml|rss|toml|ini|cfg|csv|json|sh|py|c|h|cc|cpp|go|rs|java|js|ts)$",
+    re.I,
+)
+
+
+def no_article(url: str) -> bool:
+    """``url`` read as nothing because nothing is there to read: its short
+    answer is an outcome, not a failure to retry."""
+    return bool(_NO_ARTICLE.search(urllib.parse.urlsplit(url).path))
 
 
 def shell(ex: Any) -> bool:
@@ -62,12 +79,39 @@ def only_guessed(con: sqlite3.Connection, url: str) -> bool:
     return linked is None
 
 
+def nothing(
+    con: sqlite3.Connection, url: str, via: str, bookmarked: Container[str]
+) -> bool:
+    """A short answer from ``url`` means no page is there (never a bookmark)."""
+    return url not in bookmarked and (guessed(con, url, via) or no_article(url))
+
+
+def settle_one(
+    con: sqlite3.Connection, url: str, today: dt.date, got: dict[str, Any]
+) -> None:
+    """``empty``, not a failure, in the run that read it: a blocked guess
+    counted as one until the site's next run (medium.engineering/problems,
+    2027-01-02)."""
+    from workgraph.agents.study.siteindex import store
+
+    store.mark(con, url, "empty", today.isoformat(), "empty")
+    got["skipped"] += 1
+
+
 def failed(con: sqlite3.Connection) -> list[str]:
-    """Guessed addresses kept as ``short`` failures (an empty answer)."""
+    """Addresses kept as failures with no page behind them: a guess that was
+    answered with nothing (``short``) or a bot check (``blocked``: agent.md, a
+    site no run reads any more, kept its guesses for ever), and a tag list or
+    source file with nothing to read."""
     rows = con.execute(
-        "SELECT url FROM pages WHERE status='short' AND COALESCE(bookmarked, 0)=0"
+        "SELECT url, status FROM pages WHERE status IN ('short', 'blocked') "
+        "AND COALESCE(bookmarked, 0)=0"
     ).fetchall()
-    return [u for (u,) in rows if only_guessed(con, u)]
+    return [
+        u
+        for u, status in rows
+        if only_guessed(con, u) or (status == "short" and no_article(u))
+    ]
 
 
 def settle_failed(con: sqlite3.Connection, day: str) -> list[str]:

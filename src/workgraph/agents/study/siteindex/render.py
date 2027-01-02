@@ -74,14 +74,16 @@ _BOT_CHECK = re.compile(
     r"just a moment\.\.\.|verify you are human|checking your browser|"
     r"are you a robot|press (?:&amp;|&) hold|"
     # Cloudflare's block page (netflixtechblog.com, itnext.io, 2026-12-11)
-    r"attention required! \| cloudflare|sorry, you have been blocked",
+    r"attention required! \| cloudflare|sorry, you have been blocked|"
+    # Fastly's check (support.mozilla.org, 2027-01-02)
+    r"<title>\s*client challenge\s*</title>",
     re.I,
 )
 # the title of a bot-check or block page read by a plain download
 BLOCK_TITLE = re.compile(
     r"^\s*(?:attention required!?(?: \| cloudflare)?|just a moment\.\.\.|"
     r"access denied|are you a robot\??|verify you are human|"
-    r"sorry, you have been blocked)\s*$",
+    r"sorry, you have been blocked|client challenge)\s*$",
     re.I,
 )
 
@@ -530,9 +532,15 @@ class Renderer:
                         shell_blocked(url, raw)
                     self.log(f"site render: {url}: {exc}; keeping the download")
                     return raw
-                built = len(sites_text(page)) >= MIN_TEXT
-                if built:
+                text = len(sites_text(page))
+                if text >= MIN_TEXT:
                     self._count(host, "built")
+                elif text < len(sites_text(raw)):
+                    # the browser was read before the page drew: the lesson
+                    # intro the download holds was lost and the page stored
+                    # "short" (algomaster.io, 8 pages, 2027-01-02)
+                    self.log(f"site render: {url}: less text; keeping the download")
+                    return raw
                 return page
             return raw
 
