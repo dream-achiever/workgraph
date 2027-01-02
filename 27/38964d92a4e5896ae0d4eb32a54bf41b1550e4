@@ -1,0 +1,57 @@
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_6dc0e7e9e79a4e::t_6ef8c03b1c1653 1043-1048
+docs/reference/cli.md
+  s_6dc0e7e9e79a4e::t_cdc7f8eb3df855 3871,3886,3888
+src/workgraph/agents/health/providers.py
+  s_6dc0e7e9e79a4e::t_70d63b0a2990a6 239-240,246
+src/workgraph/agents/hub/study_config.py
+  s_6dc0e7e9e79a4e::t_4a1e1ffbd141d1 163-166,529,662
+src/workgraph/agents/study/commands/cli_site.py
+  s_6dc0e7e9e79a4e::t_698da1595ff40e 187-188,195-200
+src/workgraph/agents/study/commands/cli_site_signin.py
+  s_6dc0e7e9e79a4e::t_60cb4270f63b67 51-55,180,361,379-383
+src/workgraph/agents/study/siteindex/autosignin.py
+  s_6dc0e7e9e79a4e::t_eb065383233d89 23-28,444-465,476,478-479,488-489,499,502-503,565,567-568,578,598,619,649
+src/workgraph/agents/study/siteindex/crawl.py
+  s_6dc0e7e9e79a4e::t_1767ba56ae8f12 91,110,420-421,439-442
+src/workgraph/agents/study/siteindex/daily.py
+  s_6dc0e7e9e79a4e::t_bc42f084befd0d 95-96
+src/workgraph/agents/study/siteindex/headless.py
+  s_6dc0e7e9e79a4e::t_72dc0740d402bf 101-113,127-129
+src/workgraph/agents/study/siteindex/pageaudit.py
+  s_6dc0e7e9e79a4e::t_994da1468e2ffb 273-275
+src/workgraph/agents/study/siteindex/query.py
+  s_6dc0e7e9e79a4e::t_232d9c675f4604 293,308-313,368-374,443,507
+src/workgraph/agents/study/siteindex/run_sites.py
+  s_6dc0e7e9e79a4e::t_2583835ec4ba28 112-114
+src/workgraph/agents/study/siteindex/seed.py
+  s_6dc0e7e9e79a4e::t_3f8d68249d7d73 297-329,383
+src/workgraph/agents/study/siteindex/signin.py
+  s_6dc0e7e9e79a4e::t_08b29e3e74b2b6 176,178-182,190-197,211,231
+src/workgraph/agents/study/siteindex/signin_close.py
+  s_6dc0e7e9e79a4e::t_91c2b868a3be22 153,155-165,200,203-204,236,249-251
+src/workgraph/agents/study/siteindex/signin_job.py
+  s_6dc0e7e9e79a4e::t_63e47b7fe727c0 8-12,276-287,290,309,327-328,365,488,533,547-549
+tests/fixtures/cli_help_hashes.json
+  s_6dc0e7e9e79a4e::t_655dd08da0f9e7 467
+tests/test_agents_week_2026_12_29_round2.py
+  s_6dc0e7e9e79a4e::t_c4a7584b454707 166,172
+tests/test_agents_week_2027_01_02.py
+  s_6dc0e7e9e79a4e::t_eb125bfaa9aa3a 1-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2738964d92a4e5896ae0d4eb32a54bf41b1550e4",
+  "prompts": {},
+  "sessions": {
+    "s_6dc0e7e9e79a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8172366f-2de3-412c-9c34-69d9cb2dd4e7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
