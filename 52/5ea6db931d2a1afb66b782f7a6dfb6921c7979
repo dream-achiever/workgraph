@@ -1,0 +1,46 @@
+src/workgraph/agents/hub/study_config.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 165-168
+src/workgraph/agents/study/siteindex/autosignin.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 447-457,464,467-468,474-475,497-498,504
+tests/test_agents_week_2027_01_02.py
+  s_b713eee9ff9e53::t_10dd1071288e2a 17,107,120
+  s_b713eee9ff9e53::t_0350811c307027 18-19,26,33,86-106,108-119,121-152,290-312
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_b713eee9ff9e53::t_d5f42808d2526e 1049-1053
+src/workgraph/agents/study/commands/cli_site.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 198-200
+src/workgraph/agents/study/browser/bookmarks_readers.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 404-405,408-409,432-436
+src/workgraph/agents/study/videos/talks.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 184-185
+src/workgraph/agents/study/siteindex/query.py
+  s_b713eee9ff9e53::t_0350811c307027 457-459,461-463,468-471,474-558
+src/workgraph/agents/study/siteindex/headless.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 104-107,114-117
+docs/reference/cli.md
+  s_b713eee9ff9e53::t_2174533f42bebd 3888
+tests/fixtures/cli_help_hashes.json
+  s_b713eee9ff9e53::t_14fa8d04ff4e95 467
+src/workgraph/agents/study/videos/talks_review.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 47,49-52,59-62
+src/workgraph/agents/study/siteindex/repair.py
+  s_b713eee9ff9e53::t_74c0bbcb29a597 361-362,365-366
+src/workgraph/agents/study/commands/cli_talks_subs.py
+  s_b713eee9ff9e53::t_11a69f6897ab30 30-32,64,74-76,95-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "525ea6db931d2a1afb66b782f7a6dfb6921c7979",
+  "prompts": {},
+  "sessions": {
+    "s_b713eee9ff9e53": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28e72a9c-3610-482d-bd31-345b55cccbf8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
